@@ -169,6 +169,7 @@ CREATE TABLE "inventory_stocks" (
 -- CreateTable
 CREATE TABLE "partners" (
     "id" UUID NOT NULL,
+    "code" VARCHAR(50) NOT NULL,
     "party_type" "party_type" NOT NULL,
     "name" VARCHAR(100) NOT NULL,
     "is_supplier" BOOLEAN NOT NULL DEFAULT false,
@@ -377,6 +378,9 @@ CREATE INDEX "idx_partners_company_phone" ON "partners"("company_id", "phone");
 
 -- CreateIndex
 CREATE INDEX "idx_partners_manager" ON "partners"("manager_member_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "uk_partners_company_code" ON "partners"("company_id", "code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "uk_partners_id_company" ON "partners"("id", "company_id");

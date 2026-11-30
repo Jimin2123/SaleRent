@@ -1,7 +1,8 @@
 // 거래처 (구매처·판매처). 개인 단골도 여기에 등록 (partyType = INDIVIDUAL)
 // - 미등록 일반 손님은 거래처로 만들지 않음 → 판매 주문의 partnerId를 비워 둠
 // - 렌탈 계약은 거래처 필수 (계약 화면에서 간단 등록)
-// - 거래처와 자산은 직접 연결하지 않음. 매입·계약·주문·AS 문서를 통해 연결
+// - 거래처와 자산은 거래 문서(매입·계약·주문·AS)를 통해 연결
+//   단, 자산의 매입처 요약(Asset.purchasedFromPartnerId)은 예외 (기초 등록 자산은 매입 문서가 없으므로)
 model Partner {
   id String @id @default(uuid()) @db.Uuid
 
@@ -46,8 +47,9 @@ model Partner {
   managerMemberId String?        @map("manager_member_id") @db.Uuid
   managerMember   CompanyMember? @relation(fields: [managerMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_partners_manager")
 
-  contacts PartnerContact[]
-  sites    PartnerSite[]
+  contacts        PartnerContact[]
+  sites           PartnerSite[]
+  purchasedAssets Asset[]
 
   // 복합 FK 대상 (담당자·장소·거래 문서가 같은 사업자의 거래처만 가리키도록)
   @@unique([id, companyId], map: "uk_partners_id_company")

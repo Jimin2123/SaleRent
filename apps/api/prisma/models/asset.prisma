@@ -10,9 +10,15 @@ model Asset {
 
   // 개별 기기의 실제 사양·상태 (업그레이드, 배터리 상태 등)
   specs         Json?
-  purchasedAt   DateTime? @map("purchased_at") @db.Date
-  purchasePrice Int?      @map("purchase_price")
-  // purchasedFromPartnerId : 거래처(Partner) 도메인 작성 후 추가
+
+  // 매입 정보 요약 (모두 선택 입력. 모르면 비워 두고 나중에 보완)
+  // - 자산의 매입 정보는 이 칸들이 기준. 매입 문서를 확정하면 문서 값을 여기로 복사
+  // - 기초 등록(매입 문서 없이 등록한 기존 장비)도 여기에 직접 입력
+  // - 매입 도메인 작성 시 purchaseLineId 추가 예정: 값이 있으면 아래 칸은 매입 문서에서만 수정
+  purchasedAt            DateTime? @map("purchased_at") @db.Date
+  purchasePrice          Int?      @map("purchase_price")
+  purchasedFromPartnerId String?   @map("purchased_from_partner_id") @db.Uuid
+
   memo          String?
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -22,11 +28,14 @@ model Asset {
   productId       String               @map("product_id") @db.Uuid
   product         Product              @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_product")
   statusHistories AssetStatusHistory[]
+  // 같은 사업자의 거래처만 매입처로 지정 가능
+  purchasedFromPartner Partner? @relation(fields: [purchasedFromPartnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_purchased_from_partner")
 
   // 복합 FK 대상 (상태 이력이 같은 사업자의 자산만 가리키도록)
   @@unique([id, companyId], map: "uk_assets_id_company")
   @@unique([companyId, assetNo], map: "uk_assets_company_asset_no")
   @@unique([productId, serialNo], map: "uk_assets_product_serial")
   @@index([companyId, status], map: "idx_assets_company_status")
+  @@index([purchasedFromPartnerId], map: "idx_assets_purchased_from_partner")
   @@map("assets")
 }
