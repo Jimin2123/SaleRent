@@ -1,0 +1,26 @@
+// 거래처 쪽 담당자 (예: 학원 행정실장). 여러 명, 활성 대표 1명 (raw SQL 부분 UNIQUE)
+model PartnerContact {
+  id String @id @default(uuid()) @db.Uuid
+
+  name       String  @db.VarChar(50)
+  title      String? @db.VarChar(50) // 직책
+  department String? @db.VarChar(50)
+  phone      String? @db.VarChar(20)
+  email      String? @db.VarChar(255)
+  isPrimary  Boolean @default(false) @map("is_primary")
+  // 퇴사·변경 시 삭제하지 않고 false (과거 문서에서 계속 참조)
+  isActive   Boolean @default(true) @map("is_active")
+  memo       String?
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  companyId String  @map("company_id") @db.Uuid
+  partnerId String  @map("partner_id") @db.Uuid
+  partner   Partner @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_partner_contacts_partner")
+
+  // 복합 FK 대상 (거래 문서의 담당자가 그 문서 거래처의 담당자인지 보장)
+  @@unique([id, partnerId], map: "uk_partner_contacts_id_partner")
+  @@index([partnerId], map: "idx_partner_contacts_partner")
+  @@map("partner_contacts")
+}

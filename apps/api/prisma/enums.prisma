@@ -107,3 +107,27 @@ enum StockMovementReason {
 
   @@map("stock_movement_reason")
 }
+
+enum PartyType {
+  INDIVIDUAL // 개인
+  BUSINESS // 사업자 (개인사업자·법인)
+
+  @@map("party_type")
+}
+
+enum PartnerStatus {
+  ACTIVE // 거래중
+  SUSPENDED // 거래중지: 새 거래에서 선택 불가, 기존 데이터 유지
+  CLOSED // 폐업
+
+  @@map("partner_status")
+}
+
+enum PaymentMethod {
+  CMS // 자동이체
+  BANK_TRANSFER // 계좌이체
+  CARD
+  CASH
+
+  @@map("payment_method")
+}
