@@ -2,7 +2,10 @@
 model Asset {
   id String @id @default(uuid()) @db.Uuid
 
-  serialNo String      @map("serial_no") @db.VarChar(100)
+  // 관리번호: 우리 회사가 장비에 붙이는 번호 (예: PR-0012). 시스템이 자동 생성, 사용자 수정 가능. 사업자 내 유일
+  assetNo  String      @map("asset_no") @db.VarChar(50)
+  // 제조사 시리얼: 모르는 경우가 많아 선택 입력. 입력된 값만 같은 품목 안에서 유일 (NULL끼리는 중복 허용)
+  serialNo String?     @map("serial_no") @db.VarChar(100)
   status   AssetStatus @default(AVAILABLE)
 
   // 개별 기기의 실제 사양·상태 (업그레이드, 배터리 상태 등)
@@ -22,6 +25,7 @@ model Asset {
 
   // 복합 FK 대상 (상태 이력이 같은 사업자의 자산만 가리키도록)
   @@unique([id, companyId], map: "uk_assets_id_company")
+  @@unique([companyId, assetNo], map: "uk_assets_company_asset_no")
   @@unique([productId, serialNo], map: "uk_assets_product_serial")
   @@index([companyId, status], map: "idx_assets_company_status")
   @@map("assets")

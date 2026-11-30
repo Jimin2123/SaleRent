@@ -49,6 +49,16 @@ ALTER TABLE "assets"
   ADD CONSTRAINT "ck_assets_purchase_price"
   CHECK ("purchase_price" IS NULL OR "purchase_price" >= 0);
 
+-- 관리번호는 빈 문자열 금지
+ALTER TABLE "assets"
+  ADD CONSTRAINT "ck_assets_asset_no_not_blank"
+  CHECK (btrim("asset_no") <> '');
+
+-- 시리얼은 모르면 NULL. 빈 문자열을 넣으면 "모름"끼리 UNIQUE 충돌이 나므로 금지 (서비스에서 ''를 NULL로 변환)
+ALTER TABLE "assets"
+  ADD CONSTRAINT "ck_assets_serial_no_not_blank"
+  CHECK ("serial_no" IS NULL OR btrim("serial_no") <> '');
+
 -- ---------------------------------------------------------------
 -- asset_status_histories
 -- ---------------------------------------------------------------
