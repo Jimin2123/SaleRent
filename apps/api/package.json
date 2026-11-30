@@ -18,7 +18,10 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "db:migrate:create": "prisma migrate dev --create-only",
+    "db:migrate:check": "node scripts/check-migrations.mjs",
+    "db:migrate:apply": "node scripts/check-migrations.mjs && prisma migrate deploy && prisma generate"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
