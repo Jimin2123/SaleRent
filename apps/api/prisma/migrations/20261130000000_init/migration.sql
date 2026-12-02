@@ -542,6 +542,11 @@ ALTER TABLE "company_invitations"
   ADD CONSTRAINT "ck_company_invitations_email_lower"
   CHECK ("invitee_email" = lower("invitee_email"));
 
+-- 만료 시각은 생성 시각보다 뒤
+ALTER TABLE "company_invitations"
+  ADD CONSTRAINT "ck_company_invitations_expires"
+  CHECK ("expires_at" > "created_at");
+
 -- 수락 상태면 수락 일시와 수락자가 반드시 있음
 ALTER TABLE "company_invitations"
   ADD CONSTRAINT "ck_company_invitations_accepted"
@@ -551,12 +556,15 @@ ALTER TABLE "company_invitations"
     ("status" <> 'ACCEPTED' AND "accepted_at" IS NULL AND "accepted_by_user_id" IS NULL)
   );
 
--- 회사당 활성 OWNER는 한 명 (OWNER 위임은 기존 OWNER를 먼저 내려놓고 진행)
-CREATE UNIQUE INDEX "uk_company_members_active_owner"
+-- 회사당 OWNER는 한 명 (퇴사한 LEFT만 제외. 정지(SUSPENDED) OWNER도 자리를 차지해서,
+-- 정지 중에 새 OWNER를 만들었다가 정지 해제 때 OWNER가 둘이 되는 일을 막는다)
+-- OWNER 위임은 기존 OWNER의 role을 먼저 바꾼 뒤 진행. OWNER 0명은 DB로 못 막으므로 서비스에서 OWNER의 정지·퇴사를 거부
+CREATE UNIQUE INDEX "uk_company_members_owner"
   ON "company_members" ("company_id")
-  WHERE "role" = 'OWNER' AND "status" = 'ACTIVE';
+  WHERE "role" = 'OWNER' AND "status" <> 'LEFT';
 
 -- 같은 사업자·같은 이메일로 대기 중인 초대는 하나만
+-- 만료 시각이 지나도 status는 자동으로 EXPIRED가 되지 않으므로, 재초대 전에 서비스가 만료분을 EXPIRED로 바꿔야 함
 CREATE UNIQUE INDEX "uk_company_invitations_pending"
   ON "company_invitations" ("company_id", "invitee_email")
   WHERE "status" = 'PENDING';

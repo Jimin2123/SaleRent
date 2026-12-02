@@ -1,6 +1,8 @@
 model CompanyMember {
   id String @id @default(uuid()) @db.Uuid
 
+  // 회사당 OWNER는 한 명 (LEFT 제외, 정지 중인 OWNER도 포함. raw SQL 부분 UNIQUE)
+  // OWNER 0명은 DB로 못 막음 → 서비스에서 OWNER의 정지·퇴사는 위임 후에만 허용
   role   MemberRole
   status MemberStatus @default(ACTIVE)
 
