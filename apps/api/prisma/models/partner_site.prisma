@@ -1,0 +1,26 @@
+// 거래처의 설치·배송 장소 (예: 본관 2층, 분관). 선택 사항
+model PartnerSite {
+  id String @id @default(uuid()) @db.Uuid
+
+  name          String  @db.VarChar(100)
+  zonecode      String? @db.VarChar(5)
+  address       String? @db.VarChar(255)
+  addressDetail String? @map("address_detail") @db.VarChar(255)
+  jibunAddress  String? @map("jibun_address") @db.VarChar(255)
+  roadAddress   String? @map("road_address") @db.VarChar(255)
+  buildingName  String? @map("building_name") @db.VarChar(100)
+  isActive      Boolean @default(true) @map("is_active")
+  memo          String?
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  companyId String  @map("company_id") @db.Uuid
+  partnerId String  @map("partner_id") @db.Uuid
+  partner   Partner @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_partner_sites_partner")
+
+  // 복합 FK 대상 (렌탈 계약·AS의 장소가 그 문서 거래처의 장소인지 보장)
+  @@unique([id, partnerId], map: "uk_partner_sites_id_partner")
+  @@index([partnerId], map: "idx_partner_sites_partner")
+  @@map("partner_sites")
+}

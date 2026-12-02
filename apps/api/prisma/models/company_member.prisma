@@ -1,6 +1,8 @@
 model CompanyMember {
   id String @id @default(uuid()) @db.Uuid
 
+  // 회사당 OWNER는 한 명 (LEFT 제외, 정지 중인 OWNER도 포함. raw SQL 부분 UNIQUE)
+  // OWNER 0명은 DB로 못 막음 → 서비스에서 OWNER의 정지·퇴사는 위임 후에만 허용
   role   MemberRole
   status MemberStatus @default(ACTIVE)
 
@@ -16,6 +18,7 @@ model CompanyMember {
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   assetStatusHistories AssetStatusHistory[]
   stockMovements       StockMovement[]
+  managedPartners      Partner[]
 
   // 복합 FK 대상 (이력·초대의 담당자가 같은 사업자 소속인지 보장)
   @@unique([id, companyId], map: "uk_company_members_id_company")

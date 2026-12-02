@@ -28,6 +28,7 @@ model Company {
   productCategories  ProductCategory[]
   products           Product[]
   assets             Asset[]
+  partners           Partner[]
 
   @@index([name], map: "idx_companies_name")
   @@index([businessRegistrationNo], map: "idx_companies_biz_reg_no")

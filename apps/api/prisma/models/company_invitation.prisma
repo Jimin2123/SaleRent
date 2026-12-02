@@ -11,6 +11,7 @@ model CompanyInvitation {
 
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // createdAt보다 뒤 (raw SQL CHECK). 지나도 status는 자동 변경되지 않으므로 재초대 전에 만료분을 EXPIRED로 바꿔야 함
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
   acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
 
