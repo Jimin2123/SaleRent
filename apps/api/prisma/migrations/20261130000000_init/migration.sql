@@ -643,6 +643,16 @@ ALTER TABLE "asset_status_histories"
   ADD CONSTRAINT "ck_asset_status_histories_not_self_revert"
   CHECK ("reverts_id" IS NULL OR "reverts_id" <> "id");
 
+-- 직접 처리(MANUAL)는 원본 문서가 없고, 그 외에는 원본 문서 id가 있음
+ALTER TABLE "asset_status_histories"
+  ADD CONSTRAINT "ck_asset_status_histories_source"
+  CHECK (("source_type" = 'MANUAL') = ("source_id" IS NULL));
+
+-- 재고 실사는 수량 품목 전용이라 자산 이력에는 쓸 수 없음
+ALTER TABLE "asset_status_histories"
+  ADD CONSTRAINT "ck_asset_status_histories_source_type"
+  CHECK ("source_type" <> 'STOCK_COUNT');
+
 -- ---------------------------------------------------------------
 -- inventory_stocks / stock_movements
 -- ---------------------------------------------------------------
@@ -656,6 +666,21 @@ ALTER TABLE "inventory_stocks"
 ALTER TABLE "stock_movements"
   ADD CONSTRAINT "ck_stock_movements_non_zero"
   CHECK ("quantity_delta" <> 0);
+
+-- 직접 처리(MANUAL)는 원본 문서가 없고, 그 외에는 원본 문서 id가 있음
+ALTER TABLE "stock_movements"
+  ADD CONSTRAINT "ck_stock_movements_source"
+  CHECK (("source_type" = 'MANUAL') = ("source_id" IS NULL));
+
+-- 사유와 원본 종류가 맞는 조합만 허용 (수량 품목은 렌탈 불가라 RENTAL_CONTRACT는 쓸 수 없음)
+ALTER TABLE "stock_movements"
+  ADD CONSTRAINT "ck_stock_movements_reason_source"
+  CHECK (
+    ("reason" = 'PURCHASE'                   AND "source_type" = 'PURCHASE') OR
+    ("reason" IN ('SALE', 'SALE_RETURN')     AND "source_type" = 'SALES_ORDER') OR
+    ("reason" = 'DISPOSAL'                   AND "source_type" = 'MANUAL') OR
+    ("reason" = 'ADJUSTMENT'                 AND "source_type" IN ('STOCK_COUNT', 'MANUAL'))
+  );
 
 -- 사유와 방향(+/-) 일치 (실사 조정만 양방향)
 ALTER TABLE "stock_movements"

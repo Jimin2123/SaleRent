@@ -6,8 +6,9 @@ model AssetStatusHistory {
   fromStatus    AssetStatus?      @map("from_status")
   toStatus      AssetStatus       @map("to_status")
   reason        String?           @db.VarChar(255)
+  // STOCK_COUNT는 불가 (raw SQL CHECK)
   sourceType    HistorySourceType @map("source_type")
-  // 계약·주문 id 등 (sourceType에 따라 대상 테이블이 달라 FK 없음)
+  // 계약·주문 id 등 (sourceType에 따라 대상 테이블이 달라 FK 없음). MANUAL이면 null, 아니면 필수 (raw SQL CHECK)
   sourceId      String?           @map("source_id") @db.Uuid
   // 정정(취소)일 때 취소 대상 이력 id
   revertsId     String?           @map("reverts_id") @db.Uuid
