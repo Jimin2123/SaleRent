@@ -13,6 +13,8 @@ model User {
   accounts            Account[]
   memberships         CompanyMember[]
   acceptedInvitations CompanyInvitation[] @relation("InvitationAcceptedBy")
+  refreshTokens       RefreshToken[]
+  loginHistories      LoginHistory[]
 
   @@map("users")
 }

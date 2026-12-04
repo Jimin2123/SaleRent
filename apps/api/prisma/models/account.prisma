@@ -10,8 +10,14 @@ model Account {
 
   linkedAt    DateTime  @default(now()) @map("linked_at") @db.Timestamptz(6)
   lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz(6)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 연속 로그인 실패 횟수. 성공하거나 잠금이 걸리면 0으로 되돌림 (0 이상, raw SQL CHECK)
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  // 이 시각 전까지 로그인 거부 (NFR-03: 5회 연속 실패 시 15분)
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // 같은 제공자의 같은 계정은 시스템에 하나만
   @@unique([provider, providerUserId], map: "uk_accounts_provider_user")

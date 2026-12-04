@@ -1,0 +1,27 @@
+// 로그인 유지용 Refresh Token. 원문은 쿠키로만 내려주고 DB에는 SHA-256 해시만 저장
+model RefreshToken {
+  id String @id @default(uuid()) @db.Uuid
+
+  tokenHash String @unique(map: "uk_refresh_tokens_token") @map("token_hash") @db.Char(64)
+  // 한 번의 로그인에서 이어지는 교체(rotation) 묶음. 폐기된 토큰이 다시 쓰이면 재사용으로 판단
+  familyId  String @map("family_id") @db.Uuid
+
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  // 이 토큰으로 재발급할 Access Token의 선택 사업자. 아직 고르지 않았으면 NULL
+  companyId String?  @map("company_id") @db.Uuid
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  ip        String? @db.VarChar(45)
+  userAgent String? @map("user_agent") @db.VarChar(500)
+
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6) // createdAt보다 뒤 (raw SQL CHECK)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6) // 교체·로그아웃·재사용 감지 시각
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 사용자별 토큰 일괄 폐기용
+  @@index([userId], map: "idx_refresh_tokens_user")
+  @@index([familyId], map: "idx_refresh_tokens_family")
+  @@index([companyId], map: "idx_refresh_tokens_company")
+  @@map("refresh_tokens")
+}
