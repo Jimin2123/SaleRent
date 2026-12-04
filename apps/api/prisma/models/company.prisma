@@ -29,6 +29,7 @@ model Company {
   products           Product[]
   assets             Asset[]
   partners           Partner[]
+  refreshTokens      RefreshToken[]
 
   @@index([name], map: "idx_companies_name")
   @@index([businessRegistrationNo], map: "idx_companies_biz_reg_no")

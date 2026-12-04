@@ -131,3 +131,13 @@ enum PaymentMethod {
 
   @@map("payment_method")
 }
+
+enum LoginFailReason {
+  UNKNOWN_EMAIL // 계정 없음
+  WRONG_PASSWORD // 비밀번호 불일치
+  LOCKED // 연속 실패로 잠김
+  USER_SUSPENDED // 정지된 사용자
+  USER_WITHDRAWN // 탈퇴한 사용자
+
+  @@map("login_fail_reason")
+}

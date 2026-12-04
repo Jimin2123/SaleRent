@@ -1,0 +1,25 @@
+// 로그인 시도 이력 (성공·실패 모두). 1년 보관 후 삭제 (NFR-08, 삭제 작업은 별도)
+model LoginHistory {
+  id String @id @default(uuid()) @db.Uuid
+
+  // 없는 이메일로 시도한 경우 NULL
+  userId         String?          @map("user_id") @db.Uuid
+  user           User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  // 입력한 이메일 (소문자로 정규화)
+  attemptedEmail String           @map("attempted_email") @db.VarChar(255)
+  provider       AuthProvider
+  success        Boolean
+  // 성공이면 NULL, 실패면 필수 (raw SQL CHECK)
+  failReason     LoginFailReason? @map("fail_reason")
+
+  ip        String? @db.VarChar(45)
+  userAgent String? @map("user_agent") @db.VarChar(500)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 본인 최근 로그인 이력 조회용
+  @@index([userId, createdAt], map: "idx_login_histories_user_created")
+  // 보관 기간 지난 이력 삭제용
+  @@index([createdAt], map: "idx_login_histories_created")
+  @@map("login_histories")
+}
