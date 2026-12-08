@@ -80,6 +80,9 @@ jobs:
         working-directory: apps/api
       - run: pnpm exec prisma migrate deploy
         working-directory: apps/api
+      # 스키마만 바꾸고 마이그레이션을 만들지 않은 변경이 없는지 확인한다
+      - run: pnpm db:drift:check
+        working-directory: apps/api
       - run: pnpm test:e2e
         working-directory: apps/api
 
