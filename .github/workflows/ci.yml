@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # prisma.config.ts와 앱이 읽는 값. CI에는 .env 파일이 없어서 여기서 넣는다
+  DATABASE_URL: postgresql://salerent:salerent@localhost:5432/salerent_test?schema=public
+  REDIS_URL: redis://localhost:6379
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm --filter api lint
+      - run: pnpm --filter web lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      # nest build는 src만 보기 때문에 test까지 포함해서 따로 검사한다
+      - run: pnpm exec tsc --noEmit -p tsconfig.json
+        working-directory: apps/api
+      - run: pnpm exec tsc -b
+        working-directory: apps/web
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter api test
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: salerent
+          POSTGRES_PASSWORD: salerent
+          POSTGRES_DB: salerent_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U salerent -d salerent_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      # raw SQL 인덱스·제약을 지우는 마이그레이션이 없는지 확인하고, 실제 DB에 적용해 본다
+      - run: pnpm db:migrate:check
+        working-directory: apps/api
+      - run: pnpm exec prisma migrate deploy
+        working-directory: apps/api
+      - run: pnpm test:e2e
+        working-directory: apps/api
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter api build
+      - run: pnpm --filter web build

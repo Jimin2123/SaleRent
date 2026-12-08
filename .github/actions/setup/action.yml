@@ -1,0 +1,21 @@
+name: Setup
+description: pnpm, Node 설치와 의존성 설치, Prisma 클라이언트 생성
+
+runs:
+  using: composite
+  steps:
+    # pnpm 버전은 package.json의 packageManager를 따른다
+    - uses: pnpm/action-setup@v4
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+
+    # Prisma 클라이언트(apps/api/src/generated/prisma)는 git에 없어서 매번 생성한다
+    - run: pnpm exec prisma generate
+      shell: bash
+      working-directory: apps/api
