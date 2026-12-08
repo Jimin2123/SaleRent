@@ -1,0 +1,35 @@
+name: Epic
+description: 여러 작업 이슈를 묶는 큰 단위의 목표
+title: "[Epic] "
+labels: ["epic"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표
+      description: 이 Epic으로 무엇을 이루려는지 적는다.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 범위
+      description: 포함하는 것과 포함하지 않는 것
+      placeholder: |
+        포함:
+        -
+        제외:
+        -
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 하위 작업
+      description: 작업 이슈를 만든 뒤 "Add sub-issue"로 연결한다. 미리 적어둘 때는 체크리스트로 쓴다.
+      placeholder: |
+        - [ ] 
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+    validations:
+      required: true
