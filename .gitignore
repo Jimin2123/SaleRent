@@ -5,6 +5,7 @@ node_modules/
 # build output
 dist/
 build/
+*.tsbuildinfo
 
 # prisma generated client
 **/src/generated/prisma/
@@ -23,3 +24,4 @@ pnpm-debug.log*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
