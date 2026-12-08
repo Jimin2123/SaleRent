@@ -1,4 +1,4 @@
-name: 버그
+name: 버그 리포트
 description: 잘못 동작하는 것을 신고한다
 title: "[api] "
 labels: ["bug"]
