@@ -4,6 +4,13 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignupDto } from './dto/signup.dto.js';
 
+// 지정한 유니크 제약 위반인지 확인한다 (driver adapter가 위반한 제약 이름을 meta에 담는다)
+function isUniqueViolation(e: unknown, constraint: string): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') return false;
+  const adapterError = e.meta?.driverAdapterError as { cause?: { constraint?: { index?: string } } } | undefined;
+  return adapterError?.cause?.constraint?.index === constraint;
+}
+
 export interface SignupResult {
   user: { id: string; name: string; email: string };
   company: { id: string; name: string };
@@ -41,8 +48,7 @@ export class AuthService {
         };
       });
     } catch (e) {
-      // 같은 이메일의 LOCAL 계정 (uk_accounts_provider_user)
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if (isUniqueViolation(e, 'uk_accounts_provider_user')) {
         throw new ConflictException('이미 가입한 이메일입니다');
       }
       throw e;
