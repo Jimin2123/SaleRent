@@ -2,6 +2,8 @@ name: 버그 리포트
 description: 잘못 동작하는 것을 신고한다
 title: "[api] "
 labels: ["bug"]
+type: Bug
+projects: ["Jimin2123/22"]
 body:
   - type: textarea
     id: problem
