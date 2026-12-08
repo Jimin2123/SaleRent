@@ -1,19 +1,17 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { configureApp } from './../src/configs/app.config.js';
 
-// main.ts와 같은 전역 파이프로 검증한다
-function validationPipe() {
-  return new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-    transformOptions: { enableImplicitConversion: true },
-  });
+const SIGNUP = '/api/v1/auth/signup';
+
+// 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
+function randomIp() {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
 }
 
 function signupBody(email: string) {
@@ -34,7 +32,7 @@ function signupBody(email: string) {
 }
 
 describe('POST /auth/signup (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: NestExpressApplication;
   let prisma: PrismaService;
   const emails: string[] = [];
 
@@ -45,10 +43,19 @@ describe('POST /auth/signup (e2e)', () => {
     return email;
   }
 
+  function signup(body: object, ip = randomIp()) {
+    return request(app.getHttpServer() as App)
+      .post(SIGNUP)
+      .set('X-Forwarded-For', ip)
+      .send(body);
+  }
+
   beforeAll(async () => {
+    // supertest 요청은 loopback에서 오므로, 그 프록시가 보낸 X-Forwarded-For를 믿게 한다
+    process.env.TRUST_PROXY = 'loopback';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    app.useGlobalPipes(validationPipe());
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -69,11 +76,12 @@ describe('POST /auth/signup (e2e)', () => {
     await prisma.account.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+    delete process.env.TRUST_PROXY;
   });
 
   it('사용자·계정·회사·OWNER 멤버를 만든다', async () => {
     const email = newEmail();
-    const res = await request(app.getHttpServer()).post('/auth/signup').send(signupBody(email)).expect(201);
+    const res = await signup(signupBody(email)).expect(201);
 
     expect(JSON.stringify(res.body)).not.toMatch(/password/i);
 
@@ -99,8 +107,8 @@ describe('POST /auth/signup (e2e)', () => {
 
   it('이미 가입한 이메일이면 대소문자와 관계없이 409', async () => {
     const email = newEmail();
-    await request(app.getHttpServer()).post('/auth/signup').send(signupBody(email)).expect(201);
-    await request(app.getHttpServer()).post('/auth/signup').send(signupBody(email.toUpperCase())).expect(409);
+    await signup(signupBody(email)).expect(201);
+    await signup(signupBody(email.toUpperCase())).expect(409);
   });
 
   it.each([
@@ -111,10 +119,7 @@ describe('POST /auth/signup (e2e)', () => {
     ['정의되지 않은 필드', { role: 'MANAGER' }],
   ])('입력이 잘못되면 400 (%s)', async (_, override) => {
     const email = newEmail();
-    await request(app.getHttpServer())
-      .post('/auth/signup')
-      .send({ ...signupBody(email), ...override })
-      .expect(400);
+    await signup({ ...signupBody(email), ...override }).expect(400);
   });
 
   it('중간에 실패하면 아무것도 남기지 않는다', async () => {
@@ -137,9 +142,20 @@ describe('POST /auth/signup (e2e)', () => {
         ),
       )) as never);
 
-    await request(app.getHttpServer()).post('/auth/signup').send(signupBody(email)).expect(500);
+    await signup(signupBody(email)).expect(500);
 
     expect(await prisma.user.count({ where: { email: email.toLowerCase() } })).toBe(0);
     expect(await prisma.account.count({ where: { providerUserId: email.toLowerCase() } })).toBe(0);
+  });
+
+  it('같은 IP는 10분에 5회까지만 가입을 시도할 수 있다 (429)', async () => {
+    const ip = randomIp();
+    // 검증 실패 요청도 횟수에 들어간다 (계정을 만들지 않고 횟수만 채운다)
+    for (let i = 0; i < 5; i++) {
+      await signup({}, ip).expect(400);
+    }
+    await signup({}, ip).expect(429);
+    // 다른 IP는 영향을 받지 않는다
+    await signup({}, randomIp()).expect(400);
   });
 });

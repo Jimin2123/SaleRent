@@ -1,0 +1,36 @@
+import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+
+// TRUST_PROXY 값을 express의 'trust proxy' 설정으로 바꾼다
+// 비우면 false(프록시 헤더를 믿지 않음). 숫자는 앞단 프록시 개수, 그 밖의 값은 주소 목록 (예: loopback, 10.0.0.0/8)
+export function parseTrustProxy(value: string | undefined): boolean | number | string {
+  const v = value?.trim();
+  if (!v || v === 'false') return false;
+  if (v === 'true') return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
+
+// main.ts와 e2e 테스트가 함께 쓰는 앱 설정 (경로, 검증, 프록시)
+export function configureApp(app: NestExpressApplication) {
+  const config = app.get(ConfigService);
+
+  // 요청 제한이 프록시가 아닌 실제 클라이언트 IP(req.ip)로 세도록 한다
+  app.set('trust proxy', parseTrustProxy(config.get<string>('TRUST_PROXY')));
+
+  // 모든 경로: /api/v1/...
+  app.setGlobalPrefix('api');
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: {
+        enableImplicitConversion: true,
+      },
+    }),
+  );
+}

@@ -1,10 +1,11 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import swaggerConfig from './configs/swagger.config.js';
+import { configureApp } from './configs/app.config.js';
 
 // "a, b" 형태의 환경변수를 목록으로 바꾼다 (빈 값은 제외)
 function parseList(value: string | undefined): string[] {
@@ -15,7 +16,7 @@ function parseList(value: string | undefined): string[] {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
   });
   const config = app.get(ConfigService);
@@ -33,20 +34,7 @@ async function bootstrap() {
   }
   app.enableCors({ origin: corsOrigins, credentials: true });
 
-  // 모든 경로: /api/v1/...
-  app.setGlobalPrefix('api');
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
+  configureApp(app);
 
   // Swagger 문서는 개발 환경에서만 공개. 운영에서 필요하면 SWAGGER_ENABLED=true
   const swaggerEnabled = config.get<string>('SWAGGER_ENABLED');
