@@ -1,16 +1,16 @@
 name: 작업 이슈
 description: Epic의 하위 작업 (이슈 하나 = feature 브랜치 하나)
-title: "[api] "
-labels: ["enhancement"]
+title: '[api] '
+labels: ['enhancement']
 type: Task
-projects: ["Jimin2123/22"]
+projects: ['Jimin2123/22']
 body:
   - type: input
     id: epic
     attributes:
       label: 상위 Epic
       description: 상위 Epic 이슈 번호. 이슈를 만든 뒤 Epic에서 sub-issue로도 연결한다.
-      placeholder: "#1"
+      placeholder: '#1'
   - type: textarea
     id: summary
     attributes:
