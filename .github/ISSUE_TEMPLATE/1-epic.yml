@@ -1,9 +1,9 @@
 name: Epic
 description: 여러 작업 이슈를 묶는 큰 단위의 목표
-title: "[Epic] "
-labels: ["epic"]
+title: '[Epic] '
+labels: ['epic']
 type: Epic
-projects: ["Jimin2123/22"]
+projects: ['Jimin2123/22']
 body:
   - type: textarea
     id: goal
@@ -28,7 +28,7 @@ body:
       label: 하위 작업
       description: 작업 이슈를 만든 뒤 "Add sub-issue"로 연결한다. 미리 적어둘 때는 체크리스트로 쓴다.
       placeholder: |
-        - [ ] 
+        - [ ]
   - type: textarea
     id: done
     attributes:
