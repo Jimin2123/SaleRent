@@ -9,6 +9,17 @@ import { configureApp } from './../src/configs/app.config.js';
 
 const PASSWORD = 'password1234';
 
+// 응답의 Set-Cookie에서 리프레시 토큰 쿠키를 꺼낸다
+function refreshCookie(res: { headers: Record<string, unknown> }) {
+  const cookies = (res.headers['set-cookie'] as string[] | undefined) ?? [];
+  return cookies.find((c) => c.startsWith('refresh_token='));
+}
+
+// 요청에 보낼 쿠키 값 ("refresh_token=...")
+function cookieValue(setCookie: string | undefined) {
+  return setCookie!.split(';')[0];
+}
+
 // 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
 function randomIp() {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
@@ -78,7 +89,13 @@ describe('로그인·토큰·내 정보 (e2e)', () => {
   it('로그인하면 토큰을 받고, 액세스 토큰으로 내 정보(회사·역할)를 본다', async () => {
     const email = await newOwner();
     const res = await login(email.toUpperCase()).expect(200);
-    expect(res.body).toEqual({ accessToken: expect.any(String), refreshToken: expect.any(String) });
+    // 리프레시 토큰은 본문이 아니라 httpOnly 쿠키로만 준다
+    expect(res.body).toEqual({ accessToken: expect.any(String) });
+    const cookie = refreshCookie(res);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Strict/i);
+    expect(cookie).toMatch(/Path=\/api\/v1\/auth/);
+    expect(cookie).toMatch(/Max-Age=604800/);
 
     const me = await http('get', '/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
     expect(me.body).toEqual({
@@ -116,22 +133,26 @@ describe('로그인·토큰·내 정보 (e2e)', () => {
 
   it('재발급하면 새 토큰을 주고, 쓴 리프레시 토큰은 다시 쓸 수 없다', async () => {
     const email = await newOwner();
-    const { refreshToken } = (await login(email).expect(200)).body;
+    const first = cookieValue(refreshCookie(await login(email).expect(200)));
 
-    const res = await http('post', '/refresh').send({ refreshToken }).expect(200);
-    expect(res.body).toEqual({ accessToken: expect.any(String), refreshToken: expect.any(String) });
-    expect(res.body.refreshToken).not.toBe(refreshToken);
+    const res = await http('post', '/refresh').set('Cookie', first).expect(200);
+    expect(res.body).toEqual({ accessToken: expect.any(String) });
+    const second = cookieValue(refreshCookie(res));
+    expect(second).not.toBe(first);
     await http('get', '/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
 
-    await http('post', '/refresh').send({ refreshToken }).expect(401);
+    await http('post', '/refresh').set('Cookie', first).expect(401);
+    await http('post', '/refresh').expect(401);
   });
 
   it('로그아웃한 리프레시 토큰으로는 재발급할 수 없다', async () => {
     const email = await newOwner();
-    const { refreshToken } = (await login(email).expect(200)).body;
+    const cookie = cookieValue(refreshCookie(await login(email).expect(200)));
 
-    await http('post', '/logout').send({ refreshToken }).expect(204);
-    await http('post', '/refresh').send({ refreshToken }).expect(401);
+    const res = await http('post', '/logout').set('Cookie', cookie).expect(204);
+    // 브라우저의 쿠키도 지운다
+    expect(refreshCookie(res)).toMatch(/Expires=Thu, 01 Jan 1970/);
+    await http('post', '/refresh').set('Cookie', cookie).expect(401);
   });
 
   it('같은 IP는 10분에 10회까지만 로그인을 시도할 수 있다 (429)', async () => {

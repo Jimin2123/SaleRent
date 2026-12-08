@@ -23,7 +23,8 @@ function refreshKey(token: string) {
 
 @Injectable()
 export class TokenService {
-  private readonly refreshTtl: number;
+  // 리프레시 토큰 유효 기간(초). 쿠키 Max-Age에도 쓴다
+  readonly refreshTtl: number;
 
   constructor(
     private readonly jwt: JwtService,

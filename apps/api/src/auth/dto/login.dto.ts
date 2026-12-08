@@ -11,10 +11,3 @@ export class LoginDto {
   @MaxLength(72)
   password: string;
 }
-
-export class RefreshTokenDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  refreshToken: string;
-}
