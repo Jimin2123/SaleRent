@@ -2,6 +2,8 @@ name: 작업 이슈
 description: Epic의 하위 작업 (이슈 하나 = feature 브랜치 하나)
 title: "[api] "
 labels: ["enhancement"]
+type: Task
+projects: ["Jimin2123/22"]
 body:
   - type: input
     id: epic

@@ -2,6 +2,8 @@ name: Epic
 description: 여러 작업 이슈를 묶는 큰 단위의 목표
 title: "[Epic] "
 labels: ["epic"]
+type: Epic
+projects: ["Jimin2123/22"]
 body:
   - type: textarea
     id: goal
