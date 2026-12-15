@@ -98,10 +98,22 @@ describe('POST /auth/signup (e2e)', () => {
     expect(member.status).toBe('ACTIVE');
     expect(member.company.name).toBe('테스트렌탈');
 
-    expect(res.body).toEqual({
-      user: { id: account.user.id, name: '김대표', email: email.toLowerCase() },
-      company: { id: member.company.id, name: '테스트렌탈' },
-      role: 'OWNER',
+    // 가입하면 바로 로그인된다: 액세스 토큰은 본문, 리프레시 토큰은 httpOnly 쿠키
+    expect(res.body).toEqual({ accessToken: expect.any(String) });
+    const cookies = (res.headers['set-cookie'] as unknown as string[] | undefined) ?? [];
+    const refresh = cookies.find((c) => c.startsWith('refresh_token='));
+    expect(refresh).toMatch(/HttpOnly/i);
+    expect(refresh).toMatch(/SameSite=Strict/i);
+
+    // 받은 액세스 토큰으로 내 정보를 바로 조회할 수 있다
+    const me = await request(app.getHttpServer() as App)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${(res.body as { accessToken: string }).accessToken}`)
+      .expect(200);
+    expect(me.body).toMatchObject({
+      id: account.user.id,
+      email: email.toLowerCase(),
+      memberships: [{ company: { id: member.company.id, name: '테스트렌탈' }, role: 'OWNER' }],
     });
   });
 

@@ -17,6 +17,11 @@ env:
   # prisma.config.ts와 앱이 읽는 값. CI에는 .env 파일이 없어서 여기서 넣는다
   DATABASE_URL: postgresql://salerent:salerent@localhost:5432/salerent_test?schema=public
   REDIS_URL: redis://localhost:6379
+  JWT_ACCESS_TOKEN_SECRET_KEY: ci-test-secret
+  JWT_ACCESS_TOKEN_EXPIRATION_TIME: 30m
+  JWT_REFRESH_TOKEN_EXPIRATION_TIME: 7d
+  TOKEN_ISSUER: salerent-api
+  TOKEN_AUDIENCE: salerent-client
 
 jobs:
   lint:
