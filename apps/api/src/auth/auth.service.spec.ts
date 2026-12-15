@@ -1,4 +1,5 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
@@ -46,5 +47,41 @@ describe('AuthService.login', () => {
       UnauthorizedException,
     );
     expect(tokens.issueTokens).not.toHaveBeenCalled();
+  });
+
+  function loginService(account: unknown) {
+    const prisma = {
+      account: { findUnique: () => Promise.resolve(account), update: vi.fn() },
+      user: { findUnique: () => Promise.resolve({ status: 'ACTIVE', _count: { memberships: 1 } }) },
+    } as unknown as PrismaService;
+    const tokens = { issueTokens: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r' }) };
+    return { service: new AuthService(prisma, tokens as unknown as TokenService), tokens };
+  }
+
+  it('계정이 없으면 401', async () => {
+    const { service, tokens } = loginService(null);
+    await expect(service.login({ email: 'none@example.com', password: 'x' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(tokens.issueTokens).not.toHaveBeenCalled();
+  });
+
+  it('비밀번호가 틀리면 401', async () => {
+    const passwordHash = await argon2.hash('right-password');
+    const { service, tokens } = loginService({ id: 'a', userId: 'u', passwordHash });
+    await expect(service.login({ email: 'owner@example.com', password: 'wrong' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(tokens.issueTokens).not.toHaveBeenCalled();
+  });
+
+  it('비밀번호가 맞으면 토큰을 발급한다', async () => {
+    const passwordHash = await argon2.hash('right-password');
+    const { service, tokens } = loginService({ id: 'a', userId: 'u', passwordHash });
+    await expect(service.login({ email: 'owner@example.com', password: 'right-password' })).resolves.toEqual({
+      accessToken: 'a',
+      refreshToken: 'r',
+    });
+    expect(tokens.issueTokens).toHaveBeenCalledWith('u');
   });
 });

@@ -78,15 +78,12 @@ export class AuthService {
       include: { user: true },
     });
 
-    if (!account) {
-      await argon2.verify(await dummyHash, dto.password);
-      throw new UnauthorizedException('이메일 또는 비밀번호가 올바르지 않습니다');
-    }
-    // 비밀번호가 없는 계정은 비밀번호 검증과 묶지 말고 먼저 거부한다 (|| 단락 평가로 통과되는 실수 방지)
-    if (!account.passwordHash) {
-      throw new UnauthorizedException('이메일 또는 비밀번호가 올바르지 않습니다');
-    }
-    if (!(await argon2.verify(account.passwordHash, dto.password))) {
+    // 계정이 없거나 비밀번호가 없어도 항상 verify를 수행해 응답 시간을 맞춘다
+    const hash = account?.passwordHash ?? (await dummyHash);
+    const passwordOk = await argon2.verify(hash, dto.password);
+
+    // passwordHash 없는 계정은 verify 결과와 무관하게 거부한다
+    if (!account?.passwordHash || !passwordOk) {
       throw new UnauthorizedException('이메일 또는 비밀번호가 올바르지 않습니다');
     }
 
