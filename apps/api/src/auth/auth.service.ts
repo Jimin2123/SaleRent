@@ -4,7 +4,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { LoginDto } from './dto/login.dto.js';
-import { TokenPair, TokenService } from './token.service.js';
+import { TokenService } from './token.service.js';
+import { Tokens } from '../interfaces/jwt.interface.js';
 
 // 지정한 유니크 제약 위반인지 확인한다 (driver adapter가 위반한 제약 이름을 meta에 담는다)
 function isUniqueViolation(e: unknown, constraint: string): boolean {
@@ -71,7 +72,7 @@ export class AuthService {
   }
 
   // 이메일·비밀번호 로그인. 실패 이유(이메일 없음/비밀번호 틀림)는 구분해 알려 주지 않는다
-  async login(dto: LoginDto): Promise<TokenPair> {
+  async login(dto: LoginDto): Promise<Tokens> {
     const account = await this.prisma.account.findUnique({
       where: { provider_providerUserId: { provider: 'LOCAL', providerUserId: dto.email } },
       include: { user: true },
@@ -91,15 +92,15 @@ export class AuthService {
 
     await this.assertCanSignIn(account.userId);
     await this.prisma.account.update({ where: { id: account.id }, data: { lastLoginAt: new Date() } });
-    return this.tokens.issue(account.userId);
+    return this.tokens.issueTokens(account.userId);
   }
 
   // 리프레시 토큰을 새 토큰 쌍으로 바꾼다 (쓴 토큰은 다시 못 씀)
-  async refresh(refreshToken: string): Promise<TokenPair> {
+  async refresh(refreshToken: string): Promise<Tokens> {
     const userId = await this.tokens.consume(refreshToken);
     if (!userId) throw new UnauthorizedException('유효하지 않은 리프레시 토큰입니다');
     await this.assertCanSignIn(userId);
-    return this.tokens.issue(userId);
+    return this.tokens.issueTokens(userId);
   }
 
   async logout(refreshToken: string): Promise<void> {

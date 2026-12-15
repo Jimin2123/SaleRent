@@ -39,12 +39,12 @@ describe('AuthService.login', () => {
     const prisma = {
       account: { findUnique: () => Promise.resolve({ id: 'a', userId: 'u', passwordHash: null }) },
     } as unknown as PrismaService;
-    const tokens = { issue: vi.fn() };
+    const tokens = { issueTokens: vi.fn() };
     const service = new AuthService(prisma, tokens as unknown as TokenService);
 
     await expect(service.login({ email: 'owner@example.com', password: 'anything' })).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
-    expect(tokens.issue).not.toHaveBeenCalled();
+    expect(tokens.issueTokens).not.toHaveBeenCalled();
   });
 });

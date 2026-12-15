@@ -1,4 +1,4 @@
-import { parseDuration } from './token.service.js';
+import { parseDuration } from './env.util.js';
 
 describe('parseDuration', () => {
   it.each([
