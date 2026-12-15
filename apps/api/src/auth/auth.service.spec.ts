@@ -23,6 +23,36 @@ function serviceThatThrows(error: unknown) {
 const dto = { email: 'owner@example.com', password: 'password1234', name: '김대표', company: {} } as SignupDto;
 
 describe('AuthService.signup', () => {
+  it('가입이 커밋된 뒤 토큰을 발급해 바로 로그인시킨다', async () => {
+    const order: string[] = [];
+    const prisma = {
+      $transaction: () => {
+        order.push('commit');
+        return Promise.resolve('u1');
+      },
+    } as unknown as PrismaService;
+    const tokens = {
+      issueTokens: vi.fn().mockImplementation(() => {
+        order.push('issueTokens');
+        return Promise.resolve({ accessToken: 'a', refreshToken: 'r' });
+      }),
+    };
+    const service = new AuthService(prisma, tokens as unknown as TokenService);
+
+    await expect(service.signup(dto)).resolves.toEqual({ accessToken: 'a', refreshToken: 'r' });
+    expect(tokens.issueTokens).toHaveBeenCalledWith('u1');
+    expect(order).toEqual(['commit', 'issueTokens']);
+  });
+
+  it('가입에 실패하면 토큰을 발급하지 않는다', async () => {
+    const tokens = { issueTokens: vi.fn() };
+    const prisma = { $transaction: () => Promise.reject(uniqueViolation('uk_accounts_provider_user')) };
+    const service = new AuthService(prisma as unknown as PrismaService, tokens as unknown as TokenService);
+
+    await expect(service.signup(dto)).rejects.toBeInstanceOf(ConflictException);
+    expect(tokens.issueTokens).not.toHaveBeenCalled();
+  });
+
   it('계정 이메일 유니크 위반이면 409로 바꾼다', async () => {
     await expect(serviceThatThrows(uniqueViolation('uk_accounts_provider_user')).signup(dto)).rejects.toBeInstanceOf(
       ConflictException,

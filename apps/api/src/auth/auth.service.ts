@@ -14,12 +14,6 @@ function isUniqueViolation(e: unknown, constraint: string): boolean {
   return adapterError?.cause?.constraint?.index === constraint;
 }
 
-export interface SignupResult {
-  user: { id: string; name: string; email: string };
-  company: { id: string; name: string };
-  role: 'OWNER';
-}
-
 export interface MeResult {
   id: string;
   name: string;
@@ -37,8 +31,14 @@ export class AuthService {
     private readonly tokens: TokenService,
   ) {}
 
-  // 대표 가입: 사용자·LOCAL 계정·회사·OWNER 멤버를 한 트랜잭션에서 만든다
-  async signup(dto: SignupDto): Promise<SignupResult> {
+  // 대표 가입 후 바로 로그인시킨다. 토큰은 가입이 커밋된 뒤에 발급한다
+  async signup(dto: SignupDto): Promise<Tokens> {
+    const userId = await this.createOwner(dto);
+    return this.tokens.issueTokens(userId);
+  }
+
+  // 사용자·LOCAL 계정·회사·OWNER 멤버를 한 트랜잭션에서 만들고 사용자 id를 돌려준다
+  private async createOwner(dto: SignupDto): Promise<string> {
     const passwordHash = await argon2.hash(dto.password);
 
     try {
@@ -51,17 +51,13 @@ export class AuthService {
             accounts: { create: { provider: 'LOCAL', providerUserId: dto.email, passwordHash } },
           },
         });
-        const company = await tx.company.create({
+        await tx.company.create({
           data: {
             ...dto.company,
             companyMembers: { create: { userId: user.id, role: 'OWNER' } },
           },
         });
-        return {
-          user: { id: user.id, name: user.name, email: dto.email },
-          company: { id: company.id, name: company.name },
-          role: 'OWNER' as const,
-        };
+        return user.id;
       });
     } catch (e) {
       if (isUniqueViolation(e, 'uk_accounts_provider_user')) {

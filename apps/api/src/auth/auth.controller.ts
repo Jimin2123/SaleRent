@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException,
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { AuthService, MeResult, SignupResult } from './auth.service.js';
+import { AuthService, MeResult } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { JwtAuthGuard, type AuthRequest } from '../guards/jwt-auth.guard.js';
 import { TokenService } from './token.service.js';
@@ -34,8 +34,9 @@ export class AuthController {
   // 계정 대량 생성을 막기 위해 IP당 10분에 5회로 제한한다
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   @Post('signup')
-  signup(@Body() dto: SignupDto): Promise<SignupResult> {
-    return this.authService.signup(dto);
+  async signup(@Body() dto: SignupDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
+    const tokens = await this.authService.signup(dto);
+    return setAuthCookies(res, tokens, this.cookieOptions);
   }
 
   // 비밀번호 대입을 막기 위해 IP당 10분에 10회로 제한한다
