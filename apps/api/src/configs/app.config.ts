@@ -5,10 +5,10 @@ import cookieParser from 'cookie-parser';
 
 // TRUST_PROXY 값을 express의 'trust proxy' 설정으로 바꾼다
 // 비우면 false(프록시 헤더를 믿지 않음). 숫자는 앞단 프록시 개수, 그 밖의 값은 주소 목록 (예: loopback, 10.0.0.0/8)
-export function parseTrustProxy(value: string | undefined): boolean | number | string {
+// true는 환경변수 검증(env.config.ts)에서 막는다
+export function parseTrustProxy(value: string | undefined): false | number | string {
   const v = value?.trim();
   if (!v || v === 'false') return false;
-  if (v === 'true') return true;
   if (/^\d+$/.test(v)) return Number(v);
   return v;
 }

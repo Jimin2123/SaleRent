@@ -9,6 +9,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RedisService } from './redis/redis.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { envValidationSchema } from './configs/env.config.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { fileURLToPath } from 'url';
 import * as path from 'path';
@@ -22,6 +23,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [path.resolve(__dirname, '../../../.env')],
+      validationSchema: envValidationSchema,
     }),
 
     PrismaModule,
