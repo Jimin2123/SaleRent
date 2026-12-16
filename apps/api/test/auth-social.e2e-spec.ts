@@ -147,6 +147,12 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     expect(cookie).toMatch(/SameSite=Lax/i);
   });
 
+  it('구글 프로필에 sub가 없으면 로그인되지 않는다', async () => {
+    profile = { sub: '', email: `nosub-${randomUUID()}@gmail.com`, email_verified: true };
+    const { location } = await googleLogin();
+    expect(location.href).toBe(`${WEB}/login?error=social_failed`);
+  });
+
   it('설정하지 않은 제공자는 404', async () => {
     await http('get', '/social/kakao').expect(404);
   });

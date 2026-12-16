@@ -2,6 +2,9 @@ import { ConfigService } from '@nestjs/config';
 import { GoogleUserInfo, SocialProfile, SocialProvider } from './social-provider.interface.js';
 
 export class GoogleProvider implements SocialProvider {
+  // 구글이 응답하지 않아도 콜백 요청이 끝없이 걸려 있지 않게 한다
+  static readonly TIMEOUT_MS = 10_000;
+
   readonly provider = 'GOOGLE' as const;
   private readonly clientId: string;
   private readonly clientSecret: string;
@@ -45,13 +48,19 @@ export class GoogleProvider implements SocialProvider {
         grant_type: 'authorization_code',
         code_verifier: codeVerifier,
       }),
+      signal: AbortSignal.timeout(GoogleProvider.TIMEOUT_MS),
     });
     if (!tokenRes.ok) throw new Error(`구글 토큰 교환 실패: ${tokenRes.status}`);
     const { access_token } = (await tokenRes.json()) as { access_token: string };
 
-    const infoRes = await fetch(this.userinfoEndpoint, { headers: { Authorization: `Bearer ${access_token}` } });
+    const infoRes = await fetch(this.userinfoEndpoint, {
+      headers: { Authorization: `Bearer ${access_token}` },
+      signal: AbortSignal.timeout(GoogleProvider.TIMEOUT_MS),
+    });
     if (!infoRes.ok) throw new Error(`구글 프로필 조회 실패: ${infoRes.status}`);
     const info = (await infoRes.json()) as GoogleUserInfo;
+    // sub가 없으면 어떤 계정인지 알 수 없으므로 로그인시키지 않는다
+    if (!info.sub) throw new Error('구글 프로필에 sub가 없습니다');
 
     return {
       provider: this.provider,
