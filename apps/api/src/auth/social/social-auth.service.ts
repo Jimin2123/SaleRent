@@ -1,11 +1,25 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import type { SocialError, SocialProfile, SocialProvider } from '../../interfaces/social.interface.js';
+import type { Tokens } from '../../interfaces/jwt.interface.js';
+import type {
+  SocialError,
+  SocialProfile,
+  SocialProvider,
+  SocialSignupPrefill,
+} from '../../interfaces/social.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { hashedKey, pkceChallenge, randomToken } from '../../utils/token.util.js';
 import { AuthService } from '../auth.service.js';
+import { SocialSignupDto } from '../dto/social-signup.dto.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './google.provider.js';
 
@@ -89,12 +103,8 @@ export class SocialAuthService {
     }
 
     // 이메일이 같아도 자동 연결하지 않는다. 제공자가 확인한 이메일이 이미 가입돼 있으면 원래 방법으로 로그인하게 한다
-    if (profile.emailVerified && profile.email) {
-      const existing = await this.prisma.user.findFirst({
-        where: { email: { equals: profile.email, mode: 'insensitive' }, status: { not: 'WITHDRAWN' } },
-        select: { id: true },
-      });
-      if (existing) return this.fail('email_exists');
+    if (profile.emailVerified && profile.email && (await this.isEmailTaken(profile.email))) {
+      return this.fail('email_exists');
     }
 
     // 가입을 마치기 전에는 DB에 아무것도 만들지 않는다
@@ -106,6 +116,56 @@ export class SocialAuthService {
       SocialAuthService.SIGNUP_TICKET_TTL,
     );
     return `${this.webUrl}/signup/social?ticket=${ticket}`;
+  }
+
+  // 가입 입력 화면을 미리 채울 프로필. 확인되지 않은 이메일은 주지 않는다
+  async prefill(ticket: string): Promise<SocialSignupPrefill> {
+    const profile = await this.readSignupTicket(ticket);
+    return { provider: profile.provider, name: profile.name, email: this.verifiedEmail(profile) };
+  }
+
+  // 가입 티켓과 입력 정보로 사용자·소셜 계정·회사·OWNER를 만들고 로그인시킨다
+  async completeSignup(dto: SocialSignupDto): Promise<Tokens> {
+    const profile = await this.readSignupTicket(dto.ticket);
+    // 확인된 이메일만 저장한다. 남의 이메일을 선점해 그 사람의 소셜 가입을 막지 못하게 한다
+    const email = this.verifiedEmail(profile);
+    // 티켓을 받은 뒤 같은 이메일로 가입한 사람이 있을 수 있어 다시 확인한다
+    if (email && (await this.isEmailTaken(email))) {
+      throw new ConflictException('이미 가입된 이메일입니다. 원래 방법으로 로그인하세요');
+    }
+
+    const userId = await this.auth.createOwner(
+      {
+        name: dto.name,
+        email,
+        phone: dto.phone,
+        account: { provider: profile.provider, providerUserId: profile.providerUserId },
+        company: dto.company,
+      },
+      '이미 가입된 소셜 계정입니다',
+    );
+    // 가입에 성공한 뒤에만 지운다. 실패하면 같은 티켓으로 다시 시도할 수 있다
+    await this.redis.del(hashedKey('social:signup', dto.ticket));
+    return this.tokens.issueTokens(userId);
+  }
+
+  private async readSignupTicket(ticket: string): Promise<SocialProfile> {
+    const saved = await this.redis.get(hashedKey('social:signup', ticket));
+    if (!saved) throw new UnauthorizedException('유효하지 않은 가입 티켓입니다');
+    return JSON.parse(saved) as SocialProfile;
+  }
+
+  private verifiedEmail(profile: SocialProfile): string | null {
+    return profile.emailVerified ? profile.email : null;
+  }
+
+  // 탈퇴하지 않은 사용자 중 같은 이메일이 있는지 (대소문자 무시)
+  private async isEmailTaken(email: string): Promise<boolean> {
+    const existing = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' }, status: { not: 'WITHDRAWN' } },
+      select: { id: true },
+    });
+    return existing !== null;
   }
 
   private fail(error: SocialError): string {

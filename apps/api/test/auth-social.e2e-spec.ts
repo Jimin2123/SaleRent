@@ -48,10 +48,10 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
   const subs: string[] = [];
   const realFetch = globalThis.fetch;
 
-  function http(method: 'get' | 'post', path: string) {
+  function http(method: 'get' | 'post', path: string, ip = randomIp()) {
     return request(app.getHttpServer() as App)
       [method](`/api/v1/auth${path}`)
-      .set('X-Forwarded-For', randomIp());
+      .set('X-Forwarded-For', ip);
   }
 
   // 로그인 시작 → 구글에서 돌아온 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
@@ -95,6 +95,30 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     return user.id;
   }
 
+  // 처음 보는 구글 계정으로 로그인해 가입 티켓을 받는다
+  async function signupTicket(extra: Partial<typeof profile> = {}) {
+    const sub = newGoogleProfile(extra);
+    const { location } = await googleLogin();
+    expect(location.pathname).toBe('/signup/social');
+    return { sub, ticket: location.searchParams.get('ticket')! };
+  }
+
+  function socialSignupBody(ticket: string) {
+    return {
+      ticket,
+      name: '소셜대표',
+      phone: '01012345678',
+      company: {
+        name: '소셜렌탈',
+        companyType: 'CORPORATION',
+        businessRegistrationNo: '1234567890',
+        representativeName: '소셜대표',
+        zonecode: '06236',
+        address: '서울 강남구 테헤란로 1',
+      },
+    };
+  }
+
   // 연결 기능이 아직 없어서 GOOGLE 계정을 DB에 직접 넣는다
   function linkGoogle(userId: string, sub: string) {
     return prisma.account.create({ data: { provider: 'GOOGLE', providerUserId: sub, userId } });
@@ -121,7 +145,11 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
   });
 
   afterAll(async () => {
-    const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
+    // 소셜 가입 사용자는 이메일이 없을 수 있어 소셜 ID로도 찾는다
+    const users = await prisma.user.findMany({
+      where: { OR: [{ email: { in: emails } }, { accounts: { some: { providerUserId: { in: subs } } } }] },
+      select: { id: true },
+    });
     const userIds = users.map((u) => u.id);
     const members = await prisma.companyMember.findMany({
       where: { userId: { in: userIds } },
@@ -254,5 +282,91 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     const { location } = await googleLogin();
 
     expect(location.href).toBe(`${WEB}/login?error=account_unavailable`);
+  });
+  describe('소셜 가입 완료', () => {
+    it('가입 티켓으로 입력 화면을 미리 채울 프로필을 받는다 (확인된 이메일만)', async () => {
+      const email = `prefill-${randomUUID()}@gmail.com`;
+      const verified = await signupTicket({ email, email_verified: true, name: '홍길동' });
+      const res = await http('post', '/social/signup/prefill').send({ ticket: verified.ticket }).expect(200);
+      expect(res.body).toEqual({ provider: 'GOOGLE', name: '홍길동', email });
+
+      const unverified = await signupTicket({ email: `u-${randomUUID()}@gmail.com`, email_verified: false });
+      const res2 = await http('post', '/social/signup/prefill').send({ ticket: unverified.ticket }).expect(200);
+      expect(res2.body.email).toBeNull();
+    });
+
+    it('정보를 입력하면 계정·회사·OWNER가 생기고 로그인된다. 이후 같은 구글 계정은 바로 로그인', async () => {
+      const email = `social-${randomUUID()}@gmail.com`;
+      const { sub, ticket } = await signupTicket({ email, email_verified: true });
+
+      const res = await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+      expect(res.body).toEqual({ accessToken: expect.any(String) });
+      expect(cookieValue(res, 'refresh_token')).toBeDefined();
+      const me = await http('get', '/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
+      expect(me.body).toMatchObject({
+        name: '소셜대표',
+        email,
+        memberships: [{ company: { name: '소셜렌탈' }, role: 'OWNER' }],
+      });
+      const account = await prisma.account.findFirstOrThrow({ where: { providerUserId: sub } });
+      expect(account).toMatchObject({ provider: 'GOOGLE', passwordHash: null });
+
+      // 쓴 티켓은 다시 못 쓴다
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(401);
+      // 다음 로그인은 입력 없이 바로
+      const { location } = await googleLogin();
+      expect(location.pathname).toBe('/auth/social/callback');
+    });
+
+    it('확인되지 않은 이메일은 저장하지 않는다', async () => {
+      const { sub, ticket } = await signupTicket({ email: `u-${randomUUID()}@gmail.com`, email_verified: false });
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+      const user = await prisma.user.findFirstOrThrow({ where: { accounts: { some: { providerUserId: sub } } } });
+      expect(user.email).toBeNull();
+    });
+
+    it('없는 티켓은 401', async () => {
+      await http('post', '/social/signup/prefill').send({ ticket: 'nope' }).expect(401);
+      await http('post', '/social/signup').send(socialSignupBody('nope')).expect(401);
+    });
+
+    it('입력이 잘못되면 400이고, 티켓은 남아서 다시 시도할 수 있다', async () => {
+      const { ticket } = await signupTicket();
+      await http('post', '/social/signup').send({ ticket, name: '소셜대표' }).expect(400);
+      // 이메일은 받지 않는다
+      await http('post', '/social/signup')
+        .send({ ...socialSignupBody(ticket), email: 'x@example.com' })
+        .expect(400);
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+    });
+
+    it('같은 구글 계정의 티켓 두 개로 가입하면 두 번째는 409', async () => {
+      const first = await signupTicket();
+      // 같은 sub로 로그인을 한 번 더 해서 두 번째 티켓을 받는다
+      const { location } = await googleLogin();
+      const second = location.searchParams.get('ticket')!;
+      expect(second).not.toBe(first.ticket);
+
+      await http('post', '/social/signup').send(socialSignupBody(first.ticket)).expect(201);
+      await http('post', '/social/signup').send(socialSignupBody(second)).expect(409);
+      expect(await prisma.account.count({ where: { providerUserId: first.sub } })).toBe(1);
+    });
+
+    it('티켓을 받은 뒤 같은 이메일로 가입한 사람이 있으면 409', async () => {
+      const email = `race-${randomUUID()}@gmail.com`;
+      const { sub, ticket } = await signupTicket({ email, email_verified: true });
+      await newOwner(email);
+
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(409);
+      expect(await prisma.account.count({ where: { providerUserId: sub } })).toBe(0);
+    });
+
+    it('같은 IP는 10분에 5회까지만 가입을 시도할 수 있다 (429)', async () => {
+      const ip = randomIp();
+      for (let i = 0; i < 5; i++) {
+        await http('post', '/social/signup', ip).send({}).expect(400);
+      }
+      await http('post', '/social/signup', ip).send({}).expect(429);
+    });
   });
 });

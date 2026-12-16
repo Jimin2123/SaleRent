@@ -18,6 +18,13 @@ export interface SocialProvider {
   fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile>;
 }
 
+// 소셜 가입 입력 화면을 미리 채울 값. 이메일은 제공자가 확인한 것만 준다
+export interface SocialSignupPrefill {
+  provider: AuthProvider;
+  name: string | null;
+  email: string | null;
+}
+
 // 웹으로 돌려보낼 때 쓰는 오류 코드
 export type SocialError = 'social_failed' | 'email_exists' | 'account_unavailable';
 

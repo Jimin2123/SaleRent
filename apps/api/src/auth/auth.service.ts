@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
-import type { MeResult } from '../interfaces/auth.interface.js';
+import type { MeResult, OwnerInput } from '../interfaces/auth.interface.js';
 import type { Tokens } from '../interfaces/jwt.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../utils/prisma.util.js';
@@ -21,27 +21,36 @@ export class AuthService {
 
   // 대표 가입 후 바로 로그인시킨다. 토큰은 가입이 커밋된 뒤에 발급한다
   async signup(dto: SignupDto): Promise<Tokens> {
-    const userId = await this.createOwner(dto);
+    const passwordHash = await argon2.hash(dto.password);
+    const userId = await this.createOwner(
+      {
+        name: dto.name,
+        email: dto.email,
+        phone: dto.phone,
+        account: { provider: 'LOCAL', providerUserId: dto.email, passwordHash },
+        company: dto.company,
+      },
+      '이미 가입한 이메일입니다',
+    );
     return this.tokens.issueTokens(userId);
   }
 
-  // 사용자·LOCAL 계정·회사·OWNER 멤버를 한 트랜잭션에서 만들고 사용자 id를 돌려준다
-  private async createOwner(dto: SignupDto): Promise<string> {
-    const passwordHash = await argon2.hash(dto.password);
-
+  // 사용자·계정·회사·OWNER 멤버를 한 트랜잭션에서 만들고 사용자 id를 돌려준다
+  // 같은 계정(제공자, 제공자 ID)이 이미 있으면 conflictMessage로 409
+  async createOwner(input: OwnerInput, conflictMessage: string): Promise<string> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
-            name: dto.name,
-            email: dto.email,
-            phone: dto.phone,
-            accounts: { create: { provider: 'LOCAL', providerUserId: dto.email, passwordHash } },
+            name: input.name,
+            email: input.email,
+            phone: input.phone,
+            accounts: { create: input.account },
           },
         });
         await tx.company.create({
           data: {
-            ...dto.company,
+            ...input.company,
             companyMembers: { create: { userId: user.id, role: 'OWNER' } },
           },
         });
@@ -49,7 +58,7 @@ export class AuthService {
       });
     } catch (e) {
       if (isUniqueViolation(e, 'uk_accounts_provider_user')) {
-        throw new ConflictException('이미 가입한 이메일입니다');
+        throw new ConflictException(conflictMessage);
       }
       throw e;
     }
