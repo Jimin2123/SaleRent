@@ -126,7 +126,6 @@ export class AuthService {
     };
   }
 
-  // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
   // 탈퇴하지 않은 사용자 중 같은 이메일이 있는지 (대소문자 무시). 로컬·소셜 가입이 함께 쓴다
   async isEmailTaken(email: string): Promise<boolean> {
     const existing = await this.prisma.user.findFirst({
@@ -136,6 +135,7 @@ export class AuthService {
     return existing !== null;
   }
 
+  // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
   async assertCanSignIn(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
