@@ -9,7 +9,7 @@ import { TokenService } from './token.service.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { SocialExchangeDto } from './dto/social-exchange.dto.js';
-import { clearAuthCookies, readRefreshToken, setAuthCookies } from '../utils/cookie.util.js';
+import { clearAuthCookies, readRefreshToken, refreshCookieOptions, setAuthCookies } from '../utils/cookie.util.js';
 
 @Controller('auth')
 export class AuthController {
@@ -20,15 +20,7 @@ export class AuthController {
     tokens: TokenService,
     config: ConfigService,
   ) {
-    this.cookieOptions = {
-      httpOnly: true,
-      secure: config.get<string>('NODE_ENV') === 'production',
-      // 다른 사이트에서 시작한 요청에는 쿠키를 보내지 않는다 (CSRF 방지)
-      sameSite: 'strict',
-      // 인증 API에만 쿠키를 보낸다
-      path: '/api/v1/auth',
-      maxAge: tokens.refreshTtl * 1000,
-    };
+    this.cookieOptions = refreshCookieOptions(config.get<string>('NODE_ENV') === 'production', tokens.refreshTtl);
   }
 
   // 대표 가입. 직원은 초대 링크로만 가입한다
