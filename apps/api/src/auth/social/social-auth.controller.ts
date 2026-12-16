@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Request, Response } from 'express';
-import { SocialAuthService, STATE_TTL } from './social-auth.service.js';
+import { SocialAuthService } from './social-auth.service.js';
 import { oauthStateCookie } from '../../utils/cookie.util.js';
 
 // 브라우저가 이동하며 부르는 경로라 JSON 대신 리다이렉트로 응답한다
@@ -13,7 +13,10 @@ export class SocialAuthController {
     private readonly social: SocialAuthService,
     config: ConfigService,
   ) {
-    this.stateCookieOptions = oauthStateCookie.options(config.get<string>('NODE_ENV') === 'production', STATE_TTL);
+    this.stateCookieOptions = oauthStateCookie.options(
+      config.get<string>('NODE_ENV') === 'production',
+      SocialAuthService.STATE_TTL,
+    );
   }
 
   @Get(':provider')

@@ -1,31 +1,18 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { TokenService } from './token.service.js';
 import { Tokens } from '../interfaces/jwt.interface.js';
-
-// 지정한 유니크 제약 위반인지 확인한다 (driver adapter가 위반한 제약 이름을 meta에 담는다)
-function isUniqueViolation(e: unknown, constraint: string): boolean {
-  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') return false;
-  const adapterError = e.meta?.driverAdapterError as { cause?: { constraint?: { index?: string } } } | undefined;
-  return adapterError?.cause?.constraint?.index === constraint;
-}
-
-export interface MeResult {
-  id: string;
-  name: string;
-  email: string | null;
-  memberships: { company: { id: string; name: string }; role: string }[];
-}
-
-// 이메일이 없을 때도 비밀번호 검증과 비슷한 시간이 걸리게 하는 더미 해시
-const dummyHash = argon2.hash('dummy-password-for-timing');
+import { MeResult } from '../interfaces/auth.interface.js';
+import { isUniqueViolation } from '../utils/prisma.util.js';
 
 @Injectable()
 export class AuthService {
+  // 이메일이 없을 때도 비밀번호 검증과 비슷한 시간이 걸리게 하는 더미 해시
+  private readonly dummyHash = argon2.hash('dummy-password-for-timing');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
@@ -75,7 +62,7 @@ export class AuthService {
     });
 
     // 계정이 없거나 비밀번호가 없어도 항상 verify를 수행해 응답 시간을 맞춘다
-    const hash = account?.passwordHash ?? (await dummyHash);
+    const hash = account?.passwordHash ?? (await this.dummyHash);
     const passwordOk = await argon2.verify(hash, dto.password);
 
     // passwordHash 없는 계정은 verify 결과와 무관하게 거부한다

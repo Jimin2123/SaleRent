@@ -6,18 +6,15 @@ import { RedisService } from '../../redis/redis.service.js';
 import { AuthService } from '../auth.service.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './google.provider.js';
-import { SocialProfile, SocialProvider } from './social-provider.interface.js';
+import { SocialError, SocialProfile, SocialProvider } from './social-provider.interface.js';
 import { hashedKey, randomToken } from '../../utils/token.util.js';
-
-// state: 로그인 화면에 머무는 시간. 가입 티켓: 정보 입력을 마칠 시간
-export const STATE_TTL = 600;
-const SIGNUP_TICKET_TTL = 1800;
-
-// 웹으로 돌려보낼 때 쓰는 오류 코드
-type SocialError = 'social_failed' | 'email_exists' | 'account_unavailable';
 
 @Injectable()
 export class SocialAuthService {
+  // state: 로그인 화면에 머무는 시간(초). 가입 티켓: 정보 입력을 마칠 시간(초)
+  static readonly STATE_TTL = 600;
+  static readonly SIGNUP_TICKET_TTL = 1800;
+
   private readonly logger = new Logger(SocialAuthService.name);
   // 주소의 제공자 이름(google 등) → 제공자. 클라이언트 ID가 설정된 제공자만 둔다
   private readonly providers = new Map<string, SocialProvider>();
@@ -43,7 +40,12 @@ export class SocialAuthService {
 
     const state = randomToken();
     const codeVerifier = randomToken();
-    await this.redis.set(hashedKey('oauth:state', state), JSON.stringify({ name, codeVerifier }), 'EX', STATE_TTL);
+    await this.redis.set(
+      hashedKey('oauth:state', state),
+      JSON.stringify({ name, codeVerifier }),
+      'EX',
+      SocialAuthService.STATE_TTL,
+    );
     const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     return { url: provider.authorizeUrl(state, codeChallenge), state };
   }
@@ -98,7 +100,12 @@ export class SocialAuthService {
 
     // 가입을 마치기 전에는 DB에 아무것도 만들지 않는다
     const ticket = randomToken();
-    await this.redis.set(hashedKey('social:signup', ticket), JSON.stringify(profile), 'EX', SIGNUP_TICKET_TTL);
+    await this.redis.set(
+      hashedKey('social:signup', ticket),
+      JSON.stringify(profile),
+      'EX',
+      SocialAuthService.SIGNUP_TICKET_TTL,
+    );
     return `${this.webUrl}/signup/social?ticket=${ticket}`;
   }
 

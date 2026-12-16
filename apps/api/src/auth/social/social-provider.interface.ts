@@ -17,3 +17,14 @@ export interface SocialProvider {
   // 콜백으로 받은 code를 프로필로 바꾼다
   fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile>;
 }
+
+// 웹으로 돌려보낼 때 쓰는 오류 코드
+export type SocialError = 'social_failed' | 'email_exists' | 'account_unavailable';
+
+// 구글 OpenID userinfo 응답 중 쓰는 필드
+export interface GoogleUserInfo {
+  sub: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+}

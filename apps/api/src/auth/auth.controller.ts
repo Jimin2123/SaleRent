@@ -2,7 +2,8 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException,
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { AuthService, MeResult } from './auth.service.js';
+import { AuthService } from './auth.service.js';
+import type { MeResult } from '../interfaces/auth.interface.js';
 import { LoginDto } from './dto/login.dto.js';
 import { JwtAuthGuard, type AuthRequest } from '../guards/jwt-auth.guard.js';
 import { TokenService } from './token.service.js';

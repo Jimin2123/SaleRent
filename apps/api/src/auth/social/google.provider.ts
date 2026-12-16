@@ -1,12 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { SocialProfile, SocialProvider } from './social-provider.interface.js';
-
-interface GoogleUserInfo {
-  sub: string;
-  email?: string;
-  email_verified?: boolean;
-  name?: string;
-}
+import { GoogleUserInfo, SocialProfile, SocialProvider } from './social-provider.interface.js';
 
 export class GoogleProvider implements SocialProvider {
   readonly provider = 'GOOGLE' as const;
