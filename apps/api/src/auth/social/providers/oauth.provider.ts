@@ -1,7 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
-import type { AuthProvider } from '../../generated/prisma/enums.js';
-import type { SocialProfile, SocialProvider } from '../../interfaces/social.interface.js';
+import type { AuthProvider } from '../../../generated/prisma/enums.js';
+import type { SocialProfile, SocialProvider } from '../../../interfaces/social.interface.js';
 
 // 제공자들이 같은 OAuth 2.0 인가 코드 흐름을 쓰고 다른 것은 주소·파라미터·프로필 모양뿐이라 여기서 공통으로 처리한다
 // 환경변수는 {PREFIX}_CLIENT_ID, _CLIENT_SECRET, _CALLBACK_URL, _AUTHORIZE_URL, _TOKEN_URL, _USERINFO_URL

@@ -21,8 +21,8 @@ import { hashedKey, pkceChallenge, randomToken } from '../../utils/token.util.js
 import { AuthService } from '../auth.service.js';
 import { SocialSignupDto } from '../dto/social-signup.dto.js';
 import { TokenService } from '../token.service.js';
-import { GoogleProvider } from './google.provider.js';
-import { KakaoProvider } from './kakao.provider.js';
+import { GoogleProvider } from './providers/google.provider.js';
+import { KakaoProvider } from './providers/kakao.provider.js';
 
 @Injectable()
 export class SocialAuthService {

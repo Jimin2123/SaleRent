@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 
-import type { GoogleUserInfo, SocialProfile } from '../../interfaces/social.interface.js';
+import type { GoogleUserInfo, SocialProfile } from '../../../interfaces/social.interface.js';
 import { OAuthProvider } from './oauth.provider.js';
 
 // 주소 기본값은 https://accounts.google.com/.well-known/openid-configuration 기준

@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 
-import type { KakaoUserInfo, SocialProfile } from '../../interfaces/social.interface.js';
+import type { KakaoUserInfo, SocialProfile } from '../../../interfaces/social.interface.js';
 import { OAuthProvider } from './oauth.provider.js';
 
 // https://developers.kakao.com/docs/ko/kakaologin/rest-api
