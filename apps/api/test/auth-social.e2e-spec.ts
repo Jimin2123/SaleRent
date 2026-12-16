@@ -11,6 +11,18 @@ import { RedisService } from './../src/redis/redis.service.js';
 import { configureApp } from './../src/configs/app.config.js';
 
 // 구글 응답 목. 테스트마다 profile을 바꿔 끼운다
+// 앱 모듈을 불러오기 전에 넣어야 .env 값보다 우선한다
+vi.hoisted(() => {
+  Object.assign(process.env, {
+    GOOGLE_CLIENT_ID: 'test-client-id',
+    GOOGLE_CLIENT_SECRET: 'test-client-secret',
+    GOOGLE_CALLBACK_URL: 'http://localhost:3000/api/v1/auth/social/google/callback',
+    GOOGLE_AUTHORIZE_URL: 'https://accounts.google.com/o/oauth2/v2/auth',
+    GOOGLE_TOKEN_URL: 'https://oauth2.googleapis.com/token',
+    GOOGLE_USERINFO_URL: 'https://openidconnect.googleapis.com/v1/userinfo',
+  });
+});
+
 let profile: { sub: string; email?: string; email_verified?: boolean; name?: string };
 // 토큰 교환 때 받은 code_verifier (PKCE 확인용)
 let lastVerifier: string | null;
@@ -87,10 +99,6 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.TRUST_PROXY = 'loopback';
-    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
-    process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
-
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url === 'https://oauth2.googleapis.com/token') {
@@ -123,7 +131,6 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
     vi.restoreAllMocks();
-    for (const k of ['TRUST_PROXY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k];
   });
 
   it('로그인 시작: state 쿠키를 심고 PKCE와 함께 구글로 보낸다', async () => {
