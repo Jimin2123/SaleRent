@@ -9,7 +9,7 @@ import { TokenService } from './token.service.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { SocialExchangeDto } from './dto/social-exchange.dto.js';
-import { clearAuthCookies, readRefreshToken, refreshCookieOptions, setAuthCookies } from '../utils/cookie.util.js';
+import { refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
 
 @Controller('auth')
 export class AuthController {
@@ -20,7 +20,7 @@ export class AuthController {
     tokens: TokenService,
     config: ConfigService,
   ) {
-    this.cookieOptions = refreshCookieOptions(config.get<string>('NODE_ENV') === 'production', tokens.refreshTtl);
+    this.cookieOptions = refreshTokenCookie.options(config.get<string>('NODE_ENV') === 'production', tokens.refreshTtl);
   }
 
   // 대표 가입. 직원은 초대 링크로만 가입한다
@@ -55,7 +55,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
-    const refreshToken = readRefreshToken(req);
+    const refreshToken = refreshTokenCookie.read(req);
     if (!refreshToken) throw new UnauthorizedException('유효하지 않은 리프레시 토큰입니다');
     const tokens = await this.authService.refresh(refreshToken);
 
@@ -65,9 +65,9 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const refreshToken = readRefreshToken(req);
+    const refreshToken = refreshTokenCookie.read(req);
     if (refreshToken) await this.authService.logout(refreshToken);
-    clearAuthCookies(res, this.cookieOptions);
+    refreshTokenCookie.clear(res, this.cookieOptions);
   }
 
   @UseGuards(JwtAuthGuard)
