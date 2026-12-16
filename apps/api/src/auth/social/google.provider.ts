@@ -1,11 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { SocialProfile, SocialProvider } from './social-provider.interface.js';
 
-// 주소는 https://accounts.google.com/.well-known/openid-configuration 기준
-const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
-
 interface GoogleUserInfo {
   sub: string;
   email?: string;
@@ -17,13 +12,19 @@ export class GoogleProvider implements SocialProvider {
   readonly provider = 'GOOGLE' as const;
   private readonly clientId: string;
   private readonly clientSecret: string;
+  private readonly authorizeEndpoint: string;
+  private readonly tokenEndpoint: string;
+  private readonly userinfoEndpoint: string;
 
-  constructor(
-    config: ConfigService,
-    private readonly redirectUri: string,
-  ) {
+  private readonly redirectUri: string;
+
+  constructor(config: ConfigService) {
     this.clientId = config.getOrThrow<string>('GOOGLE_CLIENT_ID');
     this.clientSecret = config.getOrThrow<string>('GOOGLE_CLIENT_SECRET');
+    this.redirectUri = config.getOrThrow<string>('GOOGLE_CALLBACK_URL');
+    this.authorizeEndpoint = config.getOrThrow<string>('GOOGLE_AUTHORIZE_URL');
+    this.tokenEndpoint = config.getOrThrow<string>('GOOGLE_TOKEN_URL');
+    this.userinfoEndpoint = config.getOrThrow<string>('GOOGLE_USERINFO_URL');
   }
 
   authorizeUrl(state: string, codeChallenge: string): string {
@@ -36,11 +37,11 @@ export class GoogleProvider implements SocialProvider {
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
     });
-    return `${AUTHORIZE_URL}?${params}`;
+    return `${this.authorizeEndpoint}?${params}`;
   }
 
   async fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile> {
-    const tokenRes = await fetch(TOKEN_URL, {
+    const tokenRes = await fetch(this.tokenEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -55,7 +56,7 @@ export class GoogleProvider implements SocialProvider {
     if (!tokenRes.ok) throw new Error(`구글 토큰 교환 실패: ${tokenRes.status}`);
     const { access_token } = (await tokenRes.json()) as { access_token: string };
 
-    const infoRes = await fetch(USERINFO_URL, { headers: { Authorization: `Bearer ${access_token}` } });
+    const infoRes = await fetch(this.userinfoEndpoint, { headers: { Authorization: `Bearer ${access_token}` } });
     if (!infoRes.ok) throw new Error(`구글 프로필 조회 실패: ${infoRes.status}`);
     const info = (await infoRes.json()) as GoogleUserInfo;
 

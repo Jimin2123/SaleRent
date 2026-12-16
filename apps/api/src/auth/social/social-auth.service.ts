@@ -39,11 +39,8 @@ export class SocialAuthService {
     config: ConfigService,
   ) {
     this.webUrl = config.getOrThrow<string>('WEB_URL');
-    const apiUrl = config.getOrThrow<string>('API_URL');
-    const callbackUrl = (name: string) => `${apiUrl}/api/v1/auth/social/${name}/callback`;
-
     if (config.get<string>('GOOGLE_CLIENT_ID')) {
-      this.providers.set('google', new GoogleProvider(config, callbackUrl('google')));
+      this.providers.set('google', new GoogleProvider(config));
     }
   }
 
