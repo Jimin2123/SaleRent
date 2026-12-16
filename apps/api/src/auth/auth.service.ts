@@ -21,6 +21,8 @@ export class AuthService {
 
   // 대표 가입 후 바로 로그인시킨다. 토큰은 가입이 커밋된 뒤에 발급한다
   async signup(dto: SignupDto): Promise<Tokens> {
+    // 소셜 계정의 제공자 ID는 이메일이 아니라 계정 중복으로는 걸리지 않으므로 사용자 이메일을 따로 본다
+    if (await this.isEmailTaken(dto.email)) throw new ConflictException('이미 가입한 이메일입니다');
     const passwordHash = await argon2.hash(dto.password);
     const userId = await this.createOwner(
       {
@@ -125,6 +127,15 @@ export class AuthService {
   }
 
   // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
+  // 탈퇴하지 않은 사용자 중 같은 이메일이 있는지 (대소문자 무시). 로컬·소셜 가입이 함께 쓴다
+  async isEmailTaken(email: string): Promise<boolean> {
+    const existing = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' }, status: { not: 'WITHDRAWN' } },
+      select: { id: true },
+    });
+    return existing !== null;
+  }
+
   async assertCanSignIn(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

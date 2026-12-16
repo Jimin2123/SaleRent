@@ -16,8 +16,11 @@ function uniqueViolation(index: string) {
   });
 }
 
+// 같은 이메일의 사용자가 없는 상태
+const noUser = { user: { findFirst: () => Promise.resolve(null) } };
+
 function serviceThatThrows(error: unknown) {
-  const prisma = { $transaction: () => Promise.reject(error) } as unknown as PrismaService;
+  const prisma = { ...noUser, $transaction: () => Promise.reject(error) } as unknown as PrismaService;
   return new AuthService(prisma, {} as TokenService);
 }
 
@@ -27,6 +30,7 @@ describe('AuthService.signup', () => {
   it('가입이 커밋된 뒤 토큰을 발급해 바로 로그인시킨다', async () => {
     const order: string[] = [];
     const prisma = {
+      ...noUser,
       $transaction: () => {
         order.push('commit');
         return Promise.resolve('u1');
@@ -47,11 +51,20 @@ describe('AuthService.signup', () => {
 
   it('가입에 실패하면 토큰을 발급하지 않는다', async () => {
     const tokens = { issueTokens: vi.fn() };
-    const prisma = { $transaction: () => Promise.reject(uniqueViolation('uk_accounts_provider_user')) };
+    const prisma = { ...noUser, $transaction: () => Promise.reject(uniqueViolation('uk_accounts_provider_user')) };
     const service = new AuthService(prisma as unknown as PrismaService, tokens as unknown as TokenService);
 
     await expect(service.signup(dto)).rejects.toBeInstanceOf(ConflictException);
     expect(tokens.issueTokens).not.toHaveBeenCalled();
+  });
+
+  it('같은 이메일의 사용자(소셜 가입 포함)가 있으면 아무것도 만들지 않고 409', async () => {
+    const transaction = vi.fn();
+    const prisma = { user: { findFirst: () => Promise.resolve({ id: 'u1' }) }, $transaction: transaction };
+    const service = new AuthService(prisma as unknown as PrismaService, {} as TokenService);
+
+    await expect(service.signup(dto)).rejects.toBeInstanceOf(ConflictException);
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('계정 이메일 유니크 위반이면 409로 바꾼다', async () => {

@@ -343,6 +343,19 @@ describe('소셜 로그인 (e2e)', () => {
       expect(location.pathname).toBe('/auth/social/callback');
     });
 
+    it('소셜로 가입한 이메일로는 로컬 가입할 수 없다 (대소문자 무관, 409)', async () => {
+      const email = `social-local-${randomUUID()}@gmail.com`;
+      emails.push(email);
+      const { ticket } = await signupTicket({ email, email_verified: true });
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+
+      const { ticket: _t, ...profileInput } = socialSignupBody(ticket);
+      await http('post', '/signup')
+        .send({ ...profileInput, email: email.toUpperCase(), password: 'password1234' })
+        .expect(409);
+      expect(await prisma.user.count({ where: { email: { equals: email, mode: 'insensitive' } } })).toBe(1);
+    });
+
     it('확인되지 않은 이메일은 저장하지 않는다', async () => {
       const { sub, ticket } = await signupTicket({ email: `u-${randomUUID()}@gmail.com`, email_verified: false });
       await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);

@@ -107,7 +107,7 @@ export class SocialAuthService {
     }
 
     // 이메일이 같아도 자동 연결하지 않는다. 제공자가 확인한 이메일이 이미 가입돼 있으면 원래 방법으로 로그인하게 한다
-    if (profile.emailVerified && profile.email && (await this.isEmailTaken(profile.email))) {
+    if (profile.emailVerified && profile.email && (await this.auth.isEmailTaken(profile.email))) {
       return this.fail('email_exists');
     }
 
@@ -134,7 +134,7 @@ export class SocialAuthService {
     // 확인된 이메일만 저장한다. 남의 이메일을 선점해 그 사람의 소셜 가입을 막지 못하게 한다
     const email = this.verifiedEmail(profile);
     // 티켓을 받은 뒤 같은 이메일로 가입한 사람이 있을 수 있어 다시 확인한다
-    if (email && (await this.isEmailTaken(email))) {
+    if (email && (await this.auth.isEmailTaken(email))) {
       throw new ConflictException('이미 가입된 이메일입니다. 원래 방법으로 로그인하세요');
     }
 
@@ -161,15 +161,6 @@ export class SocialAuthService {
 
   private verifiedEmail(profile: SocialProfile): string | null {
     return profile.emailVerified ? profile.email : null;
-  }
-
-  // 탈퇴하지 않은 사용자 중 같은 이메일이 있는지 (대소문자 무시)
-  private async isEmailTaken(email: string): Promise<boolean> {
-    const existing = await this.prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' }, status: { not: 'WITHDRAWN' } },
-      select: { id: true },
-    });
-    return existing !== null;
   }
 
   private fail(error: SocialError): string {
