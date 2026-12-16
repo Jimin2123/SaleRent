@@ -12,7 +12,7 @@ import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
 
-// 구글·카카오 응답 목. 테스트마다 profile, kakaoProfile을 바꿔 끼운다
+// 구글·카카오·네이버 응답 목. 테스트마다 profile, kakaoProfile, naverProfile을 바꿔 끼운다
 // 앱 모듈을 불러오기 전에 넣어야 .env 값보다 우선한다
 vi.hoisted(() => {
   Object.assign(process.env, {
@@ -28,8 +28,12 @@ vi.hoisted(() => {
     KAKAO_AUTHORIZE_URL: 'https://kauth.kakao.com/oauth/authorize',
     KAKAO_TOKEN_URL: 'https://kauth.kakao.com/oauth/token',
     KAKAO_USERINFO_URL: 'https://kapi.kakao.com/v2/user/me',
-    // 설정하지 않은 제공자 확인용
-    NAVER_CLIENT_ID: '',
+    NAVER_CLIENT_ID: 'test-naver-id',
+    NAVER_CLIENT_SECRET: 'test-naver-secret',
+    NAVER_CALLBACK_URL: 'http://localhost:3000/api/v1/auth/social/naver/callback',
+    NAVER_AUTHORIZE_URL: 'https://nid.naver.com/oauth2.0/authorize',
+    NAVER_TOKEN_URL: 'https://nid.naver.com/oauth2.0/token',
+    NAVER_USERINFO_URL: 'https://openapi.naver.com/v1/nid/me',
   });
 });
 
@@ -48,6 +52,11 @@ let kakaoProfile: {
 };
 // 카카오 토큰 요청 본문
 let lastKakaoTokenBody: URLSearchParams;
+let naverProfile: {
+  resultcode?: string;
+  response?: { id?: string; email?: string; name?: string; nickname?: string };
+};
+let lastNaverTokenBody: URLSearchParams;
 
 function randomIp() {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
@@ -75,7 +84,7 @@ describe('소셜 로그인 (e2e)', () => {
   }
 
   // 로그인 시작 → 제공자에서 돌아온 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
-  async function socialLogin(provider: 'google' | 'kakao' = 'google') {
+  async function socialLogin(provider: 'google' | 'kakao' | 'naver' = 'google') {
     const start = await http('get', `/social/${provider}`).expect(302);
     const authorize = new URL(start.headers.location as string);
     const state = authorize.searchParams.get('state')!;
@@ -157,6 +166,11 @@ describe('소셜 로그인 (e2e)', () => {
         return Response.json({ access_token: 'kakao-access-token' });
       }
       if (url === 'https://kapi.kakao.com/v2/user/me') return Response.json(kakaoProfile);
+      if (url === 'https://nid.naver.com/oauth2.0/token') {
+        lastNaverTokenBody = new URLSearchParams(init?.body as URLSearchParams);
+        return Response.json({ access_token: 'naver-access-token' });
+      }
+      if (url === 'https://openapi.naver.com/v1/nid/me') return Response.json(naverProfile);
       return realFetch(input, init);
     });
 
@@ -209,7 +223,7 @@ describe('소셜 로그인 (e2e)', () => {
   });
 
   it('설정하지 않은 제공자는 404', async () => {
-    await http('get', '/social/naver').expect(404);
+    await http('get', '/social/apple').expect(404);
   });
 
   it('처음 보는 구글 계정: DB에는 아무것도 만들지 않고 가입 티켓만 만든다', async () => {
@@ -472,6 +486,76 @@ describe('소셜 로그인 (e2e)', () => {
       kakaoProfile = { kakao_account: {} };
       const { location } = await socialLogin('kakao');
       expect(location.href).toBe(`${WEB}/login?error=social_failed`);
+    });
+  });
+  describe('네이버', () => {
+    function newNaverProfile(response: NonNullable<typeof naverProfile.response> = {}) {
+      const id = `naver-${randomUUID()}`;
+      subs.push(id);
+      naverProfile = { resultcode: '00', response: { id, nickname: '네이버닉', ...response } };
+      return id;
+    }
+
+    it('로그인 시작: state와 함께 네이버로 보내고, 토큰 요청에도 state를 보낸다 (PKCE 없음)', async () => {
+      const res = await http('get', '/social/naver').expect(302);
+      const url = new URL(res.headers.location as string);
+      expect(url.origin + url.pathname).toBe('https://nid.naver.com/oauth2.0/authorize');
+      expect(url.searchParams.get('client_id')).toBe('test-naver-id');
+      expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/v1/auth/social/naver/callback');
+      expect(url.searchParams.has('code_challenge')).toBe(false);
+
+      newNaverProfile();
+      const { location, authorize } = await socialLogin('naver');
+      expect(location.pathname).toBe('/signup/social');
+      expect(lastNaverTokenBody.get('state')).toBe(authorize.searchParams.get('state'));
+      expect(lastNaverTokenBody.get('client_secret')).toBe('test-naver-secret');
+      expect(lastNaverTokenBody.has('code_verifier')).toBe(false);
+    });
+
+    it('가입 후 다음 로그인은 바로 된다. @naver.com 이메일은 저장된다', async () => {
+      const email = `n${randomUUID().slice(0, 8)}@naver.com`;
+      emails.push(email);
+      const id = newNaverProfile({ email, name: '김네이버' });
+      const { location } = await socialLogin('naver');
+      const ticket = location.searchParams.get('ticket')!;
+      const prefill = await http('post', '/social/signup/prefill').send({ ticket }).expect(200);
+      expect(prefill.body).toEqual({ provider: 'NAVER', name: '김네이버', email });
+
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+      const user = await prisma.user.findFirstOrThrow({
+        where: { accounts: { some: { provider: 'NAVER', providerUserId: id } } },
+      });
+      expect(user.email).toBe(email);
+
+      const again = await socialLogin('naver');
+      expect(again.location.pathname).toBe('/auth/social/callback');
+    });
+
+    it('@naver.com 이메일이 이미 가입돼 있으면 막고 안내한다', async () => {
+      const email = `n${randomUUID().slice(0, 8)}@naver.com`;
+      await newOwner(email);
+      newNaverProfile({ email });
+      const { location } = await socialLogin('naver');
+      expect(location.href).toBe(`${WEB}/login?error=email_exists`);
+    });
+
+    it('외부 메일 주소는 확인 여부를 알 수 없어 비교하지도 저장하지도 않는다', async () => {
+      const email = `local-${randomUUID()}@gmail.com`;
+      await newOwner(email);
+      newNaverProfile({ email });
+      const { location } = await socialLogin('naver');
+      expect(location.pathname).toBe('/signup/social');
+      const ticket = location.searchParams.get('ticket')!;
+      const prefill = await http('post', '/social/signup/prefill').send({ ticket }).expect(200);
+      expect(prefill.body.email).toBeNull();
+    });
+
+    it('resultcode가 00이 아니거나 id가 없으면 로그인되지 않는다', async () => {
+      for (const p of [{ resultcode: '024' }, { resultcode: '00', response: {} }]) {
+        naverProfile = p;
+        const { location } = await socialLogin('naver');
+        expect(location.href).toBe(`${WEB}/login?error=social_failed`);
+      }
     });
   });
 });
