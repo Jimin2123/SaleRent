@@ -60,12 +60,15 @@ describe('envValidationSchema', () => {
     expect(validate({ GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' })).toBeUndefined();
   });
 
-  it('카카오도 같은 규칙: 주소 기본값, ID가 있으면 시크릿과 콜백 주소 필요', () => {
+  it('카카오·네이버도 같은 규칙: 주소 기본값, ID가 있으면 시크릿과 콜백 주소 필요', () => {
     const { value } = envValidationSchema.validate(base);
     expect(value).toMatchObject({
       KAKAO_AUTHORIZE_URL: 'https://kauth.kakao.com/oauth/authorize',
       KAKAO_TOKEN_URL: 'https://kauth.kakao.com/oauth/token',
       KAKAO_USERINFO_URL: 'https://kapi.kakao.com/v2/user/me',
+      NAVER_AUTHORIZE_URL: 'https://nid.naver.com/oauth2.0/authorize',
+      NAVER_TOKEN_URL: 'https://nid.naver.com/oauth2.0/token',
+      NAVER_USERINFO_URL: 'https://openapi.naver.com/v1/nid/me',
     });
     const callback = 'http://localhost:3000/api/v1/auth/social/kakao/callback';
     expect(validate({ KAKAO_CLIENT_ID: 'id', KAKAO_CALLBACK_URL: callback })).toBeDefined();
