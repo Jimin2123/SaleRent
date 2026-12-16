@@ -1,13 +1,13 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash } from 'node:crypto';
+
+import type { SocialError, SocialProfile, SocialProvider } from '../../interfaces/social.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { hashedKey, pkceChallenge, randomToken } from '../../utils/token.util.js';
 import { AuthService } from '../auth.service.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './google.provider.js';
-import { SocialError, SocialProfile, SocialProvider } from './social-provider.interface.js';
-import { hashedKey, randomToken } from '../../utils/token.util.js';
 
 @Injectable()
 export class SocialAuthService {
@@ -46,8 +46,7 @@ export class SocialAuthService {
       'EX',
       SocialAuthService.STATE_TTL,
     );
-    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
-    return { url: provider.authorizeUrl(state, codeChallenge), state };
+    return { url: provider.authorizeUrl(state, pkceChallenge(codeVerifier)), state };
   }
 
   // 제공자 콜백을 처리하고 웹으로 돌려보낼 주소를 준다. 실패해도 예외 대신 오류 주소를 준다

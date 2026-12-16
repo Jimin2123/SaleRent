@@ -1,8 +1,9 @@
 import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Request, Response } from 'express';
-import { SocialAuthService } from './social-auth.service.js';
+
 import { oauthStateCookie } from '../../utils/cookie.util.js';
+import { SocialAuthService } from './social-auth.service.js';
 
 // 브라우저가 이동하며 부르는 경로라 JSON 대신 리다이렉트로 응답한다
 @Controller('auth/social')

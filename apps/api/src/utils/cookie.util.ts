@@ -1,5 +1,6 @@
-import { CookieOptions, Response, Request } from 'express';
-import { AccessTokenResult, Tokens } from '../interfaces/jwt.interface.js';
+import type { CookieOptions, Request, Response } from 'express';
+
+import type { AccessTokenResult, Tokens } from '../interfaces/jwt.interface.js';
 
 // 쿠키마다 다른 것은 이름, SameSite, Path뿐이다. httpOnly·Secure·만료 처리는 모두 같다
 function defineCookie(name: string, sameSite: 'strict' | 'lax', path: string) {
@@ -29,9 +30,7 @@ export const refreshTokenCookie = defineCookie('refresh_token', 'strict', '/api/
 // 제공자에서 돌아오는 요청은 다른 사이트에서 시작한 이동이라 Strict면 쿠키가 오지 않아 Lax로 둔다
 export const oauthStateCookie = defineCookie('oauth_state', 'lax', '/api/v1/auth/social');
 
-/**
- * 인증정보 쿠키
- */
+// 리프레시 토큰은 쿠키로 심고, 액세스 토큰은 본문으로 돌려준다
 export function setAuthCookies(res: Response, tokens: Tokens, option: CookieOptions): AccessTokenResult {
   refreshTokenCookie.set(res, tokens.refreshToken, option);
   return { accessToken: tokens.accessToken };

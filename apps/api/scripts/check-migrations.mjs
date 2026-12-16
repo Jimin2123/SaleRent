@@ -11,7 +11,6 @@
 // 의도적으로 지우는 경우 DROP 문 바로 위 줄에 `-- allow-drop` 주석을 붙인다.
 //
 // 사용: node scripts/check-migrations.mjs   (apps/api 폴더에서)
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
-import { GoogleUserInfo, SocialProfile, SocialProvider } from './social-provider.interface.js';
+
+import type { GoogleUserInfo, SocialProfile, SocialProvider } from '../../interfaces/social.interface.js';
 
 export class GoogleProvider implements SocialProvider {
   // 구글이 응답하지 않아도 콜백 요청이 끝없이 걸려 있지 않게 한다
@@ -11,7 +12,6 @@ export class GoogleProvider implements SocialProvider {
   private readonly authorizeEndpoint: string;
   private readonly tokenEndpoint: string;
   private readonly userinfoEndpoint: string;
-
   private readonly redirectUri: string;
 
   constructor(config: ConfigService) {

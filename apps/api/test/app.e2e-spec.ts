@@ -1,7 +1,8 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
 

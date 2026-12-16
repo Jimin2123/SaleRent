@@ -1,11 +1,12 @@
-import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
+import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import helmet from 'helmet';
 import { SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
+
 import { AppModule, ObserveInstrument } from './app.module.js';
-import swaggerConfig from './configs/swagger.config.js';
 import { configureApp } from './configs/app.config.js';
+import swaggerConfig from './configs/swagger.config.js';
 
 // "a, b" 형태의 환경변수를 목록으로 바꾼다 (빈 값은 제외)
 function parseList(value: string | undefined): string[] {

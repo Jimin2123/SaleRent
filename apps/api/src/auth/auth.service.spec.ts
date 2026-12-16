@@ -1,10 +1,11 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
+
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
-import type { TokenService } from './token.service.js';
 import type { SignupDto } from './dto/signup.dto.js';
+import type { TokenService } from './token.service.js';
 
 // driver adapter가 내는 P2002와 같은 모양
 function uniqueViolation(index: string) {

@@ -9,3 +9,8 @@ export function randomToken(): string {
 export function hashedKey(prefix: string, token: string): string {
   return `${prefix}:${createHash('sha256').update(token).digest('hex')}`;
 }
+
+// PKCE(S256) code_challenge: code_verifier의 SHA-256을 base64url로
+export function pkceChallenge(codeVerifier: string): string {
+  return createHash('sha256').update(codeVerifier).digest('base64url');
+}

@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { RedisService } from '../redis/redis.service.js';
-import { Tokens } from '../interfaces/jwt.interface.js';
+
 import { refreshTtl } from '../configs/jwt.config.js';
+import type { Tokens } from '../interfaces/jwt.interface.js';
+import { RedisService } from '../redis/redis.service.js';
 import { hashedKey, randomToken } from '../utils/token.util.js';
 
 @Injectable()
 export class TokenService {
+  // 소셜 로그인 코드 유효 시간(초). 웹이 리다이렉트 직후 바로 교환한다
+  static readonly LOGIN_CODE_TTL = 60;
+
   // 리프레시 토큰 유효 기간(초). 쿠키 Max-Age에도 쓴다
   readonly refreshTtl: number;
 
@@ -31,10 +35,10 @@ export class TokenService {
     return this.redis.getdel(hashedKey('refresh', refreshToken));
   }
 
-  // 소셜 로그인 콜백에서 웹으로 넘기는 1회용 코드. 60초 안에 토큰으로 바꿔야 한다
+  // 소셜 로그인 콜백에서 웹으로 넘기는 1회용 코드. LOGIN_CODE_TTL 안에 토큰으로 바꿔야 한다
   async issueLoginCode(userId: string): Promise<string> {
     const code = randomToken();
-    await this.redis.set(hashedKey('login-code', code), userId, 'EX', 60);
+    await this.redis.set(hashedKey('login-code', code), userId, 'EX', TokenService.LOGIN_CODE_TTL);
     return code;
   }
 

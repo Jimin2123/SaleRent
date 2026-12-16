@@ -1,14 +1,16 @@
-import { Test } from '@nestjs/testing';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { vi } from 'vitest';
+
 import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
-import { configureApp } from './../src/configs/app.config.js';
 
 // 구글 응답 목. 테스트마다 profile을 바꿔 끼운다
 // 앱 모듈을 불러오기 전에 넣어야 .env 값보다 우선한다

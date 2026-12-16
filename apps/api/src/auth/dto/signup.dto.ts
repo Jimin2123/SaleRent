@@ -11,6 +11,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+
 import { CompanyType } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 

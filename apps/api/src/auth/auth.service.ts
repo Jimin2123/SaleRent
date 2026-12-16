@@ -1,12 +1,13 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
+
+import type { MeResult } from '../interfaces/auth.interface.js';
+import type { Tokens } from '../interfaces/jwt.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { SignupDto } from './dto/signup.dto.js';
-import { LoginDto } from './dto/login.dto.js';
-import { TokenService } from './token.service.js';
-import { Tokens } from '../interfaces/jwt.interface.js';
-import { MeResult } from '../interfaces/auth.interface.js';
 import { isUniqueViolation } from '../utils/prisma.util.js';
+import { LoginDto } from './dto/login.dto.js';
+import { SignupDto } from './dto/signup.dto.js';
+import { TokenService } from './token.service.js';
 
 @Injectable()
 export class AuthService {

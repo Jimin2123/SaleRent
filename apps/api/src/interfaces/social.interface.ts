@@ -1,4 +1,4 @@
-import { AuthProvider } from '../../generated/prisma/enums.js';
+import type { AuthProvider } from '../generated/prisma/enums.js';
 
 // 제공자에서 받아 온 프로필. 이메일·이름은 제공자나 동의 항목에 따라 비어 있을 수 있다
 export interface SocialProfile {

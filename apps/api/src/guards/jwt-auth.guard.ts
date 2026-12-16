@@ -1,12 +1,7 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import { Injectable, UnauthorizedException, type CanActivate, type ExecutionContext } from '@nestjs/common';
+
 import { TokenService } from '../auth/token.service.js';
-
-export interface AuthUser {
-  id: string;
-}
-
-export type AuthRequest = Request & { user: AuthUser };
+import type { AuthRequest } from '../interfaces/auth.interface.js';
 
 // Authorization: Bearer <액세스 토큰>을 확인하고 req.user에 사용자 id를 넣는다
 @Injectable()

@@ -1,16 +1,17 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CookieOptions, Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { AuthService } from './auth.service.js';
-import type { MeResult } from '../interfaces/auth.interface.js';
-import { LoginDto } from './dto/login.dto.js';
-import { JwtAuthGuard, type AuthRequest } from '../guards/jwt-auth.guard.js';
-import { TokenService } from './token.service.js';
+import type { CookieOptions, Request, Response } from 'express';
+
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import type { AuthRequest, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
+import { refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
+import { AuthService } from './auth.service.js';
+import { LoginDto } from './dto/login.dto.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { SocialExchangeDto } from './dto/social-exchange.dto.js';
-import { refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
+import { TokenService } from './token.service.js';
 
 @Controller('auth')
 export class AuthController {
