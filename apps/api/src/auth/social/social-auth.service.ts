@@ -1,12 +1,13 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { AuthService } from '../auth.service.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './google.provider.js';
 import { SocialProfile, SocialProvider } from './social-provider.interface.js';
+import { hashedKey, randomToken } from '../../utils/token.util.js';
 
 // state: 로그인 화면에 머무는 시간. 가입 티켓: 정보 입력을 마칠 시간
 export const STATE_TTL = 600;
@@ -14,15 +15,6 @@ const SIGNUP_TICKET_TTL = 1800;
 
 // 웹으로 돌려보낼 때 쓰는 오류 코드
 type SocialError = 'social_failed' | 'email_exists' | 'account_unavailable';
-
-function randomToken() {
-  return randomBytes(32).toString('base64url');
-}
-
-// Redis에는 원문이 아니라 해시를 키로 둔다
-function key(prefix: string, token: string) {
-  return `${prefix}:${createHash('sha256').update(token).digest('hex')}`;
-}
 
 @Injectable()
 export class SocialAuthService {
@@ -51,7 +43,7 @@ export class SocialAuthService {
 
     const state = randomToken();
     const codeVerifier = randomToken();
-    await this.redis.set(key('oauth:state', state), JSON.stringify({ name, codeVerifier }), 'EX', STATE_TTL);
+    await this.redis.set(hashedKey('oauth:state', state), JSON.stringify({ name, codeVerifier }), 'EX', STATE_TTL);
     const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     return { url: provider.authorizeUrl(state, codeChallenge), state };
   }
@@ -62,7 +54,7 @@ export class SocialAuthService {
       const provider = this.providers.get(name);
       // 다른 브라우저에서 시작한 로그인(쿠키 없음)이나 재사용된 state는 받지 않는다
       if (!provider || !code || !state || state !== cookieState) return this.fail('social_failed');
-      const saved = await this.redis.getdel(key('oauth:state', state));
+      const saved = await this.redis.getdel(hashedKey('oauth:state', state));
       if (!saved) return this.fail('social_failed');
       const { name: savedName, codeVerifier } = JSON.parse(saved) as { name: string; codeVerifier: string };
       if (savedName !== name) return this.fail('social_failed');
@@ -106,7 +98,7 @@ export class SocialAuthService {
 
     // 가입을 마치기 전에는 DB에 아무것도 만들지 않는다
     const ticket = randomToken();
-    await this.redis.set(key('social:signup', ticket), JSON.stringify(profile), 'EX', SIGNUP_TICKET_TTL);
+    await this.redis.set(hashedKey('social:signup', ticket), JSON.stringify(profile), 'EX', SIGNUP_TICKET_TTL);
     return `${this.webUrl}/signup/social?ticket=${ticket}`;
   }
 
