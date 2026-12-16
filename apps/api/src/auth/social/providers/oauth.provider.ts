@@ -39,7 +39,7 @@ export abstract class OAuthProvider implements SocialProvider {
   }
 
   // 토큰 요청 본문. 기본은 PKCE code_verifier를 보낸다
-  protected tokenParams(code: string, codeVerifier: string): Record<string, string> {
+  protected tokenParams(code: string, codeVerifier: string, _state: string): Record<string, string> {
     return {
       grant_type: 'authorization_code',
       client_id: this.clientId,
@@ -57,11 +57,11 @@ export abstract class OAuthProvider implements SocialProvider {
     return `${this.authorizeEndpoint}?${new URLSearchParams(this.authorizeParams(state, codeChallenge))}`;
   }
 
-  async fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile> {
+  async fetchProfile(code: string, codeVerifier: string, state: string): Promise<SocialProfile> {
     const tokenRes = await fetch(this.tokenEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-      body: new URLSearchParams(this.tokenParams(code, codeVerifier)),
+      body: new URLSearchParams(this.tokenParams(code, codeVerifier, state)),
       signal: AbortSignal.timeout(OAuthProvider.TIMEOUT_MS),
     });
     if (!tokenRes.ok) throw new Error(`${this.provider} 토큰 교환 실패: ${tokenRes.status}`);

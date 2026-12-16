@@ -50,7 +50,7 @@ export const envValidationSchema = Joi.object({
       otherwise: Joi.optional().default('http://localhost:5173'),
     }),
   // 소셜 로그인 제공자. {PREFIX}_CLIENT_ID를 비우면 그 제공자는 꺼진다
-  // 콜백 주소: {API 주소}/api/v1/auth/social/{google|kakao}/callback (제공자 콘솔에 등록한 값과 같아야 함)
+  // 콜백 주소: {API 주소}/api/v1/auth/social/{google|kakao|naver}/callback (제공자 콘솔에 등록한 값과 같아야 함)
   // 구글 주소 기본값: https://accounts.google.com/.well-known/openid-configuration
   ...oauthProviderEnv('GOOGLE', {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -62,6 +62,12 @@ export const envValidationSchema = Joi.object({
     authorize: 'https://kauth.kakao.com/oauth/authorize',
     token: 'https://kauth.kakao.com/oauth/token',
     userinfo: 'https://kapi.kakao.com/v2/user/me',
+  }),
+  // 네이버 주소 기본값: https://developers.naver.com/docs/login/api/api.md
+  ...oauthProviderEnv('NAVER', {
+    authorize: 'https://nid.naver.com/oauth2.0/authorize',
+    token: 'https://nid.naver.com/oauth2.0/token',
+    userinfo: 'https://openapi.naver.com/v1/nid/me',
   }),
 
   APP_KEY: Joi.string().allow(''),

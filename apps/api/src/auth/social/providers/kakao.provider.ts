@@ -17,8 +17,8 @@ export class KakaoProvider extends OAuthProvider {
     return params;
   }
 
-  protected tokenParams(code: string, codeVerifier: string): Record<string, string> {
-    const { code_verifier: _v, ...params } = super.tokenParams(code, codeVerifier);
+  protected tokenParams(code: string, codeVerifier: string, state: string): Record<string, string> {
+    const { code_verifier: _v, ...params } = super.tokenParams(code, codeVerifier, state);
     return params;
   }
 
