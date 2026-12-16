@@ -1,9 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
 import { JsonBodyGuard } from '../../guards/json-body.guard.js';
+import { JwtAuthGuard } from '../../guards/jwt-auth.guard.js';
+import type { AuthRequest } from '../../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../../interfaces/jwt.interface.js';
 import type { SocialSignupPrefill } from '../../interfaces/social.interface.js';
 import { oauthStateCookie, refreshTokenCookie, setAuthCookies } from '../../utils/cookie.util.js';
@@ -42,6 +44,28 @@ export class SocialAuthController {
   async signup(@Body() dto: SocialSignupDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
     const tokens = await this.social.completeSignup(dto);
     return setAuthCookies(res, tokens, this.refreshCookieOptions);
+  }
+
+  // 로그인한 사용자의 소셜 계정 연결을 시작한다. 웹은 받은 주소로 이동한다
+  // 이동으로는 액세스 토큰을 보낼 수 없어서 로그인 확인은 여기서 하고, 사용자를 state에 묶어 둔다
+  @UseGuards(JwtAuthGuard)
+  @Post(':provider/link')
+  @HttpCode(200)
+  async startLink(
+    @Param('provider') provider: string,
+    @Req() req: AuthRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ url: string }> {
+    const { url, state } = await this.social.start(provider, req.user.id);
+    oauthStateCookie.set(res, state, this.stateCookieOptions);
+    return { url };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete(':provider/link')
+  @HttpCode(204)
+  unlink(@Param('provider') provider: string, @Req() req: AuthRequest): Promise<void> {
+    return this.social.unlink(req.user.id, provider);
   }
 
   @Get(':provider')

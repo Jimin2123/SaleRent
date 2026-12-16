@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
-import type { MeResult, OwnerInput } from '../interfaces/auth.interface.js';
+import type { LoginMethod, MeResult, OwnerInput } from '../interfaces/auth.interface.js';
 import type { Tokens } from '../interfaces/jwt.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../utils/prisma.util.js';
@@ -128,6 +128,15 @@ export class AuthService {
         role: m.role,
       })),
     };
+  }
+
+  // 연결된 로그인 수단 목록 (먼저 연결한 순)
+  loginMethods(userId: string): Promise<LoginMethod[]> {
+    return this.prisma.account.findMany({
+      where: { userId },
+      select: { provider: true, linkedAt: true, lastLoginAt: true },
+      orderBy: { linkedAt: 'asc' },
+    });
   }
 
   // 탈퇴하지 않은 사용자 중 같은 이메일이 있는지 (대소문자 무시). 로컬·소셜 가입이 함께 쓴다
