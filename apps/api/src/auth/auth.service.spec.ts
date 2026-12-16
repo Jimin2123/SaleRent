@@ -73,6 +73,12 @@ describe('AuthService.signup', () => {
     );
   });
 
+  it('동시 가입으로 사용자 이메일 유니크 위반이 나면 409로 바꾼다', async () => {
+    await expect(serviceThatThrows(uniqueViolation('uk_users_active_email')).signup(dto)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
   it('다른 유니크 위반은 그대로 던진다', async () => {
     const error = uniqueViolation('uk_companies_verified_biz_reg_no');
     await expect(serviceThatThrows(error).signup(dto)).rejects.toBe(error);

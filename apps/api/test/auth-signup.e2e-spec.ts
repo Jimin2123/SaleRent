@@ -8,6 +8,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { isUniqueViolation } from './../src/utils/prisma.util.js';
 
 const SIGNUP = '/api/v1/auth/signup';
 
@@ -134,6 +135,21 @@ describe('POST /auth/signup (e2e)', () => {
   ])('입력이 잘못되면 400 (%s)', async (_, override) => {
     const email = newEmail();
     await signup({ ...signupBody(email), ...override }).expect(400);
+  });
+
+  it('DB도 탈퇴하지 않은 사용자끼리 이메일 중복을 막는다 (대소문자 무시)', async () => {
+    const email = newEmail().toLowerCase();
+    await prisma.user.create({ data: { name: '첫째', email } });
+
+    const error: unknown = await prisma.user
+      .create({ data: { name: '둘째', email: email.toUpperCase() } })
+      .catch((e) => e);
+    expect(isUniqueViolation(error, 'uk_users_active_email')).toBe(true);
+
+    // 탈퇴한 사용자와는 겹쳐도 되고, 이메일이 없는 사용자는 여러 명 가능
+    await prisma.user.create({ data: { name: '탈퇴', email, status: 'WITHDRAWN', withdrawnAt: new Date() } });
+    const noEmail = await Promise.all([1, 2].map((i) => prisma.user.create({ data: { name: `무메일${i}` } })));
+    await prisma.user.deleteMany({ where: { id: { in: noEmail.map((u) => u.id) } } });
   });
 
   it('중간에 실패하면 아무것도 남기지 않는다', async () => {
