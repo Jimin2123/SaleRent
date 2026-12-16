@@ -37,6 +37,7 @@ export class AuthService {
 
   // 사용자·계정·회사·OWNER 멤버를 한 트랜잭션에서 만들고 사용자 id를 돌려준다
   // 같은 계정(제공자, 제공자 ID)이 이미 있으면 conflictMessage로 409
+  // 같은 이메일의 사용자가 그사이 가입했으면(uk_users_active_email) 이메일 중복 409
   async createOwner(input: OwnerInput, conflictMessage: string): Promise<string> {
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -59,6 +60,9 @@ export class AuthService {
     } catch (e) {
       if (isUniqueViolation(e, 'uk_accounts_provider_user')) {
         throw new ConflictException(conflictMessage);
+      }
+      if (isUniqueViolation(e, 'uk_users_active_email')) {
+        throw new ConflictException('이미 가입한 이메일입니다');
       }
       throw e;
     }
