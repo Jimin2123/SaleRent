@@ -22,6 +22,7 @@ import { AuthService } from '../auth.service.js';
 import { SocialSignupDto } from '../dto/social-signup.dto.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './google.provider.js';
+import { KakaoProvider } from './kakao.provider.js';
 
 @Injectable()
 export class SocialAuthService {
@@ -44,6 +45,9 @@ export class SocialAuthService {
     this.webUrl = config.getOrThrow<string>('WEB_URL');
     if (config.get<string>('GOOGLE_CLIENT_ID')) {
       this.providers.set('google', new GoogleProvider(config));
+    }
+    if (config.get<string>('KAKAO_CLIENT_ID')) {
+      this.providers.set('kakao', new KakaoProvider(config));
     }
   }
 

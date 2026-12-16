@@ -12,7 +12,7 @@ import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
 
-// 구글 응답 목. 테스트마다 profile을 바꿔 끼운다
+// 구글·카카오 응답 목. 테스트마다 profile, kakaoProfile을 바꿔 끼운다
 // 앱 모듈을 불러오기 전에 넣어야 .env 값보다 우선한다
 vi.hoisted(() => {
   Object.assign(process.env, {
@@ -22,12 +22,32 @@ vi.hoisted(() => {
     GOOGLE_AUTHORIZE_URL: 'https://accounts.google.com/o/oauth2/v2/auth',
     GOOGLE_TOKEN_URL: 'https://oauth2.googleapis.com/token',
     GOOGLE_USERINFO_URL: 'https://openidconnect.googleapis.com/v1/userinfo',
+    KAKAO_CLIENT_ID: 'test-kakao-id',
+    KAKAO_CLIENT_SECRET: 'test-kakao-secret',
+    KAKAO_CALLBACK_URL: 'http://localhost:3000/api/v1/auth/social/kakao/callback',
+    KAKAO_AUTHORIZE_URL: 'https://kauth.kakao.com/oauth/authorize',
+    KAKAO_TOKEN_URL: 'https://kauth.kakao.com/oauth/token',
+    KAKAO_USERINFO_URL: 'https://kapi.kakao.com/v2/user/me',
+    // 설정하지 않은 제공자 확인용
+    NAVER_CLIENT_ID: '',
   });
 });
 
 let profile: { sub: string; email?: string; email_verified?: boolean; name?: string };
 // 토큰 교환 때 받은 code_verifier (PKCE 확인용)
 let lastVerifier: string | null;
+let kakaoProfile: {
+  id?: number;
+  kakao_account?: {
+    email?: string;
+    is_email_valid?: boolean;
+    is_email_verified?: boolean;
+    name?: string;
+    profile?: { nickname?: string };
+  };
+};
+// 카카오 토큰 요청 본문
+let lastKakaoTokenBody: URLSearchParams;
 
 function randomIp() {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
@@ -38,7 +58,7 @@ function cookieValue(res: { headers: Record<string, unknown> }, name: string) {
   return cookies.find((c) => c.startsWith(`${name}=`))?.split(';')[0];
 }
 
-describe('소셜 로그인 - 구글 (e2e)', () => {
+describe('소셜 로그인 (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let redis: RedisService;
@@ -54,13 +74,13 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
       .set('X-Forwarded-For', ip);
   }
 
-  // 로그인 시작 → 구글에서 돌아온 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
-  async function googleLogin() {
-    const start = await http('get', '/social/google').expect(302);
+  // 로그인 시작 → 제공자에서 돌아온 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
+  async function socialLogin(provider: 'google' | 'kakao' = 'google') {
+    const start = await http('get', `/social/${provider}`).expect(302);
     const authorize = new URL(start.headers.location as string);
     const state = authorize.searchParams.get('state')!;
     const cookie = cookieValue(start, 'oauth_state')!;
-    const res = await http('get', `/social/google/callback?code=google-code&state=${state}`)
+    const res = await http('get', `/social/${provider}/callback?code=provider-code&state=${state}`)
       .set('Cookie', cookie)
       .expect(302);
     return { location: new URL(res.headers.location as string), authorize };
@@ -98,7 +118,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
   // 처음 보는 구글 계정으로 로그인해 가입 티켓을 받는다
   async function signupTicket(extra: Partial<typeof profile> = {}) {
     const sub = newGoogleProfile(extra);
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
     expect(location.pathname).toBe('/signup/social');
     return { sub, ticket: location.searchParams.get('ticket')! };
   }
@@ -132,6 +152,11 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
         return Response.json({ access_token: 'google-access-token' });
       }
       if (url === 'https://openidconnect.googleapis.com/v1/userinfo') return Response.json(profile);
+      if (url === 'https://kauth.kakao.com/oauth/token') {
+        lastKakaoTokenBody = new URLSearchParams(init?.body as URLSearchParams);
+        return Response.json({ access_token: 'kakao-access-token' });
+      }
+      if (url === 'https://kapi.kakao.com/v2/user/me') return Response.json(kakaoProfile);
       return realFetch(input, init);
     });
 
@@ -179,17 +204,17 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
 
   it('구글 프로필에 sub가 없으면 로그인되지 않는다', async () => {
     profile = { sub: '', email: `nosub-${randomUUID()}@gmail.com`, email_verified: true };
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
     expect(location.href).toBe(`${WEB}/login?error=social_failed`);
   });
 
   it('설정하지 않은 제공자는 404', async () => {
-    await http('get', '/social/kakao').expect(404);
+    await http('get', '/social/naver').expect(404);
   });
 
   it('처음 보는 구글 계정: DB에는 아무것도 만들지 않고 가입 티켓만 만든다', async () => {
     const sub = newGoogleProfile({ email: `new-${randomUUID()}@gmail.com`, email_verified: true });
-    const { location, authorize } = await googleLogin();
+    const { location, authorize } = await socialLogin();
 
     expect(location.origin + location.pathname).toBe(`${WEB}/signup/social`);
     const ticket = location.searchParams.get('ticket')!;
@@ -228,7 +253,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
   it('가입된 구글 계정: 로그인 코드를 받고, 코드는 한 번만 토큰으로 바뀐다', async () => {
     const userId = await newOwner();
     await linkGoogle(userId, newGoogleProfile());
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
 
     expect(location.origin + location.pathname).toBe(`${WEB}/auth/social/callback`);
     const code = location.searchParams.get('code')!;
@@ -246,7 +271,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     const email = `local-${randomUUID()}@gmail.com`;
     await newOwner(email);
     const sub = newGoogleProfile({ email: email.toUpperCase(), email_verified: true });
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
 
     expect(location.href).toBe(`${WEB}/login?error=email_exists`);
     expect(await prisma.account.count({ where: { providerUserId: sub } })).toBe(0);
@@ -256,7 +281,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     const email = `local-${randomUUID()}@gmail.com`;
     await newOwner(email);
     newGoogleProfile({ email, email_verified: false });
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
 
     expect(location.pathname).toBe('/signup/social');
   });
@@ -265,7 +290,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     const email = `linked-${randomUUID()}@gmail.com`;
     const userId = await newOwner(email);
     await linkGoogle(userId, newGoogleProfile({ email, email_verified: true }));
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
 
     expect(location.pathname).toBe('/auth/social/callback');
     const res = await http('post', '/social/exchange')
@@ -279,7 +304,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     const userId = await newOwner();
     await linkGoogle(userId, newGoogleProfile());
     await prisma.user.update({ where: { id: userId }, data: { status: 'SUSPENDED' } });
-    const { location } = await googleLogin();
+    const { location } = await socialLogin();
 
     expect(location.href).toBe(`${WEB}/login?error=account_unavailable`);
   });
@@ -314,7 +339,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
       // 쓴 티켓은 다시 못 쓴다
       await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(401);
       // 다음 로그인은 입력 없이 바로
-      const { location } = await googleLogin();
+      const { location } = await socialLogin();
       expect(location.pathname).toBe('/auth/social/callback');
     });
 
@@ -343,7 +368,7 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
     it('같은 구글 계정의 티켓 두 개로 가입하면 두 번째는 409', async () => {
       const first = await signupTicket();
       // 같은 sub로 로그인을 한 번 더 해서 두 번째 티켓을 받는다
-      const { location } = await googleLogin();
+      const { location } = await socialLogin();
       const second = location.searchParams.get('ticket')!;
       expect(second).not.toBe(first.ticket);
 
@@ -367,6 +392,86 @@ describe('소셜 로그인 - 구글 (e2e)', () => {
         await http('post', '/social/signup', ip).send({}).expect(400);
       }
       await http('post', '/social/signup', ip).send({}).expect(429);
+    });
+  });
+  describe('카카오', () => {
+    function newKakaoProfile(account: NonNullable<typeof kakaoProfile.kakao_account> = {}) {
+      const id = randomInt(1, 2 ** 47);
+      subs.push(String(id));
+      kakaoProfile = { id, kakao_account: { profile: { nickname: '카카오닉' }, ...account } };
+      return String(id);
+    }
+
+    it('로그인 시작: state와 함께 카카오로 보낸다 (PKCE 없음)', async () => {
+      const res = await http('get', '/social/kakao').expect(302);
+      const url = new URL(res.headers.location as string);
+      expect(url.origin + url.pathname).toBe('https://kauth.kakao.com/oauth/authorize');
+      expect(url.searchParams.get('client_id')).toBe('test-kakao-id');
+      expect(url.searchParams.get('response_type')).toBe('code');
+      expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/v1/auth/social/kakao/callback');
+      expect(url.searchParams.get('state')).toBeTruthy();
+      expect(url.searchParams.has('code_challenge')).toBe(false);
+      expect(cookieValue(res, 'oauth_state')).toBeDefined();
+    });
+
+    it('이메일 동의가 없어도 가입 티켓을 받고, 이메일 없이 가입된다. 다음엔 바로 로그인', async () => {
+      const id = newKakaoProfile();
+      const { location } = await socialLogin('kakao');
+      expect(location.pathname).toBe('/signup/social');
+      // 토큰 요청에 시크릿은 보내고 PKCE 값은 보내지 않는다
+      expect(lastKakaoTokenBody.get('client_secret')).toBe('test-kakao-secret');
+      expect(lastKakaoTokenBody.has('code_verifier')).toBe(false);
+
+      const ticket = location.searchParams.get('ticket')!;
+      const prefill = await http('post', '/social/signup/prefill').send({ ticket }).expect(200);
+      expect(prefill.body).toEqual({ provider: 'KAKAO', name: '카카오닉', email: null });
+
+      await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+      const user = await prisma.user.findFirstOrThrow({
+        where: { accounts: { some: { provider: 'KAKAO', providerUserId: id } } },
+      });
+      expect(user.email).toBeNull();
+
+      const again = await socialLogin('kakao');
+      expect(again.location.pathname).toBe('/auth/social/callback');
+    });
+
+    it('카카오 계정 이름 동의가 있으면 닉네임보다 이름을 쓴다', async () => {
+      newKakaoProfile({ name: '김카카오' });
+      const { location } = await socialLogin('kakao');
+      const ticket = location.searchParams.get('ticket')!;
+      const prefill = await http('post', '/social/signup/prefill').send({ ticket }).expect(200);
+      expect(prefill.body.name).toBe('김카카오');
+    });
+
+    it('유효하고 인증된 이메일이 이미 가입돼 있으면 막고 안내한다', async () => {
+      const email = `local-${randomUUID()}@kakao.com`;
+      await newOwner(email);
+      newKakaoProfile({ email, is_email_valid: true, is_email_verified: true });
+      const { location } = await socialLogin('kakao');
+      expect(location.href).toBe(`${WEB}/login?error=email_exists`);
+    });
+
+    it('인증되지 않았거나 유효하지 않은 이메일은 비교하지도 저장하지도 않는다', async () => {
+      const email = `local-${randomUUID()}@kakao.com`;
+      await newOwner(email);
+      for (const flags of [
+        { is_email_valid: true, is_email_verified: false },
+        { is_email_valid: false, is_email_verified: true },
+      ]) {
+        newKakaoProfile({ email, ...flags });
+        const { location } = await socialLogin('kakao');
+        expect(location.pathname).toBe('/signup/social');
+        const ticket = location.searchParams.get('ticket')!;
+        const prefill = await http('post', '/social/signup/prefill').send({ ticket }).expect(200);
+        expect(prefill.body.email).toBeNull();
+      }
+    });
+
+    it('카카오 프로필에 id가 없으면 로그인되지 않는다', async () => {
+      kakaoProfile = { kakao_account: {} };
+      const { location } = await socialLogin('kakao');
+      expect(location.href).toBe(`${WEB}/login?error=social_failed`);
     });
   });
 });
