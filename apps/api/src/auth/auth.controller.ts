@@ -7,11 +7,12 @@ import { JsonBodyGuard } from '../guards/json-body.guard.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthRequest, LoginMethod, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
-import { refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
+import { oauthStateCookie, refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { SocialExchangeDto } from './dto/social-exchange.dto.js';
+import { SocialAuthService } from './social/social-auth.service.js';
 import { TokenService } from './token.service.js';
 
 // 로그인 CSRF를 막기 위해 본문은 JSON만 받는다
@@ -19,13 +20,16 @@ import { TokenService } from './token.service.js';
 @Controller('auth')
 export class AuthController {
   private readonly cookieOptions: CookieOptions;
+  private readonly stateCookieOptions: CookieOptions;
 
   constructor(
     private readonly authService: AuthService,
     tokens: TokenService,
     config: ConfigService,
   ) {
-    this.cookieOptions = refreshTokenCookie.options(config.get<string>('NODE_ENV') === 'production', tokens.refreshTtl);
+    const isProduction = config.get<string>('NODE_ENV') === 'production';
+    this.cookieOptions = refreshTokenCookie.options(isProduction, tokens.refreshTtl);
+    this.stateCookieOptions = oauthStateCookie.options(isProduction, SocialAuthService.STATE_TTL);
   }
 
   // 대표 가입. 직원은 초대 링크로만 가입한다
@@ -73,6 +77,9 @@ export class AuthController {
     const refreshToken = refreshTokenCookie.read(req);
     if (refreshToken) await this.authService.logout(refreshToken);
     refreshTokenCookie.clear(res, this.cookieOptions);
+    // 진행 중이던 소셜 로그인·연결도 끊는다. 연결은 사용자가 state에 묶여 있어서,
+    // 남겨 두면 같은 브라우저의 다음 사람이 자기 소셜 계정을 로그아웃한 사용자에 붙일 수 있다
+    oauthStateCookie.clear(res, this.stateCookieOptions);
   }
 
   @UseGuards(JwtAuthGuard)

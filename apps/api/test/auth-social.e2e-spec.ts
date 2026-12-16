@@ -659,6 +659,23 @@ describe('소셜 로그인 (e2e)', () => {
       expect(await prisma.account.count({ where: { userId } })).toBe(1);
     });
 
+    it('연결 도중 로그아웃하면 진행 중이던 연결은 끝까지 가지 않는다', async () => {
+      const { userId, accessToken } = await newOwner();
+      newGoogleProfile();
+      const start = await http('post', '/social/google/link').set('Authorization', `Bearer ${accessToken}`).expect(200);
+      const state = new URL(start.body.url as string).searchParams.get('state')!;
+
+      // 로그아웃은 state 쿠키를 지운다 (브라우저는 이 응답으로 쿠키를 버린다)
+      const logout = await http('post', '/logout').set('Cookie', cookieValue(start, 'oauth_state')!).expect(204);
+      const cleared = (logout.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('oauth_state='));
+      expect(cleared).toContain('oauth_state=;');
+      expect(cleared).toContain('Path=/api/v1/auth/social');
+
+      const res = await http('get', `/social/google/callback?code=provider-code&state=${state}`).expect(302);
+      expect(res.headers.location).toBe(`${WEB}/login?error=social_failed`);
+      expect(await prisma.account.count({ where: { userId } })).toBe(1);
+    });
+
     it('연결을 해제하면 그 구글로는 더 이상 로그인되지 않는다. 마지막 수단은 해제할 수 없다 (409)', async () => {
       const { accessToken } = await newOwner();
       newGoogleProfile();
