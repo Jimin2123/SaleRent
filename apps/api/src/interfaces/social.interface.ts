@@ -35,3 +35,15 @@ export interface GoogleUserInfo {
   email_verified?: boolean;
   name?: string;
 }
+
+// 카카오 /v2/user/me 응답 중 쓰는 필드. 동의하지 않은 항목은 빠져서 온다
+export interface KakaoUserInfo {
+  id?: number;
+  kakao_account?: {
+    email?: string;
+    is_email_valid?: boolean;
+    is_email_verified?: boolean;
+    name?: string;
+    profile?: { nickname?: string };
+  };
+}

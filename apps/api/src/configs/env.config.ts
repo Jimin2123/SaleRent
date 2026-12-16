@@ -1,5 +1,7 @@
 import Joi from 'joi';
 
+import { oauthProviderEnv } from '../utils/env.util.js';
+
 // parseDuration이 읽는 형식: 숫자 + s/m/h/d
 const duration = Joi.string()
   .pattern(/^\d+[smhd]$/)
@@ -47,28 +49,20 @@ export const envValidationSchema = Joi.object({
       then: Joi.required(),
       otherwise: Joi.optional().default('http://localhost:5173'),
     }),
-  // 비우면 구글 로그인을 끈다. ID를 넣으면 시크릿과 콜백 주소도 있어야 한다
-  // 콜백 주소: {API 주소}/api/v1/auth/social/google/callback (구글 콘솔의 승인된 리디렉션 URI와 같아야 함)
-  GOOGLE_CLIENT_ID: Joi.string().allow(''),
-  GOOGLE_CLIENT_SECRET: Joi.string()
-    .allow('')
-    .when('GOOGLE_CLIENT_ID', {
-      is: Joi.string().min(1).required(),
-      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
-      then: Joi.string().invalid('').required(),
-    }),
-  GOOGLE_CALLBACK_URL: Joi.string()
-    .allow('')
-    .when('GOOGLE_CLIENT_ID', {
-      is: Joi.string().min(1).required(),
-      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
-      then: Joi.string().uri().required(),
-    }),
-
-  // 구글 OAuth 주소. 비우면 https://accounts.google.com/.well-known/openid-configuration 의 값을 쓴다
-  GOOGLE_AUTHORIZE_URL: Joi.string().empty('').uri().default('https://accounts.google.com/o/oauth2/v2/auth'),
-  GOOGLE_TOKEN_URL: Joi.string().empty('').uri().default('https://oauth2.googleapis.com/token'),
-  GOOGLE_USERINFO_URL: Joi.string().empty('').uri().default('https://openidconnect.googleapis.com/v1/userinfo'),
+  // 소셜 로그인 제공자. {PREFIX}_CLIENT_ID를 비우면 그 제공자는 꺼진다
+  // 콜백 주소: {API 주소}/api/v1/auth/social/{google|kakao}/callback (제공자 콘솔에 등록한 값과 같아야 함)
+  // 구글 주소 기본값: https://accounts.google.com/.well-known/openid-configuration
+  ...oauthProviderEnv('GOOGLE', {
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    userinfo: 'https://openidconnect.googleapis.com/v1/userinfo',
+  }),
+  // 카카오 주소 기본값: https://developers.kakao.com/docs/ko/kakaologin/rest-api
+  ...oauthProviderEnv('KAKAO', {
+    authorize: 'https://kauth.kakao.com/oauth/authorize',
+    token: 'https://kauth.kakao.com/oauth/token',
+    userinfo: 'https://kapi.kakao.com/v2/user/me',
+  }),
 
   APP_KEY: Joi.string().allow(''),
   APP_SECRET: Joi.string().allow(''),
