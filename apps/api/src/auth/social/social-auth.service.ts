@@ -23,6 +23,7 @@ import { SocialSignupDto } from '../dto/social-signup.dto.js';
 import { TokenService } from '../token.service.js';
 import { GoogleProvider } from './providers/google.provider.js';
 import { KakaoProvider } from './providers/kakao.provider.js';
+import { NaverProvider } from './providers/naver.provider.js';
 
 @Injectable()
 export class SocialAuthService {
@@ -48,6 +49,9 @@ export class SocialAuthService {
     }
     if (config.get<string>('KAKAO_CLIENT_ID')) {
       this.providers.set('kakao', new KakaoProvider(config));
+    }
+    if (config.get<string>('NAVER_CLIENT_ID')) {
+      this.providers.set('naver', new NaverProvider(config));
     }
   }
 
@@ -78,7 +82,7 @@ export class SocialAuthService {
       const { name: savedName, codeVerifier } = JSON.parse(saved) as { name: string; codeVerifier: string };
       if (savedName !== name) return this.fail('social_failed');
 
-      const profile = await provider.fetchProfile(code, codeVerifier);
+      const profile = await provider.fetchProfile(code, codeVerifier, state);
       return await this.resolve(profile);
     } catch (e) {
       this.logger.warn(`소셜 로그인 실패 (${name}): ${(e as Error).message}`);

@@ -14,8 +14,8 @@ export interface SocialProvider {
   readonly provider: AuthProvider;
   // 제공자 로그인 화면 주소
   authorizeUrl(state: string, codeChallenge: string): string;
-  // 콜백으로 받은 code를 프로필로 바꾼다
-  fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile>;
+  // 콜백으로 받은 code를 프로필로 바꾼다. state는 토큰 요청에 state를 요구하는 제공자(네이버)용
+  fetchProfile(code: string, codeVerifier: string, state: string): Promise<SocialProfile>;
 }
 
 // 소셜 가입 입력 화면을 미리 채울 값. 이메일은 제공자가 확인한 것만 준다
@@ -23,6 +23,12 @@ export interface SocialSignupPrefill {
   provider: AuthProvider;
   name: string | null;
   email: string | null;
+}
+
+// 네이버 /v1/nid/me 응답 중 쓰는 필드. resultcode '00'이 성공
+export interface NaverUserInfo {
+  resultcode?: string;
+  response?: { id?: string; email?: string; name?: string; nickname?: string };
 }
 
 // 웹으로 돌려보낼 때 쓰는 오류 코드
