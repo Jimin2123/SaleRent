@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
+import { JsonBodyGuard } from '../guards/json-body.guard.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthRequest, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
@@ -13,6 +14,8 @@ import { SignupDto } from './dto/signup.dto.js';
 import { SocialExchangeDto } from './dto/social-exchange.dto.js';
 import { TokenService } from './token.service.js';
 
+// 로그인 CSRF를 막기 위해 본문은 JSON만 받는다
+@UseGuards(JsonBodyGuard)
 @Controller('auth')
 export class AuthController {
   private readonly cookieOptions: CookieOptions;

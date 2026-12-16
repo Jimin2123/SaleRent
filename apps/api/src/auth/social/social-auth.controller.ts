@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
+import { JsonBodyGuard } from '../../guards/json-body.guard.js';
 import type { AccessTokenResult } from '../../interfaces/jwt.interface.js';
 import type { SocialSignupPrefill } from '../../interfaces/social.interface.js';
 import { oauthStateCookie, refreshTokenCookie, setAuthCookies } from '../../utils/cookie.util.js';
@@ -11,6 +12,8 @@ import { TokenService } from '../token.service.js';
 import { SocialAuthService } from './social-auth.service.js';
 
 // 로그인 시작·콜백은 브라우저가 이동하며 부르는 경로라 JSON 대신 리다이렉트로 응답한다
+// 소셜 가입도 공격자의 가입 티켓으로 가입·로그인시키지 못하게 본문은 JSON만 받는다
+@UseGuards(JsonBodyGuard)
 @Controller('auth/social')
 export class SocialAuthController {
   private readonly stateCookieOptions: CookieOptions;
