@@ -5,7 +5,7 @@ import type { CookieOptions, Request, Response } from 'express';
 
 import { JsonBodyGuard } from '../guards/json-body.guard.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
-import type { AuthRequest, MeResult } from '../interfaces/auth.interface.js';
+import type { AuthRequest, LoginMethod, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
 import { refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
 import { AuthService } from './auth.service.js';
@@ -79,5 +79,12 @@ export class AuthController {
   @Get('me')
   me(@Req() req: AuthRequest): Promise<MeResult> {
     return this.authService.me(req.user.id);
+  }
+
+  // 연결된 로그인 수단 목록 (설정 화면의 연결·해제용)
+  @UseGuards(JwtAuthGuard)
+  @Get('me/accounts')
+  loginMethods(@Req() req: AuthRequest): Promise<LoginMethod[]> {
+    return this.authService.loginMethods(req.user.id);
   }
 }

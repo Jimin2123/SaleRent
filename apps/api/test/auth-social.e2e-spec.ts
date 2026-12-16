@@ -77,7 +77,7 @@ describe('소셜 로그인 (e2e)', () => {
   const subs: string[] = [];
   const realFetch = globalThis.fetch;
 
-  function http(method: 'get' | 'post', path: string, ip = randomIp()) {
+  function http(method: 'get' | 'post' | 'delete', path: string, ip = randomIp()) {
     return request(app.getHttpServer() as App)
       [method](`/api/v1/auth${path}`)
       .set('X-Forwarded-For', ip);
@@ -103,9 +103,10 @@ describe('소셜 로그인 (e2e)', () => {
   }
 
   // 대표 가입(로컬) 후 사용자 id를 돌려준다
+  // 로컬 대표 가입. 사용자 id와 액세스 토큰을 돌려준다
   async function newOwner(email = `owner-${randomUUID()}@example.com`) {
     emails.push(email);
-    await http('post', '/signup')
+    const res = await http('post', '/signup')
       .send({
         email,
         password: 'password1234',
@@ -121,7 +122,7 @@ describe('소셜 로그인 (e2e)', () => {
       })
       .expect(201);
     const user = await prisma.user.findFirstOrThrow({ where: { email } });
-    return user.id;
+    return { userId: user.id, accessToken: res.body.accessToken as string };
   }
 
   // 처음 보는 구글 계정으로 로그인해 가입 티켓을 받는다
@@ -265,7 +266,7 @@ describe('소셜 로그인 (e2e)', () => {
   });
 
   it('가입된 구글 계정: 로그인 코드를 받고, 코드는 한 번만 토큰으로 바뀐다', async () => {
-    const userId = await newOwner();
+    const { userId } = await newOwner();
     await linkGoogle(userId, newGoogleProfile());
     const { location } = await socialLogin();
 
@@ -302,7 +303,7 @@ describe('소셜 로그인 (e2e)', () => {
 
   it('같은 이메일의 로컬 계정에 구글이 연결돼 있으면 안내 없이 바로 로그인된다', async () => {
     const email = `linked-${randomUUID()}@gmail.com`;
-    const userId = await newOwner(email);
+    const { userId } = await newOwner(email);
     await linkGoogle(userId, newGoogleProfile({ email, email_verified: true }));
     const { location } = await socialLogin();
 
@@ -315,7 +316,7 @@ describe('소셜 로그인 (e2e)', () => {
   });
 
   it('정지된 사용자는 소셜로도 로그인할 수 없다', async () => {
-    const userId = await newOwner();
+    const { userId } = await newOwner();
     await linkGoogle(userId, newGoogleProfile());
     await prisma.user.update({ where: { id: userId }, data: { status: 'SUSPENDED' } });
     const { location } = await socialLogin();
@@ -569,6 +570,114 @@ describe('소셜 로그인 (e2e)', () => {
         const { location } = await socialLogin('naver');
         expect(location.href).toBe(`${WEB}/login?error=social_failed`);
       }
+    });
+  });
+  describe('소셜 계정 연결·해제', () => {
+    // 로그인한 사용자로 연결을 시작해 구글 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
+    async function linkWithGoogle(accessToken: string) {
+      const start = await http('post', '/social/google/link').set('Authorization', `Bearer ${accessToken}`).expect(200);
+      const authorize = new URL(start.body.url as string);
+      const state = authorize.searchParams.get('state')!;
+      const cookie = cookieValue(start, 'oauth_state')!;
+      const res = await http('get', `/social/google/callback?code=provider-code&state=${state}`)
+        .set('Cookie', cookie)
+        .expect(302);
+      return new URL(res.headers.location as string);
+    }
+
+    function loginMethods(accessToken: string) {
+      return http('get', '/me/accounts').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    }
+
+    it('로컬 계정에 같은 이메일의 구글을 연결하면, 이후 구글 로그인은 그 사용자로 된다', async () => {
+      const email = `link-${randomUUID()}@gmail.com`;
+      const { userId, accessToken } = await newOwner(email);
+      const sub = newGoogleProfile({ email, email_verified: true });
+
+      const location = await linkWithGoogle(accessToken);
+      expect(location.href).toBe(`${WEB}/settings/accounts?linked=google`);
+      const methods = await loginMethods(accessToken);
+      expect(methods.body.map((m: { provider: string }) => m.provider)).toEqual(['LOCAL', 'GOOGLE']);
+
+      const { location: login } = await socialLogin();
+      expect(login.pathname).toBe('/auth/social/callback');
+      const exchanged = await http('post', '/social/exchange')
+        .send({ code: login.searchParams.get('code') })
+        .expect(200);
+      const me = await http('get', '/me').set('Authorization', `Bearer ${exchanged.body.accessToken}`).expect(200);
+      expect(me.body.id).toBe(userId);
+      expect(await prisma.account.count({ where: { providerUserId: sub } })).toBe(1);
+    });
+
+    it('이미 연결된 같은 구글 계정을 다시 연결하면 그대로 성공', async () => {
+      const { accessToken } = await newOwner();
+      newGoogleProfile();
+      await linkWithGoogle(accessToken);
+      const again = await linkWithGoogle(accessToken);
+      expect(again.searchParams.get('linked')).toBe('google');
+    });
+
+    it('다른 사용자에 연결된 구글 계정은 연결할 수 없다 (account_in_use)', async () => {
+      const other = await newOwner();
+      const sub = newGoogleProfile();
+      await linkGoogle(other.userId, sub);
+      const { accessToken } = await newOwner();
+
+      const location = await linkWithGoogle(accessToken);
+      expect(location.href).toBe(`${WEB}/settings/accounts?error=account_in_use`);
+    });
+
+    it('구글이 이미 연결돼 있으면 다른 구글 계정은 연결할 수 없다 (already_linked)', async () => {
+      const { accessToken } = await newOwner();
+      newGoogleProfile();
+      await linkWithGoogle(accessToken);
+      newGoogleProfile();
+      const location = await linkWithGoogle(accessToken);
+      expect(location.href).toBe(`${WEB}/settings/accounts?error=already_linked`);
+    });
+
+    it('제공자 응답이 이상하면 설정 화면으로 link_failed', async () => {
+      const { accessToken } = await newOwner();
+      profile = { sub: '' };
+      const location = await linkWithGoogle(accessToken);
+      expect(location.href).toBe(`${WEB}/settings/accounts?error=link_failed`);
+    });
+
+    it('로그인하지 않으면 연결 시작·해제·목록 모두 401', async () => {
+      await http('post', '/social/google/link').expect(401);
+      await http('delete', '/social/google/link').expect(401);
+      await http('get', '/me/accounts').expect(401);
+    });
+
+    it('다른 브라우저(state 쿠키 없음)에서 돌아온 연결은 받지 않는다', async () => {
+      const { userId, accessToken } = await newOwner();
+      newGoogleProfile();
+      const start = await http('post', '/social/google/link').set('Authorization', `Bearer ${accessToken}`).expect(200);
+      const state = new URL(start.body.url as string).searchParams.get('state')!;
+      const res = await http('get', `/social/google/callback?code=provider-code&state=${state}`).expect(302);
+      expect(res.headers.location).toBe(`${WEB}/login?error=social_failed`);
+      expect(await prisma.account.count({ where: { userId } })).toBe(1);
+    });
+
+    it('연결을 해제하면 그 구글로는 더 이상 로그인되지 않는다. 마지막 수단은 해제할 수 없다 (409)', async () => {
+      const { accessToken } = await newOwner();
+      newGoogleProfile();
+      await linkWithGoogle(accessToken);
+
+      await http('delete', '/social/google/link').set('Authorization', `Bearer ${accessToken}`).expect(204);
+      const methods = await loginMethods(accessToken);
+      expect(methods.body.map((m: { provider: string }) => m.provider)).toEqual(['LOCAL']);
+      const { location } = await socialLogin();
+      expect(location.pathname).toBe('/signup/social');
+
+      // 연결되지 않은 수단은 404
+      await http('delete', '/social/google/link').set('Authorization', `Bearer ${accessToken}`).expect(404);
+    });
+
+    it('소셜로만 가입한 사용자는 그 소셜 계정을 해제할 수 없다 (409)', async () => {
+      const { ticket } = await signupTicket();
+      const res = await http('post', '/social/signup').send(socialSignupBody(ticket)).expect(201);
+      await http('delete', '/social/google/link').set('Authorization', `Bearer ${res.body.accessToken}`).expect(409);
     });
   });
 });

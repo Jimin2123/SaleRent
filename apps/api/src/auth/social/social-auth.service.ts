@@ -10,6 +10,8 @@ import { ConfigService } from '@nestjs/config';
 
 import type { Tokens } from '../../interfaces/jwt.interface.js';
 import type {
+  LinkError,
+  OAuthState,
   SocialError,
   SocialProfile,
   SocialProvider,
@@ -17,6 +19,7 @@ import type {
 } from '../../interfaces/social.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { isUniqueViolation } from '../../utils/prisma.util.js';
 import { hashedKey, pkceChallenge, randomToken } from '../../utils/token.util.js';
 import { AuthService } from '../auth.service.js';
 import { SocialSignupDto } from '../dto/social-signup.dto.js';
@@ -56,37 +59,35 @@ export class SocialAuthService {
   }
 
   // 제공자 로그인 주소와, 브라우저 쿠키에 묶을 state를 만든다
-  async start(name: string): Promise<{ url: string; state: string }> {
-    const provider = this.providers.get(name);
-    if (!provider) throw new NotFoundException('지원하지 않는 로그인 방식입니다');
-
+  // linkUserId를 주면 콜백에서 로그인 대신 그 사용자에 소셜 계정을 연결한다
+  async start(name: string, linkUserId?: string): Promise<{ url: string; state: string }> {
+    const provider = this.getProvider(name);
     const state = randomToken();
     const codeVerifier = randomToken();
-    await this.redis.set(
-      hashedKey('oauth:state', state),
-      JSON.stringify({ name, codeVerifier }),
-      'EX',
-      SocialAuthService.STATE_TTL,
-    );
+    const saved: OAuthState = { name, codeVerifier, linkUserId };
+    await this.redis.set(hashedKey('oauth:state', state), JSON.stringify(saved), 'EX', SocialAuthService.STATE_TTL);
     return { url: provider.authorizeUrl(state, pkceChallenge(codeVerifier)), state };
   }
 
   // 제공자 콜백을 처리하고 웹으로 돌려보낼 주소를 준다. 실패해도 예외 대신 오류 주소를 준다
+  // 연결 흐름이면 웹 설정 화면으로, 로그인 흐름이면 로그인·가입 화면으로 보낸다
   async callback(name: string, code?: string, state?: string, cookieState?: string): Promise<string> {
+    let linkUserId: string | undefined;
     try {
       const provider = this.providers.get(name);
       // 다른 브라우저에서 시작한 로그인(쿠키 없음)이나 재사용된 state는 받지 않는다
       if (!provider || !code || !state || state !== cookieState) return this.fail('social_failed');
       const saved = await this.redis.getdel(hashedKey('oauth:state', state));
       if (!saved) return this.fail('social_failed');
-      const { name: savedName, codeVerifier } = JSON.parse(saved) as { name: string; codeVerifier: string };
-      if (savedName !== name) return this.fail('social_failed');
+      const parsed = JSON.parse(saved) as OAuthState;
+      if (parsed.name !== name) return this.fail('social_failed');
+      linkUserId = parsed.linkUserId;
 
-      const profile = await provider.fetchProfile(code, codeVerifier, state);
-      return await this.resolve(profile);
+      const profile = await provider.fetchProfile(code, parsed.codeVerifier, state);
+      return linkUserId ? await this.link(linkUserId, name, profile) : await this.resolve(profile);
     } catch (e) {
-      this.logger.warn(`소셜 로그인 실패 (${name}): ${(e as Error).message}`);
-      return this.fail('social_failed');
+      this.logger.warn(`소셜 ${linkUserId ? '계정 연결' : '로그인'} 실패 (${name}): ${(e as Error).message}`);
+      return linkUserId ? this.linkFail('link_failed') : this.fail('social_failed');
     }
   }
 
@@ -124,6 +125,46 @@ export class SocialAuthService {
       SocialAuthService.SIGNUP_TICKET_TTL,
     );
     return `${this.webUrl}/signup/social?ticket=${ticket}`;
+  }
+
+  // 로그인한 사용자에 소셜 계정을 연결하고 웹 설정 화면 주소를 준다. 이메일은 비교하지 않는다 (본인이 직접 연결)
+  private async link(userId: string, name: string, profile: SocialProfile): Promise<string> {
+    try {
+      await this.auth.assertCanSignIn(userId);
+      const existing = await this.prisma.account.findUnique({
+        where: {
+          provider_providerUserId: { provider: profile.provider, providerUserId: profile.providerUserId },
+        },
+        select: { userId: true },
+      });
+      // 이미 이 사용자에 연결된 계정이면 그대로 성공으로 본다
+      if (existing?.userId === userId) return this.linked(name);
+      if (existing) return this.linkFail('account_in_use');
+
+      await this.prisma.account.create({
+        data: { provider: profile.provider, providerUserId: profile.providerUserId, userId },
+      });
+      return this.linked(name);
+    } catch (e) {
+      // 동시 요청은 DB 유니크 제약이 막는다
+      if (isUniqueViolation(e, 'uk_accounts_user_provider')) return this.linkFail('already_linked');
+      if (isUniqueViolation(e, 'uk_accounts_provider_user')) return this.linkFail('account_in_use');
+      throw e;
+    }
+  }
+
+  // 소셜 계정 연결을 해제한다. 마지막 남은 로그인 수단은 해제할 수 없다
+  async unlink(userId: string, name: string): Promise<void> {
+    const { provider } = this.getProvider(name);
+    await this.prisma.$transaction(async (tx) => {
+      // 동시에 두 수단을 해제해 로그인 수단이 하나도 안 남는 일을 막으려고 사용자 행을 잠근다
+      await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const accounts = await tx.account.findMany({ where: { userId }, select: { id: true, provider: true } });
+      const target = accounts.find((a) => a.provider === provider);
+      if (!target) throw new NotFoundException('연결되지 않은 로그인 수단입니다');
+      if (accounts.length === 1) throw new ConflictException('마지막 로그인 수단은 해제할 수 없습니다');
+      await tx.account.delete({ where: { id: target.id } });
+    });
   }
 
   // 가입 입력 화면을 미리 채울 프로필. 확인되지 않은 이메일은 주지 않는다
@@ -167,7 +208,21 @@ export class SocialAuthService {
     return profile.emailVerified ? profile.email : null;
   }
 
+  private getProvider(name: string): SocialProvider {
+    const provider = this.providers.get(name);
+    if (!provider) throw new NotFoundException('지원하지 않는 로그인 방식입니다');
+    return provider;
+  }
+
   private fail(error: SocialError): string {
     return `${this.webUrl}/login?error=${error}`;
+  }
+
+  private linked(name: string): string {
+    return `${this.webUrl}/settings/accounts?linked=${name}`;
+  }
+
+  private linkFail(error: LinkError): string {
+    return `${this.webUrl}/settings/accounts?error=${error}`;
   }
 }

@@ -20,6 +20,13 @@ export interface OwnerInput {
   company: SignupCompanyDto;
 }
 
+// 연결된 로그인 수단 하나
+export interface LoginMethod {
+  provider: AuthProvider;
+  linkedAt: Date;
+  lastLoginAt: Date | null;
+}
+
 export interface MeResult {
   id: string;
   name: string;

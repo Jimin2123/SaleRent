@@ -31,8 +31,19 @@ export interface NaverUserInfo {
   response?: { id?: string; email?: string; name?: string; nickname?: string };
 }
 
-// 웹으로 돌려보낼 때 쓰는 오류 코드
+// 로그인 시작 때 Redis에 두는 값. linkUserId가 있으면 로그인이 아니라 그 사용자에 연결하는 흐름
+export interface OAuthState {
+  name: string;
+  codeVerifier: string;
+  linkUserId?: string;
+}
+
+// 로그인 실패로 웹 로그인 화면에 돌려보낼 때 쓰는 오류 코드
 export type SocialError = 'social_failed' | 'email_exists' | 'account_unavailable';
+
+// 연결 실패로 웹 설정 화면에 돌려보낼 때 쓰는 오류 코드
+// account_in_use: 그 소셜 계정이 다른 사용자에 연결됨, already_linked: 같은 제공자가 이미 연결됨
+export type LinkError = 'link_failed' | 'account_in_use' | 'already_linked';
 
 // 구글 OpenID userinfo 응답 중 쓰는 필드
 export interface GoogleUserInfo {
