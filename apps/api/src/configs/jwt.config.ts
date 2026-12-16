@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
-import { JwtModuleOptions } from '@nestjs/jwt';
+import type { JwtModuleOptions } from '@nestjs/jwt';
+
 import { parseDuration } from '../utils/env.util.js';
 
 export const jwtConfig = (config: ConfigService): JwtModuleOptions => {

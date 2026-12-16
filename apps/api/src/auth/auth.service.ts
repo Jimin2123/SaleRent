@@ -1,31 +1,19 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { Prisma } from '../generated/prisma/client.js';
+
+import type { MeResult } from '../interfaces/auth.interface.js';
+import type { Tokens } from '../interfaces/jwt.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { SignupDto } from './dto/signup.dto.js';
+import { isUniqueViolation } from '../utils/prisma.util.js';
 import { LoginDto } from './dto/login.dto.js';
+import { SignupDto } from './dto/signup.dto.js';
 import { TokenService } from './token.service.js';
-import { Tokens } from '../interfaces/jwt.interface.js';
-
-// 지정한 유니크 제약 위반인지 확인한다 (driver adapter가 위반한 제약 이름을 meta에 담는다)
-function isUniqueViolation(e: unknown, constraint: string): boolean {
-  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') return false;
-  const adapterError = e.meta?.driverAdapterError as { cause?: { constraint?: { index?: string } } } | undefined;
-  return adapterError?.cause?.constraint?.index === constraint;
-}
-
-export interface MeResult {
-  id: string;
-  name: string;
-  email: string | null;
-  memberships: { company: { id: string; name: string }; role: string }[];
-}
-
-// 이메일이 없을 때도 비밀번호 검증과 비슷한 시간이 걸리게 하는 더미 해시
-const dummyHash = argon2.hash('dummy-password-for-timing');
 
 @Injectable()
 export class AuthService {
+  // 이메일이 없을 때도 비밀번호 검증과 비슷한 시간이 걸리게 하는 더미 해시
+  private readonly dummyHash = argon2.hash('dummy-password-for-timing');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
@@ -75,7 +63,7 @@ export class AuthService {
     });
 
     // 계정이 없거나 비밀번호가 없어도 항상 verify를 수행해 응답 시간을 맞춘다
-    const hash = account?.passwordHash ?? (await dummyHash);
+    const hash = account?.passwordHash ?? (await this.dummyHash);
     const passwordOk = await argon2.verify(hash, dto.password);
 
     // passwordHash 없는 계정은 verify 결과와 무관하게 거부한다
@@ -92,6 +80,14 @@ export class AuthService {
   async refresh(refreshToken: string): Promise<Tokens> {
     const userId = await this.tokens.consume(refreshToken);
     if (!userId) throw new UnauthorizedException('유효하지 않은 리프레시 토큰입니다');
+    await this.assertCanSignIn(userId);
+    return this.tokens.issueTokens(userId);
+  }
+
+  // 소셜 로그인 코드를 토큰으로 바꾼다 (쓴 코드는 다시 못 씀)
+  async exchangeLoginCode(code: string): Promise<Tokens> {
+    const userId = await this.tokens.consumeLoginCode(code);
+    if (!userId) throw new UnauthorizedException('유효하지 않은 로그인 코드입니다');
     await this.assertCanSignIn(userId);
     return this.tokens.issueTokens(userId);
   }
@@ -120,7 +116,7 @@ export class AuthService {
   }
 
   // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
-  private async assertCanSignIn(userId: string) {
+  async assertCanSignIn(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { status: true, _count: { select: { memberships: { where: { status: 'ACTIVE' } } } } },

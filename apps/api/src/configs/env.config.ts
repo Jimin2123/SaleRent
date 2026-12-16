@@ -37,6 +37,39 @@ export const envValidationSchema = Joi.object({
     .messages({ 'any.invalid': 'TRUST_PROXY=true는 쓸 수 없습니다. 프록시 개수(예: 1)나 주소 목록을 쓰세요' }),
   SWAGGER_ENABLED: Joi.string().valid('true', 'false', ''),
 
+  // 소셜 로그인 뒤 돌려보낼 웹 주소. 운영에서는 localhost 기본값으로 뜨지 않게 반드시 지정한다
+  WEB_URL: Joi.string()
+    .empty('')
+    .uri()
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.required(),
+      otherwise: Joi.optional().default('http://localhost:5173'),
+    }),
+  // 비우면 구글 로그인을 끈다. ID를 넣으면 시크릿과 콜백 주소도 있어야 한다
+  // 콜백 주소: {API 주소}/api/v1/auth/social/google/callback (구글 콘솔의 승인된 리디렉션 URI와 같아야 함)
+  GOOGLE_CLIENT_ID: Joi.string().allow(''),
+  GOOGLE_CLIENT_SECRET: Joi.string()
+    .allow('')
+    .when('GOOGLE_CLIENT_ID', {
+      is: Joi.string().min(1).required(),
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.string().invalid('').required(),
+    }),
+  GOOGLE_CALLBACK_URL: Joi.string()
+    .allow('')
+    .when('GOOGLE_CLIENT_ID', {
+      is: Joi.string().min(1).required(),
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.string().uri().required(),
+    }),
+
+  // 구글 OAuth 주소. 비우면 https://accounts.google.com/.well-known/openid-configuration 의 값을 쓴다
+  GOOGLE_AUTHORIZE_URL: Joi.string().empty('').uri().default('https://accounts.google.com/o/oauth2/v2/auth'),
+  GOOGLE_TOKEN_URL: Joi.string().empty('').uri().default('https://oauth2.googleapis.com/token'),
+  GOOGLE_USERINFO_URL: Joi.string().empty('').uri().default('https://openidconnect.googleapis.com/v1/userinfo'),
+
   APP_KEY: Joi.string().allow(''),
   APP_SECRET: Joi.string().allow(''),
   SERVICE_ID: Joi.string().allow(''),

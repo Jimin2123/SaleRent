@@ -11,9 +11,9 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { CompanyType } from '../../generated/prisma/enums.js';
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+import { CompanyType } from '../../generated/prisma/enums.js';
+import { trim } from '../../utils/transform.util.js';
 
 // 길이 제한은 companies 컬럼 크기에 맞춘다
 export class SignupCompanyDto {

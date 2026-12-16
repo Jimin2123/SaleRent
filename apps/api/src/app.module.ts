@@ -1,18 +1,20 @@
-import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
+
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
+import { envValidationSchema } from './configs/env.config.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RedisService } from './redis/redis.service.js';
-import { AuthModule } from './auth/auth.module.js';
-import { envValidationSchema } from './configs/env.config.js';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { fileURLToPath } from 'url';
-import * as path from 'path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

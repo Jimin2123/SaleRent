@@ -1,7 +1,8 @@
+import * as path from 'path';
+import { fileURLToPath } from 'url';
+
 import { config } from 'dotenv';
 import { defineConfig } from 'prisma/config';
-import { fileURLToPath } from 'url';
-import * as path from 'path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

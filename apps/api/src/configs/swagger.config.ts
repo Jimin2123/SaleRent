@@ -1,6 +1,7 @@
-import { DocumentBuilder } from '@nestjs/swagger';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { DocumentBuilder } from '@nestjs/swagger';
 
 const { version: apiVersion } = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
   version: string;

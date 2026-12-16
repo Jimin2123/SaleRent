@@ -21,8 +21,43 @@ describe('envValidationSchema', () => {
     expect(validate({ NODE_ENV: 'production' })?.message).toContain('32자 이상');
   });
 
+  // 운영에서 반드시 지정해야 하는 주소
+  const prodUrls = { WEB_URL: 'https://app.example.com' };
+
   it('운영 환경에서 32자 이상 JWT 키는 받는다', () => {
-    expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })).toBeUndefined();
+    expect(
+      validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32), ...prodUrls }),
+    ).toBeUndefined();
+  });
+
+  it('운영 환경에서 WEB_URL이 없으면 거부한다', () => {
+    expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })?.message).toContain(
+      'WEB_URL',
+    );
+  });
+
+  it('개발 환경에서 WEB_URL이 비어 있으면 localhost 기본값을 쓴다', () => {
+    const { value } = envValidationSchema.validate({ ...base, WEB_URL: '' });
+    expect(value).toMatchObject({ WEB_URL: 'http://localhost:5173' });
+  });
+
+  it('구글 OAuth 주소가 비어 있으면 기본값을 쓴다', () => {
+    const { value } = envValidationSchema.validate({ ...base, GOOGLE_TOKEN_URL: '' });
+    expect(value).toMatchObject({
+      GOOGLE_AUTHORIZE_URL: 'https://accounts.google.com/o/oauth2/v2/auth',
+      GOOGLE_TOKEN_URL: 'https://oauth2.googleapis.com/token',
+      GOOGLE_USERINFO_URL: 'https://openidconnect.googleapis.com/v1/userinfo',
+    });
+  });
+
+  it('구글 클라이언트 ID가 있으면 시크릿과 콜백 주소도 있어야 한다', () => {
+    const callback = 'http://localhost:3000/api/v1/auth/social/google/callback';
+    expect(validate({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: '', GOOGLE_CALLBACK_URL: callback })).toBeDefined();
+    expect(validate({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })).toBeDefined();
+    expect(
+      validate({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_CALLBACK_URL: callback }),
+    ).toBeUndefined();
+    expect(validate({ GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' })).toBeUndefined();
   });
 
   it('필수 값이 없으면 거부한다', () => {

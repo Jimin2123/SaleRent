@@ -8,7 +8,6 @@
 // DROP 문으로 내놓는다 (prisma/prisma#29289). 이 DROP은 불일치가 아니므로 무시한다.
 //
 // 사용: node scripts/check-schema-drift.mjs   (apps/api 폴더에서, DATABASE_URL 필요)
-
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
