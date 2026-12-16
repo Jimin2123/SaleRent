@@ -11,6 +11,10 @@ function refreshKey(token: string) {
   return `refresh:${createHash('sha256').update(token).digest('hex')}`;
 }
 
+function loginCodeKey(code: string) {
+  return `login-code:${createHash('sha256').update(code).digest('hex')}`;
+}
+
 @Injectable()
 export class TokenService {
   // 리프레시 토큰 유효 기간(초). 쿠키 Max-Age에도 쓴다
@@ -34,6 +38,18 @@ export class TokenService {
   // 리프레시 토큰을 한 번 쓰고 없앤다. 유효하면 사용자 id, 아니면 null
   consume(refreshToken: string): Promise<string | null> {
     return this.redis.getdel(refreshKey(refreshToken));
+  }
+
+  // 소셜 로그인 콜백에서 웹으로 넘기는 1회용 코드. 60초 안에 토큰으로 바꿔야 한다
+  async issueLoginCode(userId: string): Promise<string> {
+    const code = randomBytes(32).toString('base64url');
+    await this.redis.set(loginCodeKey(code), userId, 'EX', 60);
+    return code;
+  }
+
+  // 로그인 코드를 한 번 쓰고 없앤다. 유효하면 사용자 id, 아니면 null
+  consumeLoginCode(code: string): Promise<string | null> {
+    return this.redis.getdel(loginCodeKey(code));
   }
 
   // 액세스 토큰을 검증한다. 유효하면 사용자 id, 아니면 null

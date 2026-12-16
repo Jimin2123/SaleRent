@@ -21,8 +21,30 @@ describe('envValidationSchema', () => {
     expect(validate({ NODE_ENV: 'production' })?.message).toContain('32자 이상');
   });
 
+  // 운영에서 반드시 지정해야 하는 주소
+  const prodUrls = { API_URL: 'https://api.example.com', WEB_URL: 'https://app.example.com' };
+
   it('운영 환경에서 32자 이상 JWT 키는 받는다', () => {
-    expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })).toBeUndefined();
+    expect(
+      validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32), ...prodUrls }),
+    ).toBeUndefined();
+  });
+
+  it('운영 환경에서 API_URL·WEB_URL이 없으면 거부한다', () => {
+    expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })?.message).toContain(
+      'API_URL',
+    );
+  });
+
+  it('개발 환경에서 API_URL·WEB_URL이 비어 있으면 localhost 기본값을 쓴다', () => {
+    const { value } = envValidationSchema.validate({ ...base, API_URL: '', WEB_URL: '' });
+    expect(value).toMatchObject({ API_URL: 'http://localhost:3000', WEB_URL: 'http://localhost:5173' });
+  });
+
+  it('구글 클라이언트 ID가 있으면 시크릿도 있어야 한다', () => {
+    expect(validate({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: '' })).toBeDefined();
+    expect(validate({ GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })).toBeUndefined();
+    expect(validate({ GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' })).toBeUndefined();
   });
 
   it('필수 값이 없으면 거부한다', () => {

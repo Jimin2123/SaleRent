@@ -1,0 +1,19 @@
+import { AuthProvider } from '../../generated/prisma/enums.js';
+
+// 제공자에서 받아 온 프로필. 이메일·이름은 제공자나 동의 항목에 따라 비어 있을 수 있다
+export interface SocialProfile {
+  provider: AuthProvider;
+  providerUserId: string;
+  email: string | null;
+  // 제공자가 이메일 소유를 확인했는지. 확인된 이메일만 기존 계정과 비교한다
+  emailVerified: boolean;
+  name: string | null;
+}
+
+export interface SocialProvider {
+  readonly provider: AuthProvider;
+  // 제공자 로그인 화면 주소
+  authorizeUrl(state: string, codeChallenge: string): string;
+  // 콜백으로 받은 code를 프로필로 바꾼다
+  fetchProfile(code: string, codeVerifier: string): Promise<SocialProfile>;
+}

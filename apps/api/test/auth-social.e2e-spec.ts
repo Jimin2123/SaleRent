@@ -1,0 +1,243 @@
+import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { vi } from 'vitest';
+import { AppModule } from './../src/app.module.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import { RedisService } from './../src/redis/redis.service.js';
+import { configureApp } from './../src/configs/app.config.js';
+
+// 구글 응답 목. 테스트마다 profile을 바꿔 끼운다
+let profile: { sub: string; email?: string; email_verified?: boolean; name?: string };
+// 토큰 교환 때 받은 code_verifier (PKCE 확인용)
+let lastVerifier: string | null;
+
+function randomIp() {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
+}
+
+function cookieValue(res: { headers: Record<string, unknown> }, name: string) {
+  const cookies = (res.headers['set-cookie'] as string[] | undefined) ?? [];
+  return cookies.find((c) => c.startsWith(`${name}=`))?.split(';')[0];
+}
+
+describe('소셜 로그인 - 구글 (e2e)', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  let redis: RedisService;
+  // 웹으로 돌려보내는 주소의 앞부분
+  let WEB: string;
+  const emails: string[] = [];
+  const subs: string[] = [];
+  const realFetch = globalThis.fetch;
+
+  function http(method: 'get' | 'post', path: string) {
+    return request(app.getHttpServer() as App)
+      [method](`/api/v1/auth${path}`)
+      .set('X-Forwarded-For', randomIp());
+  }
+
+  // 로그인 시작 → 구글에서 돌아온 콜백까지 진행하고 웹으로 보낸 주소를 돌려준다
+  async function googleLogin() {
+    const start = await http('get', '/social/google').expect(302);
+    const authorize = new URL(start.headers.location as string);
+    const state = authorize.searchParams.get('state')!;
+    const cookie = cookieValue(start, 'oauth_state')!;
+    const res = await http('get', `/social/google/callback?code=google-code&state=${state}`)
+      .set('Cookie', cookie)
+      .expect(302);
+    return { location: new URL(res.headers.location as string), authorize };
+  }
+
+  function newGoogleProfile(extra: Partial<typeof profile> = {}) {
+    const sub = `google-${randomUUID()}`;
+    subs.push(sub);
+    profile = { sub, name: '구글사용자', ...extra };
+    return sub;
+  }
+
+  // 대표 가입(로컬) 후 사용자 id를 돌려준다
+  async function newOwner(email = `owner-${randomUUID()}@example.com`) {
+    emails.push(email);
+    await http('post', '/signup')
+      .send({
+        email,
+        password: 'password1234',
+        name: '김대표',
+        company: {
+          name: '테스트렌탈',
+          companyType: 'INDIVIDUAL',
+          businessRegistrationNo: '1234567890',
+          representativeName: '김대표',
+          zonecode: '06236',
+          address: '서울 강남구 테헤란로 1',
+        },
+      })
+      .expect(201);
+    const user = await prisma.user.findFirstOrThrow({ where: { email } });
+    return user.id;
+  }
+
+  // 연결 기능이 아직 없어서 GOOGLE 계정을 DB에 직접 넣는다
+  function linkGoogle(userId: string, sub: string) {
+    return prisma.account.create({ data: { provider: 'GOOGLE', providerUserId: sub, userId } });
+  }
+
+  beforeAll(async () => {
+    process.env.TRUST_PROXY = 'loopback';
+    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === 'https://oauth2.googleapis.com/token') {
+        lastVerifier = new URLSearchParams(init?.body as URLSearchParams).get('code_verifier');
+        return Response.json({ access_token: 'google-access-token' });
+      }
+      if (url === 'https://openidconnect.googleapis.com/v1/userinfo') return Response.json(profile);
+      return realFetch(input, init);
+    });
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+    redis = app.get(RedisService);
+    WEB = app.get(ConfigService).getOrThrow<string>('WEB_URL');
+  });
+
+  afterAll(async () => {
+    const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
+    const userIds = users.map((u) => u.id);
+    const members = await prisma.companyMember.findMany({
+      where: { userId: { in: userIds } },
+      select: { companyId: true },
+    });
+    await prisma.companyMember.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.company.deleteMany({ where: { id: { in: members.map((m) => m.companyId) } } });
+    await prisma.account.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+    vi.restoreAllMocks();
+    for (const k of ['TRUST_PROXY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k];
+  });
+
+  it('로그인 시작: state 쿠키를 심고 PKCE와 함께 구글로 보낸다', async () => {
+    const res = await http('get', '/social/google').expect(302);
+    const url = new URL(res.headers.location as string);
+    expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(url.searchParams.get('client_id')).toBe('test-client-id');
+    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/v1/auth/social/google/callback');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+
+    const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('oauth_state='));
+    expect(cookie).toContain(`oauth_state=${url.searchParams.get('state')}`);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+  });
+
+  it('설정하지 않은 제공자는 404', async () => {
+    await http('get', '/social/kakao').expect(404);
+  });
+
+  it('처음 보는 구글 계정: DB에는 아무것도 만들지 않고 가입 티켓만 만든다', async () => {
+    const sub = newGoogleProfile({ email: `new-${randomUUID()}@gmail.com`, email_verified: true });
+    const { location, authorize } = await googleLogin();
+
+    expect(location.origin + location.pathname).toBe(`${WEB}/signup/social`);
+    const ticket = location.searchParams.get('ticket')!;
+    const saved = await redis.get(`social:signup:${createHash('sha256').update(ticket).digest('hex')}`);
+    expect(JSON.parse(saved!)).toMatchObject({ provider: 'GOOGLE', providerUserId: sub, emailVerified: true });
+    expect(await prisma.account.count({ where: { providerUserId: sub } })).toBe(0);
+
+    // 토큰 교환에 보낸 code_verifier가 로그인 시작 때의 code_challenge와 맞는다
+    expect(createHash('sha256').update(lastVerifier!).digest('base64url')).toBe(
+      authorize.searchParams.get('code_challenge'),
+    );
+  });
+
+  it('state가 쿠키와 다르거나, 쿠키가 없거나, 재사용되면 로그인되지 않는다', async () => {
+    newGoogleProfile();
+    const failed = `${WEB}/login?error=social_failed`;
+
+    const start = await http('get', '/social/google').expect(302);
+    const state = new URL(start.headers.location as string).searchParams.get('state')!;
+    const cookie = cookieValue(start, 'oauth_state')!;
+
+    // 다른 브라우저(쿠키 없음)
+    let res = await http('get', `/social/google/callback?code=c&state=${state}`).expect(302);
+    expect(res.headers.location).toBe(failed);
+    // 쿠키와 다른 state
+    res = await http('get', `/social/google/callback?code=c&state=other`).set('Cookie', cookie).expect(302);
+    expect(res.headers.location).toBe(failed);
+    // 정상 1회
+    res = await http('get', `/social/google/callback?code=c&state=${state}`).set('Cookie', cookie).expect(302);
+    expect(res.headers.location).not.toBe(failed);
+    // 같은 state 재사용
+    res = await http('get', `/social/google/callback?code=c&state=${state}`).set('Cookie', cookie).expect(302);
+    expect(res.headers.location).toBe(failed);
+  });
+
+  it('가입된 구글 계정: 로그인 코드를 받고, 코드는 한 번만 토큰으로 바뀐다', async () => {
+    const userId = await newOwner();
+    await linkGoogle(userId, newGoogleProfile());
+    const { location } = await googleLogin();
+
+    expect(location.origin + location.pathname).toBe(`${WEB}/auth/social/callback`);
+    const code = location.searchParams.get('code')!;
+
+    const res = await http('post', '/social/exchange').send({ code }).expect(200);
+    expect(res.body).toEqual({ accessToken: expect.any(String) });
+    expect(cookieValue(res, 'refresh_token')).toBeDefined();
+    const me = await http('get', '/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
+    expect(me.body.id).toBe(userId);
+
+    await http('post', '/social/exchange').send({ code }).expect(401);
+  });
+
+  it('제공자가 확인한 이메일이 이미 가입돼 있으면 막고 안내한다 (자동 연결하지 않음)', async () => {
+    const email = `local-${randomUUID()}@gmail.com`;
+    await newOwner(email);
+    const sub = newGoogleProfile({ email: email.toUpperCase(), email_verified: true });
+    const { location } = await googleLogin();
+
+    expect(location.href).toBe(`${WEB}/login?error=email_exists`);
+    expect(await prisma.account.count({ where: { providerUserId: sub } })).toBe(0);
+  });
+
+  it('확인되지 않은 이메일은 기존 계정과 비교하지 않는다', async () => {
+    const email = `local-${randomUUID()}@gmail.com`;
+    await newOwner(email);
+    newGoogleProfile({ email, email_verified: false });
+    const { location } = await googleLogin();
+
+    expect(location.pathname).toBe('/signup/social');
+  });
+
+  it('같은 이메일의 로컬 계정에 구글이 연결돼 있으면 안내 없이 바로 로그인된다', async () => {
+    const email = `linked-${randomUUID()}@gmail.com`;
+    const userId = await newOwner(email);
+    await linkGoogle(userId, newGoogleProfile({ email, email_verified: true }));
+    const { location } = await googleLogin();
+
+    expect(location.pathname).toBe('/auth/social/callback');
+    const res = await http('post', '/social/exchange')
+      .send({ code: location.searchParams.get('code') })
+      .expect(200);
+    const me = await http('get', '/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
+    expect(me.body.id).toBe(userId);
+  });
+
+  it('정지된 사용자는 소셜로도 로그인할 수 없다', async () => {
+    const userId = await newOwner();
+    await linkGoogle(userId, newGoogleProfile());
+    await prisma.user.update({ where: { id: userId }, data: { status: 'SUSPENDED' } });
+    const { location } = await googleLogin();
+
+    expect(location.href).toBe(`${WEB}/login?error=account_unavailable`);
+  });
+});

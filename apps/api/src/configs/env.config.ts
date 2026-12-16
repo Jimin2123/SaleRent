@@ -37,6 +37,36 @@ export const envValidationSchema = Joi.object({
     .messages({ 'any.invalid': 'TRUST_PROXY=true는 쓸 수 없습니다. 프록시 개수(예: 1)나 주소 목록을 쓰세요' }),
   SWAGGER_ENABLED: Joi.string().valid('true', 'false', ''),
 
+  // 소셜 로그인 콜백 주소(API_URL/api/v1/auth/social/{제공자}/callback)와 로그인 뒤 돌려보낼 웹 주소
+  // 운영에서는 localhost 기본값으로 뜨지 않게 반드시 지정한다
+  API_URL: Joi.string()
+    .empty('')
+    .uri()
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.required(),
+      otherwise: Joi.optional().default('http://localhost:3000'),
+    }),
+  WEB_URL: Joi.string()
+    .empty('')
+    .uri()
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.required(),
+      otherwise: Joi.optional().default('http://localhost:5173'),
+    }),
+  // 비우면 구글 로그인을 끈다. ID를 넣으면 시크릿도 있어야 한다
+  GOOGLE_CLIENT_ID: Joi.string().allow(''),
+  GOOGLE_CLIENT_SECRET: Joi.string()
+    .allow('')
+    .when('GOOGLE_CLIENT_ID', {
+      is: Joi.string().min(1).required(),
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.string().invalid('').required(),
+    }),
+
   APP_KEY: Joi.string().allow(''),
   APP_SECRET: Joi.string().allow(''),
   SERVICE_ID: Joi.string().allow(''),

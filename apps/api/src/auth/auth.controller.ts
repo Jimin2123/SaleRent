@@ -8,6 +8,7 @@ import { JwtAuthGuard, type AuthRequest } from '../guards/jwt-auth.guard.js';
 import { TokenService } from './token.service.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
 import { SignupDto } from './dto/signup.dto.js';
+import { SocialExchangeDto } from './dto/social-exchange.dto.js';
 import { clearAuthCookies, readRefreshToken, setAuthCookies } from '../utils/cookie.util.js';
 
 @Controller('auth')
@@ -45,6 +46,17 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
     const tokens = await this.authService.login(dto);
+    return setAuthCookies(res, tokens, this.cookieOptions);
+  }
+
+  // 소셜 로그인 콜백이 웹에 넘긴 1회용 코드를 토큰으로 바꾼다
+  @Post('social/exchange')
+  @HttpCode(200)
+  async exchange(
+    @Body() dto: SocialExchangeDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AccessTokenResult> {
+    const tokens = await this.authService.exchangeLoginCode(dto.code);
     return setAuthCookies(res, tokens, this.cookieOptions);
   }
 

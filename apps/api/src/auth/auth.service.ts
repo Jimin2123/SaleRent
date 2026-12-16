@@ -96,6 +96,14 @@ export class AuthService {
     return this.tokens.issueTokens(userId);
   }
 
+  // 소셜 로그인 코드를 토큰으로 바꾼다 (쓴 코드는 다시 못 씀)
+  async exchangeLoginCode(code: string): Promise<Tokens> {
+    const userId = await this.tokens.consumeLoginCode(code);
+    if (!userId) throw new UnauthorizedException('유효하지 않은 로그인 코드입니다');
+    await this.assertCanSignIn(userId);
+    return this.tokens.issueTokens(userId);
+  }
+
   async logout(refreshToken: string): Promise<void> {
     await this.tokens.consume(refreshToken);
   }
@@ -120,7 +128,7 @@ export class AuthService {
   }
 
   // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
-  private async assertCanSignIn(userId: string) {
+  async assertCanSignIn(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { status: true, _count: { select: { memberships: { where: { status: 'ACTIVE' } } } } },
