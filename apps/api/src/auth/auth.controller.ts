@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
+import { Public } from '../decorators/public.decorator.js';
 import { JsonBodyGuard } from '../guards/json-body.guard.js';
-import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthRequest, LoginMethod, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
 import { oauthStateCookie, refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
@@ -35,6 +35,7 @@ export class AuthController {
   // 대표 가입. 직원은 초대 링크로만 가입한다
   // 계정 대량 생성을 막기 위해 IP당 10분에 5회로 제한한다
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Public()
   @Post('signup')
   async signup(@Body() dto: SignupDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
     const tokens = await this.authService.signup(dto);
@@ -43,6 +44,7 @@ export class AuthController {
 
   // 비밀번호 대입을 막기 위해 IP당 10분에 10회로 제한한다
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @Public()
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
@@ -51,6 +53,7 @@ export class AuthController {
   }
 
   // 소셜 로그인 콜백이 웹에 넘긴 1회용 코드를 토큰으로 바꾼다
+  @Public()
   @Post('social/exchange')
   @HttpCode(200)
   async exchange(
@@ -61,6 +64,7 @@ export class AuthController {
     return setAuthCookies(res, tokens, this.cookieOptions);
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
@@ -71,6 +75,7 @@ export class AuthController {
     return setAuthCookies(res, tokens, this.cookieOptions);
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
@@ -82,14 +87,12 @@ export class AuthController {
     oauthStateCookie.clear(res, this.stateCookieOptions);
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@Req() req: AuthRequest): Promise<MeResult> {
     return this.authService.me(req.user.id);
   }
 
   // 연결된 로그인 수단 목록 (설정 화면의 연결·해제용)
-  @UseGuards(JwtAuthGuard)
   @Get('me/accounts')
   loginMethods(@Req() req: AuthRequest): Promise<LoginMethod[]> {
     return this.authService.loginMethods(req.user.id);
