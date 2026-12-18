@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
 import { jwtConfig } from '../configs/jwt.config.js';
-import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { SocialAuthController } from './social/social-auth.controller.js';
@@ -18,6 +17,8 @@ import { TokenService } from './token.service.js';
     }),
   ],
   controllers: [AuthController, SocialAuthController],
-  providers: [AuthService, TokenService, JwtAuthGuard, SocialAuthService],
+  providers: [AuthService, TokenService, SocialAuthService],
+  // 전역 JwtAuthGuard(AppModule)가 쓴다
+  exports: [TokenService],
 })
 export class AuthModule {}

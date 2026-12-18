@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 
+import { Public } from '../../decorators/public.decorator.js';
 import { JsonBodyGuard } from '../../guards/json-body.guard.js';
-import { JwtAuthGuard } from '../../guards/jwt-auth.guard.js';
 import type { AuthRequest } from '../../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../../interfaces/jwt.interface.js';
 import type { SocialSignupPrefill } from '../../interfaces/social.interface.js';
@@ -32,6 +32,7 @@ export class SocialAuthController {
   }
 
   // 소셜 가입 입력 화면을 미리 채울 프로필
+  @Public()
   @Post('signup/prefill')
   @HttpCode(200)
   prefill(@Body() dto: SocialTicketDto): Promise<SocialSignupPrefill> {
@@ -40,6 +41,7 @@ export class SocialAuthController {
 
   // 소셜 가입 완료. 대표 가입과 같이 IP당 10분에 5회로 제한한다
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Public()
   @Post('signup')
   async signup(@Body() dto: SocialSignupDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
     const tokens = await this.social.completeSignup(dto);
@@ -48,7 +50,6 @@ export class SocialAuthController {
 
   // 로그인한 사용자의 소셜 계정 연결을 시작한다. 웹은 받은 주소로 이동한다
   // 이동으로는 액세스 토큰을 보낼 수 없어서 로그인 확인은 여기서 하고, 사용자를 state에 묶어 둔다
-  @UseGuards(JwtAuthGuard)
   @Post(':provider/link')
   @HttpCode(200)
   async startLink(
@@ -61,13 +62,13 @@ export class SocialAuthController {
     return { url };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Delete(':provider/link')
   @HttpCode(204)
   unlink(@Param('provider') provider: string, @Req() req: AuthRequest): Promise<void> {
     return this.social.unlink(req.user.id, provider);
   }
 
+  @Public()
   @Get(':provider')
   async start(@Param('provider') provider: string, @Res() res: Response): Promise<void> {
     const { url, state } = await this.social.start(provider);
@@ -75,6 +76,7 @@ export class SocialAuthController {
     res.redirect(url);
   }
 
+  @Public()
   @Get(':provider/callback')
   async callback(
     @Param('provider') provider: string,

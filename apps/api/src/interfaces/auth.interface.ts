@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 
 import type { SignupCompanyDto } from '../auth/dto/signup.dto.js';
-import type { AuthProvider } from '../generated/prisma/enums.js';
+import type { AuthProvider, MemberRole } from '../generated/prisma/enums.js';
 
 // JwtAuthGuard가 req.user에 넣는 값
 export interface AuthUser {
@@ -9,6 +9,15 @@ export interface AuthUser {
 }
 
 export type AuthRequest = Request & { user: AuthUser };
+
+// CompanyGuard가 req.member에 넣는 값 (X-Company-Id 회사의 ACTIVE 멤버)
+export interface AuthMember {
+  companyId: string;
+  memberId: string;
+  role: MemberRole;
+}
+
+export type CompanyRequest = AuthRequest & { member: AuthMember };
 
 // 대표 가입(로컬·소셜 공통)에 필요한 값
 export interface OwnerInput {
