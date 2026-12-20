@@ -1,6 +1,6 @@
 import Joi from 'joi';
 
-import { oauthProviderEnv } from '../utils/env.util.js';
+import { oauthProviderEnv, originListRule } from '../utils/env.util.js';
 
 // parseDuration이 읽는 형식: 숫자 + s/m/h/d
 const duration = Joi.string()
@@ -31,7 +31,16 @@ export const envValidationSchema = Joi.object({
   TOKEN_ISSUER: Joi.string().required(),
   TOKEN_AUDIENCE: Joi.string().required(),
 
-  CORS_ORIGINS: Joi.string().allow(''),
+  // 리프레시 쿠키(SameSite=Strict)는 같은 사이트에서만 오가므로 web과 api는 app.x / api.x처럼 같은 도메인 아래에 둔다
+  // 운영에서 비우면 모든 웹 요청이 CORS로 막히므로 반드시 지정한다
+  CORS_ORIGINS: Joi.string()
+    .allow('')
+    .custom(originListRule)
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.string().invalid('').required(),
+    }),
   // true는 X-Forwarded-For를 무조건 믿어서 요청 제한을 우회할 수 있으므로 받지 않는다
   TRUST_PROXY: Joi.string()
     .allow('')
@@ -46,7 +55,7 @@ export const envValidationSchema = Joi.object({
     .when('NODE_ENV', {
       is: 'production',
       // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
-      then: Joi.required(),
+      then: Joi.string().uri({ scheme: 'https' }).required(),
       otherwise: Joi.optional().default('http://localhost:5173'),
     }),
   // 소셜 로그인 제공자. {PREFIX}_CLIENT_ID를 비우면 그 제공자는 꺼진다
