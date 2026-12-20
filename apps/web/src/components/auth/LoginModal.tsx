@@ -1,16 +1,24 @@
-import { useEffect, useRef, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
 
+import { apiErrorMessage } from '@/api/error';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
+import { useAuthStore } from '@/stores/authStore';
 
 interface LoginModalProps {
   open: boolean;
   onClose: () => void;
+  // 로그인 후 돌아갈 경로 (보호 경로에서 쫓겨나 열린 경우)
+  redirectTo?: string;
 }
 
-function LoginModal({ open, onClose }: LoginModalProps) {
+function LoginModal({ open, onClose, redirectTo }: LoginModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const login = useAuthStore((s) => s.login);
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -19,9 +27,26 @@ function LoginModal({ open, onClose }: LoginModalProps) {
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  // 로그인 API 연동 전이라 제출은 막아 둔다
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get('email')).trim();
+    const password = String(form.get('password'));
+    if (!email || !password) {
+      setError('이메일과 비밀번호를 입력하세요');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      await login(email, password);
+      onClose();
+      if (redirectTo) navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(apiErrorMessage(err, '이메일 또는 비밀번호가 올바르지 않습니다'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -71,7 +96,12 @@ function LoginModal({ open, onClose }: LoginModalProps) {
             비밀번호를 잊으셨나요?
           </a>
         </div>
-        <Button type="submit" className="w-full">
+        {error && (
+          <p role="alert" className="text-sm text-red-500">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={submitting} className="w-full">
           로그인
         </Button>
       </form>

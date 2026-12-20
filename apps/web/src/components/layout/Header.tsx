@@ -1,12 +1,26 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import logo from '@/assets/logo.png';
 import LoginModal from '@/components/auth/LoginModal';
 import HeaderSearch from '@/components/layout/HeaderSearch';
+import { useAuthStore } from '@/stores/authStore';
 
 function Header() {
   const [loginOpen, setLoginOpen] = useState(false);
+  const status = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // 보호 경로에서 쫓겨나 왔으면(RequireAuth) 로그인 모달을 바로 띄운다
+  const redirectTo = (location.state as { from?: string } | null)?.from;
+  const showLogin = status === 'guest' && (loginOpen || Boolean(redirectTo));
+
+  const closeLogin = () => {
+    setLoginOpen(false);
+    if (redirectTo) navigate('.', { replace: true, state: null });
+  };
 
   return (
     <header className="flex h-14 flex-none items-center gap-3 border-b border-slate-200 bg-white px-2 sm:h-15.5 sm:gap-4 sm:px-4">
@@ -84,16 +98,30 @@ function Header() {
       {/* 구분선 — 태블릿·데스크톱 */}
       <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
-      {/* 로그인 */}
-      <button
-        type="button"
-        onClick={() => setLoginOpen(true)}
-        className="h-9 rounded-md bg-indigo-500 px-4 text-sm font-semibold text-white hover:bg-indigo-600"
-      >
-        로그인
-      </button>
+      {/* 로그인 상태 — 확인 중(loading)에는 버튼이 깜빡이지 않게 비워 둔다 */}
+      {status === 'authenticated' && user && (
+        <div className="flex items-center gap-3">
+          <span className="hidden text-sm font-medium text-slate-950 sm:inline">{user.name}</span>
+          <button
+            type="button"
+            onClick={logout}
+            className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold text-slate-950 hover:bg-slate-100"
+          >
+            로그아웃
+          </button>
+        </div>
+      )}
+      {status === 'guest' && (
+        <button
+          type="button"
+          onClick={() => setLoginOpen(true)}
+          className="h-9 rounded-md bg-indigo-500 px-4 text-sm font-semibold text-white hover:bg-indigo-600"
+        >
+          로그인
+        </button>
+      )}
 
-      <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
+      <LoginModal open={showLogin} onClose={closeLogin} redirectTo={redirectTo} />
     </header>
   );
 }

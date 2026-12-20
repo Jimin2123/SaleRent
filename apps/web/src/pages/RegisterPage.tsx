@@ -1,9 +1,12 @@
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
+import { api } from '@/api/client';
+import { apiErrorMessage } from '@/api/error';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
+import { useAuthStore } from '@/stores/authStore';
 
 function RegisterPage() {
   // 사업자등록번호는 숫자만 보관하고 화면에는 123-45-67890 형태로 보여 준다
@@ -17,6 +20,10 @@ function RegisterPage() {
     buildingName: '',
   });
   const addressDetailRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const signIn = useAuthStore((s) => s.signIn);
+  const navigate = useNavigate();
 
   const openPostcode = usePostcode(
     useCallback((result: PostcodeResult) => {
@@ -25,9 +32,50 @@ function RegisterPage() {
     }, []),
   );
 
-  // 회원가입 API 연동 전이라 제출은 막아 둔다
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const field = (name: string) => String(form.get(name) ?? '').trim();
+    // 빈 선택 항목은 보내지 않는다 (API가 빈 문자열을 값으로 받지 않게)
+    const optional = (name: string) => field(name) || undefined;
+
+    const password = String(form.get('password'));
+    const invalid = validate(form, businessRegistrationNo, postcode);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+
+    setError('');
+    setSubmitting(true);
+    try {
+      const { data } = await api.post<{ accessToken: string }>('/auth/signup', {
+        email: field('email'),
+        password,
+        name: field('memberName'),
+        company: {
+          name: field('name'),
+          companyType: field('companyType'),
+          businessRegistrationNo,
+          representativeName: field('representativeName'),
+          phone: optional('orgPhone'),
+          businessType: optional('businessType'),
+          businessItem: optional('businessItem'),
+          zonecode: postcode.zonecode,
+          address: postcode.address,
+          addressDetail: optional('addressDetail'),
+          roadAddress: postcode.roadAddress || undefined,
+          jibunAddress: postcode.jibunAddress || undefined,
+          buildingName: postcode.buildingName || undefined,
+        },
+      });
+      await signIn(data.accessToken);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(apiErrorMessage(err, '입력한 내용을 다시 확인하세요'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -36,16 +84,31 @@ function RegisterPage() {
 
       <form onSubmit={handleSubmit} noValidate>
         <FormSection title="계정 정보" description="로그인에 사용할 이메일과 비밀번호">
-          <TextField label="이메일" required type="email" name="email" placeholder="admin@example.com" />
-          <TextField label="비밀번호" required type="password" name="password" placeholder="8자 이상 입력" />
+          <TextField
+            label="이메일"
+            required
+            type="email"
+            name="email"
+            maxLength={255}
+            placeholder="admin@example.com"
+          />
+          <TextField
+            label="비밀번호"
+            required
+            type="password"
+            name="password"
+            maxLength={72}
+            placeholder="8자 이상 입력"
+          />
           <TextField
             label="비밀번호 확인"
             required
             type="password"
             name="passwordConfirm"
+            maxLength={72}
             placeholder="비밀번호 재입력"
           />
-          <TextField label="이름" required name="memberName" placeholder="홍길동" />
+          <TextField label="이름" required name="memberName" maxLength={50} placeholder="홍길동" />
         </FormSection>
 
         <FormSection title="사업자 정보" description="사업자등록증에 적힌 내용">
@@ -59,7 +122,7 @@ function RegisterPage() {
             </div>
           </fieldset>
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="상호명" required name="name" placeholder="(주)렌탈회사" />
+            <TextField label="상호명" required name="name" maxLength={100} placeholder="(주)렌탈회사" />
             <div className="space-y-2">
               <span className="block text-sm leading-none font-medium text-slate-950">
                 사업자등록번호 <span className="text-red-500">*</span>
@@ -79,12 +142,12 @@ function RegisterPage() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="대표자명" required name="representativeName" placeholder="홍길동" />
-            <TextField label="대표전화" name="orgPhone" placeholder="02-1234-5678" />
+            <TextField label="대표자명" required name="representativeName" maxLength={50} placeholder="홍길동" />
+            <TextField label="대표전화" name="orgPhone" maxLength={20} placeholder="02-1234-5678" />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="업태" name="businessType" placeholder="서비스업" />
-            <TextField label="종목" name="businessItem" placeholder="렌탈업" />
+            <TextField label="업태" name="businessType" maxLength={20} placeholder="서비스업" />
+            <TextField label="종목" name="businessItem" maxLength={20} placeholder="렌탈업" />
           </div>
         </FormSection>
 
@@ -111,20 +174,27 @@ function RegisterPage() {
             <TextField
               ref={addressDetailRef}
               name="addressDetail"
+              maxLength={255}
               placeholder="상세주소 (선택)"
               aria-label="상세주소"
             />
           </div>
         </FormSection>
 
-        <Button type="submit" className="mt-8 w-full">
+        {error && (
+          <p role="alert" className="mt-8 text-sm text-red-500">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={submitting} className="mt-8 w-full">
           가입하기
         </Button>
       </form>
 
+      {/* state.from이 있으면 첫 화면에서 로그인 모달이 열린다 */}
       <p className="mt-4 text-center text-sm text-slate-500">
         이미 계정이 있으신가요?{' '}
-        <Link to="/" className="text-indigo-500 underline-offset-4 hover:underline">
+        <Link to="/" state={{ from: '/' }} className="text-indigo-500 underline-offset-4 hover:underline">
           로그인
         </Link>
       </p>
@@ -164,6 +234,22 @@ function CompanyTypeOption({ value, label }: CompanyTypeOptionProps) {
       {label}
     </label>
   );
+}
+
+// 서버에 보내기 전에 빠진 값과 형식을 확인한다. 문제가 있으면 첫 번째 오류 문구를 돌려준다
+function validate(form: FormData, businessRegistrationNo: string, postcode: PostcodeResult) {
+  const field = (name: string) => String(form.get(name) ?? '').trim();
+  const password = String(form.get('password'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field('email'))) return '이메일 형식이 올바르지 않습니다';
+  if (password.length < 8) return '비밀번호는 8자 이상이어야 합니다';
+  if (password !== form.get('passwordConfirm')) return '비밀번호가 일치하지 않습니다';
+  if (!field('memberName')) return '이름을 입력하세요';
+  if (!field('companyType')) return '사업자 구분을 선택하세요';
+  if (!field('name')) return '상호명을 입력하세요';
+  if (businessRegistrationNo.length !== 10) return '사업자등록번호 10자리를 입력하세요';
+  if (!field('representativeName')) return '대표자명을 입력하세요';
+  if (!postcode.zonecode) return '주소 검색으로 사업장 주소를 입력하세요';
+  return null;
 }
 
 // 숫자 10자리를 123-45-67890 형태로 나눈다 (입력 중이면 있는 만큼만)
