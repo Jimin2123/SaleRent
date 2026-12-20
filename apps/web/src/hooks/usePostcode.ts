@@ -2,7 +2,10 @@ import { useCallback, useEffect } from 'react';
 
 export interface PostcodeResult {
   zonecode: string;
-  address: string;
+  address: string; // 사용자가 고른 주소 (도로명 또는 지번)
+  roadAddress: string;
+  jibunAddress: string;
+  buildingName: string;
 }
 
 // 카카오 우편번호 팝업을 여는 함수를 돌려준다
@@ -21,6 +24,9 @@ function usePostcode(onSelect: (result: PostcodeResult) => void) {
         onSelect({
           zonecode: data.zonecode,
           address: data.userSelectedType === 'R' ? data.roadAddress : data.jibunAddress,
+          roadAddress: data.roadAddress,
+          jibunAddress: data.jibunAddress,
+          buildingName: data.buildingName,
         });
       },
     }).open();

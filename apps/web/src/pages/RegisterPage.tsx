@@ -6,7 +6,16 @@ import Button from '@/components/ui/Button';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 
 function RegisterPage() {
-  const [postcode, setPostcode] = useState<PostcodeResult>({ zonecode: '', address: '' });
+  // 사업자등록번호는 숫자만 보관하고 화면에는 123-45-67890 형태로 보여 준다
+  const [businessRegistrationNo, setBusinessRegistrationNo] = useState('');
+  // 도로명·지번 주소와 건물명은 화면에 안 보이지만 가입 요청에 함께 보낸다
+  const [postcode, setPostcode] = useState<PostcodeResult>({
+    zonecode: '',
+    address: '',
+    roadAddress: '',
+    jibunAddress: '',
+    buildingName: '',
+  });
   const addressDetailRef = useRef<HTMLInputElement>(null);
 
   const openPostcode = usePostcode(
@@ -40,6 +49,15 @@ function RegisterPage() {
         </FormSection>
 
         <FormSection title="사업자 정보" description="사업자등록증에 적힌 내용">
+          <fieldset className="space-y-2">
+            <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">
+              사업자 구분 <span className="text-red-500">*</span>
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              <CompanyTypeOption value="INDIVIDUAL" label="개인사업자" />
+              <CompanyTypeOption value="CORPORATION" label="법인사업자" />
+            </div>
+          </fieldset>
           <div className="grid grid-cols-2 gap-4">
             <TextField label="상호명" required name="name" placeholder="(주)렌탈회사" />
             <div className="space-y-2">
@@ -49,6 +67,9 @@ function RegisterPage() {
               <div className="flex gap-2">
                 <TextField
                   name="businessRegistrationNo"
+                  value={formatBusinessRegistrationNo(businessRegistrationNo)}
+                  onChange={(e) => setBusinessRegistrationNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  inputMode="numeric"
                   placeholder="123-45-67890"
                   maxLength={12}
                   aria-label="사업자등록번호"
@@ -57,14 +78,13 @@ function RegisterPage() {
               </div>
             </div>
           </div>
-          <TextField label="대표자명" required name="representativeName" placeholder="홍길동" />
+          <div className="grid grid-cols-2 gap-4">
+            <TextField label="대표자명" required name="representativeName" placeholder="홍길동" />
+            <TextField label="대표전화" name="orgPhone" placeholder="02-1234-5678" />
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <TextField label="업태" name="businessType" placeholder="서비스업" />
             <TextField label="종목" name="businessItem" placeholder="렌탈업" />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <TextField label="대표전화" name="orgPhone" placeholder="02-1234-5678" />
-            <TextField label="대표이메일" type="email" name="orgEmail" placeholder="contact@company.com" />
           </div>
         </FormSection>
 
@@ -129,6 +149,26 @@ function FormSection({ title, description, children }: FormSectionProps) {
       <div className="space-y-4">{children}</div>
     </section>
   );
+}
+
+interface CompanyTypeOptionProps {
+  value: 'INDIVIDUAL' | 'CORPORATION';
+  label: string;
+}
+
+// 사업자 구분 라디오를 버튼처럼 보이게 한 선택지
+function CompanyTypeOption({ value, label }: CompanyTypeOptionProps) {
+  return (
+    <label className="flex h-10 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-sm font-medium text-slate-950 hover:bg-slate-100 has-checked:border-indigo-500 has-checked:bg-indigo-50 has-checked:text-indigo-600 has-focus-visible:ring-2 has-focus-visible:ring-indigo-500 has-focus-visible:ring-offset-2">
+      <input type="radio" name="companyType" value={value} required className="sr-only" />
+      {label}
+    </label>
+  );
+}
+
+// 숫자 10자리를 123-45-67890 형태로 나눈다 (입력 중이면 있는 만큼만)
+function formatBusinessRegistrationNo(digits: string) {
+  return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5, 10)].filter(Boolean).join('-');
 }
 
 export default RegisterPage;

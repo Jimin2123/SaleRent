@@ -5,6 +5,7 @@ interface KakaoPostcodeData {
   zonecode: string;
   roadAddress: string;
   jibunAddress: string;
+  buildingName: string;
   userSelectedType: 'R' | 'J';
 }
 
