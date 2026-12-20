@@ -35,6 +35,18 @@ export class SignupCompanyDto {
   @MaxLength(50)
   representativeName: string;
 
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(20)
+  businessType?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(20)
+  businessItem?: string;
+
   @Matches(/^[0-9]{5}$/, { message: 'zonecode는 숫자 5자리여야 합니다' })
   zonecode: string;
 
@@ -48,6 +60,22 @@ export class SignupCompanyDto {
   @IsString()
   @MaxLength(255)
   addressDetail?: string;
+
+  // 우편번호 서비스가 돌려준 도로명·지번 주소와 건물명
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  roadAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  jibunAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  buildingName?: string;
 
   @IsOptional()
   @IsString()
