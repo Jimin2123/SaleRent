@@ -1,13 +1,13 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, redirect } from 'react-router';
 
 import RequireAuth from '@/components/auth/RequireAuth';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
-import AccountLinksPage from '@/pages/AccountLinksPage';
 import HomePage from '@/pages/HomePage';
 import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import RegisterPage from '@/pages/RegisterPage';
+import SettingsPage from '@/pages/SettingsPage';
 import SocialCallbackPage from '@/pages/SocialCallbackPage';
 import TermsPage from '@/pages/TermsPage';
 
@@ -29,7 +29,9 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: HomePage },
       // 로그인이 필요한 화면은 이 아래에 둔다
-      { Component: RequireAuth, children: [{ path: 'settings/accounts', Component: AccountLinksPage }] },
+      { Component: RequireAuth, children: [{ path: 'settings', Component: SettingsPage }] },
+      // api가 소셜 계정 연결 후 보내는 주소. 결과(?linked=, ?error=)를 그대로 설정 화면에 넘긴다
+      { path: 'settings/accounts', loader: ({ request }) => redirect(`/settings${new URL(request.url).search}`) },
       { path: '*', Component: NotFoundPage },
     ],
   },

@@ -13,8 +13,9 @@ interface LoginMethod {
   lastLoginAt: string | null;
 }
 
-// 로그인 수단(이메일·소셜) 연결·해제. api가 연결을 마치면 ?linked=제공자 또는 ?error=코드 를 붙여 이 화면으로 보낸다
-function AccountLinksPage() {
+// 설정 화면의 로그인 수단(이메일·소셜) 연결·해제 섹션
+// api가 연결을 마치면 /settings/accounts?linked=제공자 또는 ?error=코드 로 보내고, 그 주소는 /settings로 넘어온다
+function LoginLinksSection() {
   const [params, setParams] = useSearchParams();
   const [methods, setMethods] = useState<LoginMethod[] | null>(null);
   const [message, setMessage] = useState(() => linkResultMessage(params));
@@ -67,8 +68,8 @@ function AccountLinksPage() {
   const isLast = methods?.length === 1;
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-lg font-semibold text-slate-950">로그인 연결</h1>
+    <section>
+      <h2 className="text-base font-semibold text-slate-950">로그인 연결</h2>
       <p className="mt-1 text-sm text-slate-500">
         소셜 계정을 연결해 두면 그 계정으로도 로그인할 수 있습니다. 이메일이 같아도 자동으로 연결되지 않습니다.
       </p>
@@ -112,7 +113,7 @@ function AccountLinksPage() {
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -150,4 +151,4 @@ function MethodRow({ label, method, children }: MethodRowProps) {
   );
 }
 
-export default AccountLinksPage;
+export default LoginLinksSection;
