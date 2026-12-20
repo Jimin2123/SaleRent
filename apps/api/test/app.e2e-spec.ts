@@ -26,6 +26,13 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('보안 헤더를 보내고 iframe 삽입을 막는다', async () => {
+    const res = await request(app.getHttpServer() as App).get('/api/v1');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
   afterEach(async () => {
     await app.close();
   });
