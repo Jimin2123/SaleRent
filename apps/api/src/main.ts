@@ -7,14 +7,7 @@ import helmet from 'helmet';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { configureApp } from './configs/app.config.js';
 import swaggerConfig from './configs/swagger.config.js';
-
-// "a, b" 형태의 환경변수를 목록으로 바꾼다 (빈 값은 제외)
-function parseList(value: string | undefined): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((v) => v.trim())
-    .filter(Boolean);
-}
+import { parseList } from './utils/env.util.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

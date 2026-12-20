@@ -22,28 +22,55 @@ describe('envValidationSchema', () => {
   });
 
   // 운영에서 반드시 지정해야 하는 값
-  const prodUrls = { WEB_URL: 'https://app.example.com', NTS_SERVICE_KEY: 'nts-key' };
+  const prodUrls = {
+    WEB_URL: 'https://app.example.com',
+    CORS_ORIGINS: 'https://app.example.com',
+    NTS_SERVICE_KEY: 'nts-key',
+  };
+  const prod = { NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32), ...prodUrls };
 
   it('운영 환경에서 32자 이상 JWT 키는 받는다', () => {
-    expect(
-      validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32), ...prodUrls }),
-    ).toBeUndefined();
+    expect(validate(prod)).toBeUndefined();
   });
 
   it('운영 환경에서 WEB_URL이 없으면 거부한다', () => {
-    expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })?.message).toContain(
-      'WEB_URL',
-    );
+    const { WEB_URL: _url, ...withoutUrl } = prod;
+    expect(validate(withoutUrl)?.message).toContain('WEB_URL');
   });
 
   it('운영 환경에서 NTS_SERVICE_KEY가 없거나 비어 있으면 거부한다', () => {
-    const prod = {
-      NODE_ENV: 'production',
-      JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32),
-      WEB_URL: 'https://app.example.com',
-    };
-    expect(validate(prod)?.message).toContain('NTS_SERVICE_KEY');
+    const { NTS_SERVICE_KEY: _key, ...withoutKey } = prod;
+    expect(validate(withoutKey)?.message).toContain('NTS_SERVICE_KEY');
     expect(validate({ ...prod, NTS_SERVICE_KEY: '' })?.message).toContain('NTS_SERVICE_KEY');
+  });
+
+  it('운영 환경에서 WEB_URL은 https여야 한다', () => {
+    expect(validate({ ...prod, WEB_URL: 'http://app.example.com' })?.message).toContain('WEB_URL');
+  });
+
+  it('운영 환경에서 CORS_ORIGINS가 없거나 비어 있으면 거부한다', () => {
+    const { CORS_ORIGINS: _origins, ...withoutOrigins } = prod;
+    expect(validate(withoutOrigins)?.message).toContain('CORS_ORIGINS');
+    expect(validate({ ...prod, CORS_ORIGINS: '' })?.message).toContain('CORS_ORIGINS');
+  });
+
+  it('운영 환경에서 CORS_ORIGINS는 https 출처만 받는다', () => {
+    expect(validate({ ...prod, CORS_ORIGINS: 'https://app.example.com, http://app.example.com' })?.message).toContain(
+      'https',
+    );
+    expect(validate({ ...prod, CORS_ORIGINS: 'https://app.example.com, https://admin.example.com' })).toBeUndefined();
+  });
+
+  it.each(['https://app.example.com/', 'https://app.example.com/path', 'app.example.com'])(
+    'CORS_ORIGINS에 출처가 아닌 값(%j)은 거부한다',
+    (value) => {
+      expect(validate({ CORS_ORIGINS: value })?.message).toContain('CORS_ORIGINS');
+    },
+  );
+
+  it('개발 환경에서는 CORS_ORIGINS를 비우거나 http 출처를 쓸 수 있다', () => {
+    expect(validate({ CORS_ORIGINS: '' })).toBeUndefined();
+    expect(validate({ CORS_ORIGINS: 'http://localhost:5173, http://192.168.0.10:5173' })).toBeUndefined();
   });
 
   it('개발 환경에서는 NTS_SERVICE_KEY를 비워 둘 수 있고, 상태조회 주소는 기본값을 쓴다', () => {
