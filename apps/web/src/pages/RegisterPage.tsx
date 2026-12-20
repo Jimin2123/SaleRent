@@ -1,10 +1,21 @@
-import type { FormEvent, ReactNode } from 'react';
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
+import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 
 function RegisterPage() {
+  const [postcode, setPostcode] = useState<PostcodeResult>({ zonecode: '', address: '' });
+  const addressDetailRef = useRef<HTMLInputElement>(null);
+
+  const openPostcode = usePostcode(
+    useCallback((result: PostcodeResult) => {
+      setPostcode(result);
+      addressDetailRef.current?.focus();
+    }, []),
+  );
+
   // 회원가입 API 연동 전이라 제출은 막아 둔다
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -64,12 +75,25 @@ function RegisterPage() {
             </span>
             <div className="flex gap-2">
               <div className="w-28">
-                <TextField name="zonecode" placeholder="우편번호" readOnly aria-label="우편번호" />
+                <TextField
+                  name="zonecode"
+                  value={postcode.zonecode}
+                  placeholder="우편번호"
+                  readOnly
+                  aria-label="우편번호"
+                />
               </div>
-              <Button variant="outline">주소 검색</Button>
+              <Button variant="outline" onClick={openPostcode}>
+                주소 검색
+              </Button>
             </div>
-            <TextField name="address" placeholder="기본주소" readOnly aria-label="기본주소" />
-            <TextField name="addressDetail" placeholder="상세주소 (선택)" aria-label="상세주소" />
+            <TextField name="address" value={postcode.address} placeholder="기본주소" readOnly aria-label="기본주소" />
+            <TextField
+              ref={addressDetailRef}
+              name="addressDetail"
+              placeholder="상세주소 (선택)"
+              aria-label="상세주소"
+            />
           </div>
         </FormSection>
 
