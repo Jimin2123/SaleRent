@@ -2,7 +2,6 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
 
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { configureApp } from './configs/app.config.js';
@@ -18,8 +17,6 @@ async function bootstrap() {
 
   // SIGTERM·SIGINT를 받으면 onModuleDestroy를 실행한다 (Prisma DB 연결 정리 등)
   app.enableShutdownHooks();
-
-  app.use(helmet());
 
   // 허용할 웹 주소 목록 (쉼표로 구분). 개발 환경은 Vite 기본 주소를 기본값으로 쓰고, 운영은 반드시 지정해야 한다
   const corsOrigins = parseList(config.get<string>('CORS_ORIGINS'));
