@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 
 import type { Me } from '@/stores/authStore';
 
@@ -7,10 +8,11 @@ interface UserMenuProps {
   onLogout: () => void;
 }
 
-// 헤더 오른쪽 프로필: 아바타 + 이름·소속을 누르면 로그아웃 메뉴가 열린다
+// 헤더 오른쪽 프로필: 아바타 + 이름·소속을 누르면 로그인 연결·로그아웃 메뉴가 열린다
 function UserMenu({ user, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
   // 메뉴 밖을 누르거나 Esc를 누르면 닫는다
   useEffect(() => {
@@ -62,6 +64,19 @@ function UserMenu({ user, onLogout }: UserMenuProps) {
             : 'pointer-events-none -translate-y-1.5 scale-[0.98] opacity-0'
         }`}
       >
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={open ? 0 : -1}
+          onClick={() => {
+            setOpen(false);
+            void navigate('/settings/accounts');
+          }}
+          className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-sm text-slate-950 hover:bg-slate-100"
+        >
+          로그인 연결
+        </button>
+        <div className="-mx-1 my-1 h-px bg-slate-200" />
         <button
           type="button"
           role="menuitem"

@@ -22,3 +22,10 @@ export function startSocialLogin(provider: SocialProviderId): void {
 export function socialProviderLabel(provider: string): string {
   return SOCIAL_PROVIDERS.find((p) => p.id === provider.toLowerCase())?.label ?? provider;
 }
+
+// api가 계정 연결 실패로 /settings/accounts?error=코드 로 돌려보낼 때의 코드별 문구
+export const SOCIAL_LINK_ERRORS: Record<string, string> = {
+  link_failed: '계정 연결에 실패했습니다. 다시 시도하세요',
+  account_in_use: '이 소셜 계정은 다른 사용자에 연결되어 있습니다',
+  already_linked: '같은 종류의 소셜 계정이 이미 연결되어 있습니다',
+};

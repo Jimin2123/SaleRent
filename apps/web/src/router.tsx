@@ -3,6 +3,7 @@ import { createBrowserRouter } from 'react-router';
 import RequireAuth from '@/components/auth/RequireAuth';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
+import AccountLinksPage from '@/pages/AccountLinksPage';
 import HomePage from '@/pages/HomePage';
 import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -28,7 +29,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: HomePage },
       // 로그인이 필요한 화면은 이 아래에 둔다
-      { Component: RequireAuth, children: [] },
+      { Component: RequireAuth, children: [{ path: 'settings/accounts', Component: AccountLinksPage }] },
       { path: '*', Component: NotFoundPage },
     ],
   },
