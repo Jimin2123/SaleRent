@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import Button from '@/components/ui/Button';
 
 function TermsPage() {
   const navigate = useNavigate();
+  // 소셜 가입(/signup/social?ticket=...)이면 가입 티켓을 가입 정보 입력 화면에 넘긴다
+  const { search } = useLocation();
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [agreedPrivacy, setAgreedPrivacy] = useState(false);
 
@@ -40,7 +42,11 @@ function TermsPage() {
         />
       </div>
 
-      <Button className="mt-6 w-full" disabled={!allAgreed} onClick={() => void navigate('/register')}>
+      <Button
+        className="mt-6 w-full"
+        disabled={!allAgreed}
+        onClick={() => void navigate({ pathname: '/register', search })}
+      >
         동의하고 가입하기
       </Button>
 

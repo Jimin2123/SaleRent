@@ -4,8 +4,10 @@ import RequireAuth from '@/components/auth/RequireAuth';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
 import HomePage from '@/pages/HomePage';
+import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import RegisterPage from '@/pages/RegisterPage';
+import SocialCallbackPage from '@/pages/SocialCallbackPage';
 import TermsPage from '@/pages/TermsPage';
 
 export const router = createBrowserRouter([
@@ -14,8 +16,12 @@ export const router = createBrowserRouter([
     children: [
       { path: '/terms', Component: TermsPage },
       { path: '/register', Component: RegisterPage },
+      // 소셜 로그인: api 콜백이 보내는 화면. 처음 보는 계정은 약관 동의 후 가입 정보 입력으로 간다
+      { path: '/auth/social/callback', Component: SocialCallbackPage },
+      { path: '/signup/social', Component: TermsPage },
     ],
   },
+  { path: '/login', Component: LoginPage },
   {
     path: '/',
     Component: RootLayout,

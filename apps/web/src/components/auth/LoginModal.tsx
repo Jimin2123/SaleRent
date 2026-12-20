@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { apiErrorMessage } from '@/api/error';
+import { SOCIAL_LOGIN_ERRORS, SOCIAL_PROVIDERS, startSocialLogin } from '@/api/social';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
 import { useAuthStore } from '@/stores/authStore';
@@ -11,14 +12,18 @@ interface LoginModalProps {
   onClose: () => void;
   // 로그인 후 돌아갈 경로 (보호 경로에서 쫓겨나 열린 경우)
   redirectTo?: string;
+  // 소셜 로그인이 실패해 돌아왔을 때 api가 준 오류 코드
+  socialError?: string;
 }
 
-function LoginModal({ open, onClose, redirectTo }: LoginModalProps) {
+function LoginModal({ open, onClose, redirectTo, socialError }: LoginModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const shownError =
+    error || (socialError ? (SOCIAL_LOGIN_ERRORS[socialError] ?? SOCIAL_LOGIN_ERRORS.social_failed) : '');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -96,9 +101,9 @@ function LoginModal({ open, onClose, redirectTo }: LoginModalProps) {
             비밀번호를 잊으셨나요?
           </a>
         </div>
-        {error && (
+        {shownError && (
           <p role="alert" className="text-sm text-red-500">
-            {error}
+            {shownError}
           </p>
         )}
         <Button type="submit" disabled={submitting} className="w-full">
@@ -114,9 +119,9 @@ function LoginModal({ open, onClose, redirectTo }: LoginModalProps) {
       </div>
 
       <div className="space-y-2">
-        {SOCIAL_PROVIDERS.map((label) => (
-          <Button key={label} variant="outline" className="w-full">
-            {label}
+        {SOCIAL_PROVIDERS.map(({ id, label }) => (
+          <Button key={id} variant="outline" className="w-full" onClick={() => startSocialLogin(id)}>
+            {label}로 로그인
           </Button>
         ))}
       </div>
@@ -130,7 +135,5 @@ function LoginModal({ open, onClose, redirectTo }: LoginModalProps) {
     </dialog>
   );
 }
-
-const SOCIAL_PROVIDERS = ['Google로 로그인', 'Kakao로 로그인', 'Naver로 로그인'];
 
 export default LoginModal;

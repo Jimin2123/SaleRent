@@ -13,13 +13,13 @@ function Header() {
   const logout = useAuthStore((s) => s.logout);
   const location = useLocation();
   const navigate = useNavigate();
-  // 보호 경로에서 쫓겨나 왔으면(RequireAuth) 로그인 모달을 바로 띄운다
-  const redirectTo = (location.state as { from?: string } | null)?.from;
-  const showLogin = status === 'guest' && (loginOpen || Boolean(redirectTo));
+  // 보호 경로에서 쫓겨나 왔거나(RequireAuth) 소셜 로그인이 실패해 왔으면 로그인 모달을 바로 띄운다
+  const { from: redirectTo, socialError } = (location.state as { from?: string; socialError?: string } | null) ?? {};
+  const showLogin = status === 'guest' && (loginOpen || Boolean(redirectTo) || Boolean(socialError));
 
   const closeLogin = () => {
     setLoginOpen(false);
-    if (redirectTo) navigate('.', { replace: true, state: null });
+    if (location.state) navigate('.', { replace: true, state: null });
   };
 
   return (
@@ -121,7 +121,7 @@ function Header() {
         </button>
       )}
 
-      <LoginModal open={showLogin} onClose={closeLogin} redirectTo={redirectTo} />
+      <LoginModal open={showLogin} onClose={closeLogin} redirectTo={redirectTo} socialError={socialError} />
     </header>
   );
 }
