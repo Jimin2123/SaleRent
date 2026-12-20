@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { NavLink } from 'react-router';
+
+function Sidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <aside
+      className={`relative hidden flex-none flex-col border-r border-slate-200 bg-white transition-[width] duration-200 sm:flex ${
+        collapsed ? 'w-16' : 'w-54'
+      }`}
+    >
+      {/* 토글 버튼 — aside 우측 상단에 원형으로 돌출 */}
+      <button
+        type="button"
+        onClick={() => setCollapsed(!collapsed)}
+        className="absolute top-3.5 -right-3 z-10 flex size-6.5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:text-slate-950"
+        aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-3.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d={collapsed ? 'm9 18 6-6-6-6' : 'm15 18-6-6 6-6'} />
+        </svg>
+      </button>
+
+      {/* 네비게이션 */}
+      <nav className={`flex-1 space-y-1 overflow-y-auto py-3 ${collapsed ? 'px-2' : 'px-3'}`}>
+        <NavLink to="/" end className={navLinkClass(collapsed)} title={collapsed ? '대시보드' : undefined}>
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5 flex-none"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="7" height="9" x="3" y="3" rx="1" />
+            <rect width="7" height="5" x="14" y="3" rx="1" />
+            <rect width="7" height="9" x="14" y="12" rx="1" />
+            <rect width="7" height="5" x="3" y="16" rx="1" />
+          </svg>
+          {!collapsed && <span>대시보드</span>}
+        </NavLink>
+      </nav>
+
+      <div className="h-px w-full flex-none bg-slate-200" />
+
+      {/* 하단 설정 링크 */}
+      <div className={`py-3 ${collapsed ? 'px-2' : 'px-3'}`}>
+        <NavLink to="/settings" className={navLinkClass(collapsed)} title={collapsed ? '설정' : undefined}>
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4 flex-none"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          {!collapsed && <span>설정</span>}
+        </NavLink>
+      </div>
+    </aside>
+  );
+}
+
+function navLinkClass(collapsed: boolean) {
+  return ({ isActive }: { isActive: boolean }) =>
+    `flex items-center rounded-md py-2.5 text-sm font-medium transition-colors hover:bg-slate-100 hover:text-slate-900 ${
+      isActive ? 'bg-slate-100 text-slate-900' : 'text-slate-500'
+    } ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`;
+}
+
+export default Sidebar;

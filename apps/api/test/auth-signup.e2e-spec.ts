@@ -28,6 +28,8 @@ function signupBody(email: string) {
       companyType: 'INDIVIDUAL',
       businessRegistrationNo: '1234567890',
       representativeName: '김대표',
+      businessType: '서비스업',
+      businessItem: '렌탈업',
       zonecode: '06236',
       address: '서울 강남구 테헤란로 1',
     },
@@ -100,6 +102,7 @@ describe('POST /auth/signup (e2e)', () => {
     expect(member.role).toBe('OWNER');
     expect(member.status).toBe('ACTIVE');
     expect(member.company.name).toBe('테스트렌탈');
+    expect(member.company).toMatchObject({ businessType: '서비스업', businessItem: '렌탈업' });
 
     // 가입하면 바로 로그인된다: 액세스 토큰은 본문, 리프레시 토큰은 httpOnly 쿠키
     expect(res.body).toEqual({ accessToken: expect.any(String) });

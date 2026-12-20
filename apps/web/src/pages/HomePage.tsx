@@ -1,5 +1,5 @@
 function HomePage() {
-  return <h1>SaleRent</h1>;
+  return null;
 }
 
 export default HomePage;
