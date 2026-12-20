@@ -1,9 +1,10 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException, UnprocessableEntityException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
+import type { BusinessStatusService } from './business-status.service.js';
 import type { SignupDto } from './dto/signup.dto.js';
 import type { TokenService } from './token.service.js';
 
@@ -16,12 +17,15 @@ function uniqueViolation(index: string) {
   });
 }
 
+// 계속사업자로 확인되는 상태
+const activeBusiness = { assertActive: () => Promise.resolve() } as unknown as BusinessStatusService;
+
 // 같은 이메일의 사용자가 없는 상태
 const noUser = { user: { findFirst: () => Promise.resolve(null) } };
 
 function serviceThatThrows(error: unknown) {
   const prisma = { ...noUser, $transaction: () => Promise.reject(error) } as unknown as PrismaService;
-  return new AuthService(prisma, {} as TokenService);
+  return new AuthService(prisma, {} as TokenService, activeBusiness);
 }
 
 const dto = { email: 'owner@example.com', password: 'password1234', name: '김대표', company: {} } as SignupDto;
@@ -42,7 +46,7 @@ describe('AuthService.signup', () => {
         return Promise.resolve({ accessToken: 'a', refreshToken: 'r' });
       }),
     };
-    const service = new AuthService(prisma, tokens as unknown as TokenService);
+    const service = new AuthService(prisma, tokens as unknown as TokenService, activeBusiness);
 
     await expect(service.signup(dto)).resolves.toEqual({ accessToken: 'a', refreshToken: 'r' });
     expect(tokens.issueTokens).toHaveBeenCalledWith('u1');
@@ -52,7 +56,11 @@ describe('AuthService.signup', () => {
   it('가입에 실패하면 토큰을 발급하지 않는다', async () => {
     const tokens = { issueTokens: vi.fn() };
     const prisma = { ...noUser, $transaction: () => Promise.reject(uniqueViolation('uk_accounts_provider_user')) };
-    const service = new AuthService(prisma as unknown as PrismaService, tokens as unknown as TokenService);
+    const service = new AuthService(
+      prisma as unknown as PrismaService,
+      tokens as unknown as TokenService,
+      activeBusiness,
+    );
 
     await expect(service.signup(dto)).rejects.toBeInstanceOf(ConflictException);
     expect(tokens.issueTokens).not.toHaveBeenCalled();
@@ -61,9 +69,23 @@ describe('AuthService.signup', () => {
   it('같은 이메일의 사용자(소셜 가입 포함)가 있으면 아무것도 만들지 않고 409', async () => {
     const transaction = vi.fn();
     const prisma = { user: { findFirst: () => Promise.resolve({ id: 'u1' }) }, $transaction: transaction };
-    const service = new AuthService(prisma as unknown as PrismaService, {} as TokenService);
+    const service = new AuthService(prisma as unknown as PrismaService, {} as TokenService, activeBusiness);
 
     await expect(service.signup(dto)).rejects.toBeInstanceOf(ConflictException);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('계속사업자가 아니면 아무것도 만들지 않는다', async () => {
+    const transaction = vi.fn();
+    const prisma = { ...noUser, $transaction: transaction };
+    const closed = { assertActive: () => Promise.reject(new UnprocessableEntityException()) };
+    const service = new AuthService(
+      prisma as unknown as PrismaService,
+      {} as TokenService,
+      closed as unknown as BusinessStatusService,
+    );
+
+    await expect(service.signup(dto)).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -91,7 +113,7 @@ describe('AuthService.login', () => {
       account: { findUnique: () => Promise.resolve({ id: 'a', userId: 'u', passwordHash: null }) },
     } as unknown as PrismaService;
     const tokens = { issueTokens: vi.fn() };
-    const service = new AuthService(prisma, tokens as unknown as TokenService);
+    const service = new AuthService(prisma, tokens as unknown as TokenService, activeBusiness);
 
     await expect(service.login({ email: 'owner@example.com', password: 'anything' })).rejects.toBeInstanceOf(
       UnauthorizedException,
@@ -105,7 +127,7 @@ describe('AuthService.login', () => {
       user: { findUnique: () => Promise.resolve({ status: 'ACTIVE', _count: { memberships: 1 } }) },
     } as unknown as PrismaService;
     const tokens = { issueTokens: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r' }) };
-    return { service: new AuthService(prisma, tokens as unknown as TokenService), tokens };
+    return { service: new AuthService(prisma, tokens as unknown as TokenService, activeBusiness), tokens };
   }
 
   it('계정이 없으면 401', async () => {

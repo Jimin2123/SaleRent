@@ -70,6 +70,18 @@ export const envValidationSchema = Joi.object({
     userinfo: 'https://openapi.naver.com/v1/nid/me',
   }),
 
+  // 국세청 사업자 상태조회 (공공데이터포털 15081808). 서비스키는 디코딩 키를 넣는다
+  // 운영에서는 반드시 지정하고, 개발·테스트에서 비우면 상태조회를 건너뛴다
+  NTS_SERVICE_KEY: Joi.string()
+    .allow('')
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.string().invalid('').required(),
+    }),
+  // 상태조회 주소 기본값: https://www.data.go.kr/data/15081808/openapi.do
+  NTS_STATUS_URL: Joi.string().empty('').uri().default('https://api.odcloud.kr/api/nts-businessman/v1/status'),
+
   APP_KEY: Joi.string().allow(''),
   APP_SECRET: Joi.string().allow(''),
   SERVICE_ID: Joi.string().allow(''),

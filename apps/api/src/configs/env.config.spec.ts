@@ -21,8 +21,8 @@ describe('envValidationSchema', () => {
     expect(validate({ NODE_ENV: 'production' })?.message).toContain('32자 이상');
   });
 
-  // 운영에서 반드시 지정해야 하는 주소
-  const prodUrls = { WEB_URL: 'https://app.example.com' };
+  // 운영에서 반드시 지정해야 하는 값
+  const prodUrls = { WEB_URL: 'https://app.example.com', NTS_SERVICE_KEY: 'nts-key' };
 
   it('운영 환경에서 32자 이상 JWT 키는 받는다', () => {
     expect(
@@ -34,6 +34,22 @@ describe('envValidationSchema', () => {
     expect(validate({ NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32) })?.message).toContain(
       'WEB_URL',
     );
+  });
+
+  it('운영 환경에서 NTS_SERVICE_KEY가 없거나 비어 있으면 거부한다', () => {
+    const prod = {
+      NODE_ENV: 'production',
+      JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32),
+      WEB_URL: 'https://app.example.com',
+    };
+    expect(validate(prod)?.message).toContain('NTS_SERVICE_KEY');
+    expect(validate({ ...prod, NTS_SERVICE_KEY: '' })?.message).toContain('NTS_SERVICE_KEY');
+  });
+
+  it('개발 환경에서는 NTS_SERVICE_KEY를 비워 둘 수 있고, 상태조회 주소는 기본값을 쓴다', () => {
+    const { value, error } = envValidationSchema.validate({ ...base, NTS_SERVICE_KEY: '', NTS_STATUS_URL: '' });
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({ NTS_STATUS_URL: 'https://api.odcloud.kr/api/nts-businessman/v1/status' });
   });
 
   it('개발 환경에서 WEB_URL이 비어 있으면 localhost 기본값을 쓴다', () => {

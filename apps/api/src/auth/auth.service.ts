@@ -5,6 +5,7 @@ import type { LoginMethod, MeResult, OwnerInput } from '../interfaces/auth.inter
 import type { Tokens } from '../interfaces/jwt.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../utils/prisma.util.js';
+import { BusinessStatusService } from './business-status.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { SignupDto } from './dto/signup.dto.js';
 import { TokenService } from './token.service.js';
@@ -17,6 +18,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly businessStatus: BusinessStatusService,
   ) {}
 
   // 대표 가입 후 바로 로그인시킨다. 토큰은 가입이 커밋된 뒤에 발급한다
@@ -40,7 +42,9 @@ export class AuthService {
   // 사용자·계정·회사·OWNER 멤버를 한 트랜잭션에서 만들고 사용자 id를 돌려준다
   // 같은 계정(제공자, 제공자 ID)이 이미 있으면 conflictMessage로 409
   // 같은 이메일의 사용자가 그사이 가입했으면(uk_users_active_email) 이메일 중복 409
+  // 계속사업자가 아니면 회사를 만들지 않는다 (BusinessStatusService)
   async createOwner(input: OwnerInput, conflictMessage: string): Promise<string> {
+    await this.businessStatus.assertActive(input.company.businessRegistrationNo);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
