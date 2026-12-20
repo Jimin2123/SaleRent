@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import logo from '@/assets/logo.png';
 import LoginModal from '@/components/auth/LoginModal';
 import HeaderSearch from '@/components/layout/HeaderSearch';
+import UserMenu from '@/components/layout/UserMenu';
 import { useAuthStore } from '@/stores/authStore';
 
 function Header() {
@@ -99,18 +100,7 @@ function Header() {
       <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
       {/* 로그인 상태 — 확인 중(loading)에는 버튼이 깜빡이지 않게 비워 둔다 */}
-      {status === 'authenticated' && user && (
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm font-medium text-slate-950 sm:inline">{user.name}</span>
-          <button
-            type="button"
-            onClick={logout}
-            className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold text-slate-950 hover:bg-slate-100"
-          >
-            로그아웃
-          </button>
-        </div>
-      )}
+      {status === 'authenticated' && user && <UserMenu user={user} onLogout={logout} />}
       {status === 'guest' && (
         <button
           type="button"
