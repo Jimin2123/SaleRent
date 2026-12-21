@@ -1,8 +1,17 @@
 import type { Partner, PartnerContact, PartnerSite } from '../generated/prisma/client.js';
-import type { PartnerStatus } from '../generated/prisma/enums.js';
+import type { MemberStatus, PartnerStatus } from '../generated/prisma/enums.js';
+
+// 우리 쪽 담당 직원. 정지·퇴사했어도 이름은 보여 준다
+export interface PartnerManager {
+  id: string;
+  status: MemberStatus;
+  user: { name: string };
+}
+
+export type PartnerWithManager = Partner & { managerMember: PartnerManager | null };
 
 export interface PartnerList {
-  items: Partner[];
+  items: PartnerWithManager[];
   total: number;
   page: number;
   size: number;
@@ -15,4 +24,4 @@ export interface PartnerDuplicate {
   status: PartnerStatus;
 }
 
-export type PartnerDetail = Partner & { contacts: PartnerContact[]; sites: PartnerSite[] };
+export type PartnerDetail = PartnerWithManager & { contacts: PartnerContact[]; sites: PartnerSite[] };

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import type { Partner } from '../generated/prisma/client.js';
+import type { Partner, Prisma } from '../generated/prisma/client.js';
 import type { PartnerStatus } from '../generated/prisma/enums.js';
 import type { PartnerDetail, PartnerDuplicate, PartnerList } from '../interfaces/partner.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,6 +19,10 @@ export class PartnersService {
     businessItem: null,
   };
 
+  private static readonly MANAGER_INCLUDE = {
+    managerMember: { select: { id: true, status: true, user: { select: { name: true } } } },
+  } satisfies Prisma.PartnerInclude;
+
   constructor(private readonly prisma: PrismaService) {}
 
   // 담당자를 함께 받으면 거래처와 한 트랜잭션으로 저장한다
@@ -30,6 +34,7 @@ export class PartnersService {
     if (contacts.filter((c) => c.isPrimary).length > 1) {
       throw new BadRequestException('대표 담당자는 한 명만 정할 수 있습니다');
     }
+    await this.assertManager(companyId, dto.managerMemberId);
     const id = await this.prisma.$transaction(async (tx) => {
       const partner = await tx.partner.create({
         data: {
@@ -52,6 +57,7 @@ export class PartnersService {
     const where = {
       companyId,
       status: query.status,
+      managerMemberId: query.managerMemberId,
       ...(query.role === 'SUPPLIER' && { isSupplier: true }),
       ...(query.role === 'CUSTOMER' && { isCustomer: true }),
       ...(query.q && {
@@ -65,6 +71,7 @@ export class PartnersService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.partner.findMany({
         where,
+        include: PartnersService.MANAGER_INCLUDE,
         orderBy: { name: 'asc' },
         skip: (query.page - 1) * query.size,
         take: query.size,
@@ -79,6 +86,7 @@ export class PartnersService {
     const partner = await this.prisma.partner.findFirst({
       where: { id, companyId },
       include: {
+        ...PartnersService.MANAGER_INCLUDE,
         contacts: { orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
         sites: { orderBy: { createdAt: 'asc' } },
       },
@@ -98,6 +106,7 @@ export class PartnersService {
   async update(companyId: string, id: string, dto: UpdatePartnerDto): Promise<Partner> {
     const current = await this.findOwn(companyId, id);
     this.assertRole(dto.isSupplier ?? current.isSupplier, dto.isCustomer ?? current.isCustomer);
+    await this.assertManager(companyId, dto.managerMemberId);
     const partyType = dto.partyType ?? current.partyType;
     return this.prisma.partner.update({
       where: { id },
@@ -116,6 +125,16 @@ export class PartnersService {
       select: { id: true, name: true, status: true },
       orderBy: { name: 'asc' },
     });
+  }
+
+  // 담당 직원은 이 회사에 재직 중인 사람만. 비우는 것(null)은 언제나 된다
+  private async assertManager(companyId: string, managerMemberId: string | null | undefined) {
+    if (!managerMemberId) return;
+    const member = await this.prisma.companyMember.findFirst({
+      where: { id: managerMemberId, companyId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!member) throw new BadRequestException('재직 중인 직원만 담당으로 정할 수 있습니다');
   }
 
   // 매입·매출 중 하나 이상 (ck_partners_role). DB 오류 전에 400으로 알려 준다

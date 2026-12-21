@@ -9,6 +9,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -125,6 +126,11 @@ export class CreatePartnerDto {
   @IsOptional()
   @IsString()
   memo?: string | null;
+
+  // 우리 쪽 담당 직원 (회사 멤버 id). 재직 중인 직원만, 서비스에서 확인
+  @IsOptional()
+  @IsUUID()
+  managerMemberId?: string | null;
 
   // 거래처 쪽 담당자. 거래처와 함께 저장한다 (대표는 한 명까지, 서비스에서 확인)
   @IsOptional()
