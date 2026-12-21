@@ -6,6 +6,7 @@ import { apiErrorMessage } from '@/api/error';
 import {
   contactNameKey,
   emptyContact,
+  managerName,
   PARTNER_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
   type ContactDraft,
@@ -23,6 +24,7 @@ import ContactsEditor from '@/components/partners/ContactsEditor';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
+import useMembers from '@/hooks/useMembers';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 import { formatBusinessRegistrationNo } from '@/utils/format';
 import { savedPostcode } from '@/utils/postcode';
@@ -53,6 +55,9 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // 담당 직원은 재직 중인 사람만 고른다. 지금 담당이 정지·퇴사했으면 그 사람도 선택지에 남겨 둔다
+  const activeMembers = useMembers().filter((m) => m.status === 'ACTIVE');
+  const currentManager = initial?.managerMember;
   const isBusiness = partyType === 'BUSINESS';
   // 수정할 때는 자기 자신을 빼고 본다
   const duplicates =
@@ -147,6 +152,9 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
         defaultPaymentMethod: optional('defaultPaymentMethod'),
         defaultPaymentDay: field('defaultPaymentDay') ? Number(field('defaultPaymentDay')) : empty,
         memo: optional('memo'),
+        // 바꾸지 않았으면 보내지 않는다 (지금 담당이 정지·퇴사했어도 그대로 둘 수 있게)
+        managerMemberId:
+          field('managerMemberId') === (initial?.managerMemberId ?? '') ? undefined : optional('managerMemberId'),
         ...(filledContacts.length > 0 && {
           contacts: filledContacts.map((c) => ({
             name: c.name.trim(),
@@ -360,6 +368,29 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
               placeholder="25"
             />
           </div>
+        </FormSection>
+
+        <FormSection title="우리 쪽 담당 직원" description="이 거래처를 맡는 직원">
+          <label className="block space-y-2">
+            <span className="block text-sm leading-none font-medium text-slate-950">담당 직원</span>
+            {/* 직원 목록을 받은 뒤 기본값이 맞게 잡히도록 목록이 바뀌면 다시 그린다 */}
+            <select
+              key={activeMembers.length}
+              name="managerMemberId"
+              defaultValue={initial?.managerMemberId ?? ''}
+              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
+            >
+              <option value="">지정 안 함</option>
+              {currentManager && currentManager.status !== 'ACTIVE' && (
+                <option value={currentManager.id}>{managerName(currentManager)}</option>
+              )}
+              {activeMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </FormSection>
 
         <FormSection title="메모" description="거래처에 대해 남겨 둘 내용">

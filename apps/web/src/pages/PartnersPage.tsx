@@ -3,21 +3,26 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { PARTNER_STATUS_LABEL, type PartnerList } from '@/api/partners';
+import { managerName, PARTNER_STATUS_LABEL, type PartnerList } from '@/api/partners';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
 import PartnerStatusBadge from '@/components/partners/PartnerStatusBadge';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
+import useCurrentMember from '@/hooks/useCurrentMember';
+import useMembers from '@/hooks/useMembers';
 import { formatBusinessRegistrationNo } from '@/utils/format';
 
-// 검색어·필터·페이지는 주소(?q=&role=&status=&page=)에 둬서 새로고침·뒤로 가기에도 유지된다
+// 검색어·필터·페이지는 주소(?q=&role=&status=&manager=&page=)에 둬서 새로고침·뒤로 가기에도 유지된다
 function PartnersPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const role = params.get('role') ?? '';
   const status = params.get('status') ?? '';
+  const manager = params.get('manager') ?? '';
+  const members = useMembers();
+  const me = useCurrentMember();
   const page = Number(params.get('page')) || 1;
   const [list, setList] = useState<PartnerList | null>(null);
   const [error, setError] = useState('');
@@ -27,7 +32,14 @@ function PartnersPage() {
     let ignore = false;
     api
       .get<PartnerList>('/partners', {
-        params: { q: q || undefined, role: role || undefined, status: status || undefined, page, size: PAGE_SIZE },
+        params: {
+          q: q || undefined,
+          role: role || undefined,
+          status: status || undefined,
+          managerMemberId: manager || undefined,
+          page,
+          size: PAGE_SIZE,
+        },
       })
       .then(({ data }) => {
         if (ignore) return;
@@ -40,7 +52,7 @@ function PartnersPage() {
     return () => {
       ignore = true;
     };
-  }, [q, role, status, page]);
+  }, [q, role, status, manager, page]);
 
   // 바꾼 조건만 반영하고 페이지는 처음으로 돌린다
   const update = (changes: Record<string, string>) => {
@@ -93,6 +105,19 @@ function PartnersPage() {
             </option>
           ))}
         </select>
+        <select
+          aria-label="담당 직원"
+          value={manager}
+          onChange={(e) => update({ manager: e.target.value })}
+          className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
+        >
+          <option value="">모든 담당 직원</option>
+          {members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.userId === me.userId ? `${m.name} (내 담당)` : m.name}
+            </option>
+          ))}
+        </select>
         {/* key로 주소의 검색어가 바뀌면(뒤로 가기 등) 입력 칸도 맞춘다 */}
         <form key={q} onSubmit={handleSearch} role="search" className="ml-auto flex w-full gap-2 sm:w-96">
           <TextField name="q" defaultValue={q} placeholder="이름 · 사업자번호 · 전화" aria-label="거래처 검색" />
@@ -117,6 +142,7 @@ function PartnersPage() {
                   <th className="px-4 py-3">종류</th>
                   <th className="px-4 py-3">사업자번호</th>
                   <th className="px-4 py-3">전화번호</th>
+                  <th className="px-4 py-3">담당 직원</th>
                   <th className="px-4 py-3">상태</th>
                 </tr>
               </thead>
@@ -124,7 +150,9 @@ function PartnersPage() {
                 {!list ? (
                   <EmptyRow text="불러오는 중…" />
                 ) : list.items.length === 0 ? (
-                  <EmptyRow text={q || role || status ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'} />
+                  <EmptyRow
+                    text={q || role || status || manager ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'}
+                  />
                 ) : (
                   list.items.map((p) => (
                     // 행 어디를 눌러도 상세로 간다. 키보드는 이름 링크로 들어간다
@@ -146,6 +174,9 @@ function PartnersPage() {
                         {p.businessRegistrationNo ? formatBusinessRegistrationNo(p.businessRegistrationNo) : '—'}
                       </td>
                       <td className="px-4 py-3 text-slate-500">{p.phone ?? '—'}</td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {p.managerMember ? managerName(p.managerMember) : '—'}
+                      </td>
                       <td className="px-4 py-3">
                         <PartnerStatusBadge status={p.status} />
                       </td>
@@ -186,7 +217,7 @@ const ROLE_TABS = [
 function EmptyRow({ text }: { text: string }) {
   return (
     <tr>
-      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
         {text}
       </td>
     </tr>

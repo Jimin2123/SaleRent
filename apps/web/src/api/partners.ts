@@ -1,5 +1,7 @@
 // 거래처 API 응답 타입과 화면에 쓰는 이름표
 
+import { MEMBER_STATUS_LABEL, type MemberStatus } from '@/api/members';
+
 export type PartyType = 'INDIVIDUAL' | 'BUSINESS';
 export type PartnerStatus = 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
 export type PaymentMethod = 'CMS' | 'BANK_TRANSFER' | 'CARD' | 'CASH';
@@ -15,6 +17,15 @@ export interface Partner {
   businessRegistrationNo: string | null;
   phone: string | null;
   status: PartnerStatus;
+  managerMemberId: string | null;
+  managerMember: PartnerManager | null;
+}
+
+// 우리 쪽 담당 직원. 정지·퇴사했어도 이름은 온다
+export interface PartnerManager {
+  id: string;
+  status: MemberStatus;
+  user: { name: string };
 }
 
 // GET /partners/:id. 담당자·장소는 비활성도 포함한다
@@ -86,6 +97,13 @@ export const PARTNER_STATUS_LABEL: Record<PartnerStatus, string> = {
   SUSPENDED: '거래중지',
   CLOSED: '폐업',
 };
+
+// 담당 직원 이름. 재직 중이 아니면 상태를 붙인다 (예: 김직원 (퇴사))
+export function managerName(manager: PartnerManager) {
+  return manager.status === 'ACTIVE'
+    ? manager.user.name
+    : `${manager.user.name} (${MEMBER_STATUS_LABEL[manager.status]})`;
+}
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CMS: '자동이체(CMS)',
