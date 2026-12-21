@@ -145,12 +145,40 @@ test('담당자를 추가하고, 대표를 바꾸고, 비활성으로 둔다', a
   await expect(form.getByLabel(/^이름/)).toHaveAccessibleDescription('담당자 이름을 입력하세요');
   await form.getByLabel(/^이름/).fill('박주임');
   await form.getByLabel('전화번호').fill('010-3333-4444');
+  await form.getByLabel('메모').fill('오전만 통화 가능');
+  // 이미 대표가 있으면 새 담당자는 대표로 미리 체크하지 않는다
+  await expect(form.getByLabel('대표 담당자로 지정')).not.toBeChecked();
   await form.getByRole('button', { name: '저장' }).click();
-  await expect.poll(() => posts).toEqual([{ name: '박주임', phone: '010-3333-4444' }]);
+  await expect
+    .poll(() => posts)
+    .toEqual([{ name: '박주임', phone: '010-3333-4444', memo: '오전만 통화 가능', isPrimary: false }]);
 
   await page.getByRole('button', { name: '이원장 대표로 지정' }).click();
   await page.getByRole('button', { name: '이원장 비활성' }).click();
   await expect.poll(() => patches).toEqual([{ isPrimary: true }, { isActive: false }]);
+  await expect(page.getByRole('button', { name: '김실장 대표 해제' })).toBeVisible();
+});
+
+test('담당자 수정 폼에서 대표를 켜고 끄고, 비활성 담당자는 대표로 못 고른다', async ({ page }) => {
+  const patches: unknown[] = [];
+  const inactive = { ...CONTACT, id: 'contact-3', name: '최퇴사', isPrimary: false, isActive: false };
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /partners/partner-1': json({ ...PARTNER, contacts: [...PARTNER.contacts, inactive] }),
+    'PATCH /partners/partner-1/contacts/contact-1': capture(patches),
+  });
+
+  await page.goto('/partners/partner-1?tab=contacts');
+  await page.getByRole('button', { name: '최퇴사 수정' }).click();
+  await expect(page.getByLabel('대표 담당자로 지정')).toBeDisabled();
+  await page.getByRole('button', { name: '취소' }).click();
+
+  await page.getByRole('button', { name: '김실장 수정' }).click();
+  const form = page.getByRole('form', { name: '담당자 수정' });
+  await expect(form.getByLabel('대표 담당자로 지정')).toBeChecked();
+  await form.getByLabel('대표 담당자로 지정').uncheck();
+  await form.getByRole('button', { name: '저장' }).click();
+  await expect.poll(() => patches).toEqual([expect.objectContaining({ name: '김실장', isPrimary: false, memo: null })]);
 });
 
 test('장소를 주소 검색으로 추가한다', async ({ page }) => {
