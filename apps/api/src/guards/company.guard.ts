@@ -18,7 +18,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 @Injectable()
 export class CompanyGuard implements CanActivate {
   // 클수록 높은 역할
-  private static readonly RANK: Record<MemberRole, number> = { OWNER: 3, MANAGER: 2, STAFF: 1 };
+  static readonly RANK: Record<MemberRole, number> = { OWNER: 3, MANAGER: 2, STAFF: 1 };
 
   constructor(
     private readonly prisma: PrismaService,
