@@ -9,7 +9,8 @@ interface TextFieldProps extends ComponentProps<'input'> {
   error?: string;
 }
 
-function TextField({ label, required, error, className = '', ...inputProps }: TextFieldProps) {
+function TextField(props: TextFieldProps) {
+  const { label, required, error, className = '', ...inputProps } = props;
   const errorId = useId();
   const input = (
     <input
@@ -21,8 +22,10 @@ function TextField({ label, required, error, className = '', ...inputProps }: Te
   );
   const message = error && <FieldError id={errorId}>{error}</FieldError>;
 
+  // 오류를 받는 칸은 오류가 없어도 같은 틀로 감싼다
+  // 오류가 생기고 사라질 때 틀이 바뀌면 입력 칸이 새로 그려져 입력한 값이 지워진다
   if (!label) {
-    return message ? (
+    return 'error' in props ? (
       <div className="space-y-1.5">
         {input}
         {message}
