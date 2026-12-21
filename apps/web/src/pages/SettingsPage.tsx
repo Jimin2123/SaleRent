@@ -1,10 +1,14 @@
+import PageHeader from '@/components/layout/PageHeader';
 import LoginLinksSection from '@/components/settings/LoginLinksSection';
+import Card from '@/components/ui/Card';
 
 function SettingsPage() {
   return (
-    <div className="max-w-2xl space-y-8">
-      <h1 className="text-lg font-semibold text-slate-950">설정</h1>
-      <LoginLinksSection />
+    <div className="space-y-4">
+      <PageHeader title="설정" />
+      <Card>
+        <LoginLinksSection />
+      </Card>
     </div>
   );
 }
