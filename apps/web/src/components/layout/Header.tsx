@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import logo from '@/assets/logo.png';
 import LoginModal from '@/components/auth/LoginModal';
 import HeaderSearch from '@/components/layout/HeaderSearch';
+import UserMenu from '@/components/layout/UserMenu';
 import { useAuthStore } from '@/stores/authStore';
 
 function Header() {
@@ -13,13 +14,13 @@ function Header() {
   const logout = useAuthStore((s) => s.logout);
   const location = useLocation();
   const navigate = useNavigate();
-  // 보호 경로에서 쫓겨나 왔으면(RequireAuth) 로그인 모달을 바로 띄운다
-  const redirectTo = (location.state as { from?: string } | null)?.from;
-  const showLogin = status === 'guest' && (loginOpen || Boolean(redirectTo));
+  // 보호 경로에서 쫓겨나 왔거나(RequireAuth) 소셜 로그인이 실패해 왔으면 로그인 모달을 바로 띄운다
+  const { from: redirectTo, socialError } = (location.state as { from?: string; socialError?: string } | null) ?? {};
+  const showLogin = status === 'guest' && (loginOpen || Boolean(redirectTo) || Boolean(socialError));
 
   const closeLogin = () => {
     setLoginOpen(false);
-    if (redirectTo) navigate('.', { replace: true, state: null });
+    if (location.state) navigate('.', { replace: true, state: null });
   };
 
   return (
@@ -99,18 +100,7 @@ function Header() {
       <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
       {/* 로그인 상태 — 확인 중(loading)에는 버튼이 깜빡이지 않게 비워 둔다 */}
-      {status === 'authenticated' && user && (
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm font-medium text-slate-950 sm:inline">{user.name}</span>
-          <button
-            type="button"
-            onClick={logout}
-            className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold text-slate-950 hover:bg-slate-100"
-          >
-            로그아웃
-          </button>
-        </div>
-      )}
+      {status === 'authenticated' && user && <UserMenu user={user} onLogout={logout} />}
       {status === 'guest' && (
         <button
           type="button"
@@ -121,7 +111,7 @@ function Header() {
         </button>
       )}
 
-      <LoginModal open={showLogin} onClose={closeLogin} redirectTo={redirectTo} />
+      <LoginModal open={showLogin} onClose={closeLogin} redirectTo={redirectTo} socialError={socialError} />
     </header>
   );
 }
