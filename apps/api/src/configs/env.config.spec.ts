@@ -26,6 +26,8 @@ describe('envValidationSchema', () => {
     WEB_URL: 'https://app.example.com',
     CORS_ORIGINS: 'https://app.example.com',
     NTS_SERVICE_KEY: 'nts-key',
+    SMTP_URL: 'smtps://user:pass@smtp.example.com:465',
+    MAIL_FROM: 'SaleRent <no-reply@example.com>',
   };
   const prod = { NODE_ENV: 'production', JWT_ACCESS_TOKEN_SECRET_KEY: 'x'.repeat(32), ...prodUrls };
 
@@ -135,5 +137,21 @@ describe('envValidationSchema', () => {
 
   it.each(['', 'false', '1', 'loopback', '10.0.0.0/8, 172.16.0.0/12'])('TRUST_PROXY=%j는 받는다', (value) => {
     expect(validate({ TRUST_PROXY: value })).toBeUndefined();
+  });
+
+  it.each(['SMTP_URL', 'MAIL_FROM'])('운영 환경에서 %s가 없거나 비어 있으면 거부한다', (key) => {
+    const { [key as keyof typeof prod]: _value, ...without } = prod;
+    expect(validate(without)?.message).toContain(key);
+    expect(validate({ ...prod, [key]: '' })?.message).toContain(key);
+  });
+
+  it('SMTP_URL은 smtp·smtps 주소만 받는다', () => {
+    expect(validate({ SMTP_URL: 'https://smtp.example.com' })?.message).toContain('SMTP_URL');
+  });
+
+  it('개발 환경에서 메일 설정을 비우면 로컬 메일함(Mailpit)으로 보낸다', () => {
+    const { value, error } = envValidationSchema.validate({ ...base, SMTP_URL: '', MAIL_FROM: '' });
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({ SMTP_URL: 'smtp://localhost:1025', MAIL_FROM: 'SaleRent <no-reply@salerent.local>' });
   });
 });
