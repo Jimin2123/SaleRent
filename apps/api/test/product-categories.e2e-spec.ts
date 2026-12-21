@@ -123,6 +123,19 @@ describe('품목 분류 (e2e)', () => {
     expect(res.body).toMatchObject({ name: '레이저 프린터', sortOrder: 3, isActive: false });
   });
 
+  it('같은 상위 분류 안에서 이름이 겹치면 409, 다른 상위 분류면 괜찮다', async () => {
+    const { token, companyId } = await newCompany();
+    const machines = await createCategory(token, companyId, { name: '복합기' });
+    const printers = await createCategory(token, companyId, { name: '프린터' });
+    await call('post', '/product-categories', token, companyId).send({ name: '복합기' }).expect(409);
+    await createCategory(token, companyId, { name: '컬러', parentId: machines.id });
+    await createCategory(token, companyId, { name: '컬러', parentId: printers.id });
+    await call('post', '/product-categories', token, companyId)
+      .send({ name: '컬러', parentId: machines.id })
+      .expect(409);
+    await call('patch', `/product-categories/${printers.id}`, token, companyId).send({ name: '복합기' }).expect(409);
+  });
+
   it('빈 이름은 400', async () => {
     const { token, companyId } = await newCompany();
     await call('post', '/product-categories', token, companyId).send({ name: '  ' }).expect(400);
