@@ -57,6 +57,9 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
       department: field('department') || empty,
       phone: field('phone') || empty,
       email: field('email') || empty,
+      memo: field('memo') || empty,
+      // 비활성 담당자는 대표가 될 수 없어 칸을 막아 두고 보내지 않는다
+      ...(editingContact?.isActive !== false && { isPrimary: form.has('isPrimary') }),
     };
     void request(() =>
       editingContact
@@ -125,6 +128,23 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
               placeholder="manager@example.com"
             />
           </div>
+          <TextField
+            label="메모"
+            name="memo"
+            defaultValue={editingContact?.memo ?? ''}
+            placeholder="통화 가능 시간 등"
+          />
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-950 has-disabled:cursor-not-allowed has-disabled:text-slate-400">
+            <input
+              type="checkbox"
+              name="isPrimary"
+              defaultChecked={editingContact?.isPrimary ?? contacts.every((c) => !c.isPrimary)}
+              disabled={editingContact?.isActive === false}
+              className="accent-indigo-500"
+            />
+            대표 담당자로 지정
+            {editingContact?.isActive === false && ' (비활성 담당자는 대표가 될 수 없어요)'}
+          </label>
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"
@@ -152,6 +172,7 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
             <th className="px-4 py-3">부서</th>
             <th className="px-4 py-3">전화번호</th>
             <th className="px-4 py-3">이메일</th>
+            <th className="px-4 py-3">메모</th>
             <th className="px-4 py-3">
               <span className="sr-only">관리</span>
             </th>
@@ -160,7 +181,7 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
         <tbody>
           {contacts.length === 0 ? (
             <tr>
-              <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+              <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                 등록된 담당자가 없습니다
               </td>
             </tr>
@@ -187,17 +208,29 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
                 <td className="px-4 py-3">{c.department ?? '—'}</td>
                 <td className="px-4 py-3">{c.phone ?? '—'}</td>
                 <td className="px-4 py-3">{c.email ?? '—'}</td>
+                <td className="max-w-48 truncate px-4 py-3" title={c.memo ?? undefined}>
+                  {c.memo || '—'}
+                </td>
                 <td className="space-x-3 px-4 py-3 text-right whitespace-nowrap">
                   <TextButton onClick={() => setEditing(c.id)} aria-label={`${c.name} 수정`}>
                     수정
                   </TextButton>
-                  {c.isActive && !c.isPrimary && (
+                  {c.isPrimary ? (
                     <TextButton
-                      onClick={() => void update(c.id, { isPrimary: true })}
-                      aria-label={`${c.name} 대표로 지정`}
+                      onClick={() => void update(c.id, { isPrimary: false })}
+                      aria-label={`${c.name} 대표 해제`}
                     >
-                      대표로 지정
+                      대표 해제
                     </TextButton>
+                  ) : (
+                    c.isActive && (
+                      <TextButton
+                        onClick={() => void update(c.id, { isPrimary: true })}
+                        aria-label={`${c.name} 대표로 지정`}
+                      >
+                        대표로 지정
+                      </TextButton>
+                    )
                   )}
                   <TextButton
                     onClick={() => void update(c.id, { isActive: !c.isActive })}

@@ -18,6 +18,7 @@ function PartnerInfo({ partner: p }: { partner: PartnerDetail }) {
             ['전화번호', p.phone],
             ['이메일', p.email],
             ['주소', address],
+            ['등록일', new Date(p.createdAt).toLocaleDateString('ko-KR')],
           ]}
         />
       </Card>
