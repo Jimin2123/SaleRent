@@ -76,10 +76,12 @@ export class StocksService {
     }
     await this.prisma.$transaction(async (tx) => {
       // 첫 입출고면 0개 행을 만든 뒤 잠근다
+      // 충돌 대상을 정하지 않는다: 이 행에는 PK 말고 (product_id, company_id) 유니크도 있어서
+      // ON CONFLICT (product_id)로 두면 동시 INSERT가 그쪽에서 부딪혀 23505로 실패한다
       await tx.$executeRaw`
         INSERT INTO inventory_stocks (product_id, company_id, quantity, updated_at)
         VALUES (${productId}::uuid, ${companyId}::uuid, 0, now())
-        ON CONFLICT (product_id) DO NOTHING`;
+        ON CONFLICT DO NOTHING`;
       const [row] = await tx.$queryRaw<{ quantity: number }[]>`
         SELECT quantity FROM inventory_stocks WHERE product_id = ${productId}::uuid FOR UPDATE`;
       const quantity = (row?.quantity ?? 0) + dto.quantityDelta;
