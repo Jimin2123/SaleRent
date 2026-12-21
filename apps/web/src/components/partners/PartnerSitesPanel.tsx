@@ -95,7 +95,7 @@ function PartnerSitesPanel({ partnerId, sites, onChanged }: PartnerSitesPanelPro
           onSubmit={handleSubmit}
           noValidate
           aria-label={editingSite ? '장소 수정' : '장소 추가'}
-          className="space-y-3 border-b border-slate-200 bg-slate-50 p-5"
+          className="space-y-3 border-b border-slate-200 p-5"
         >
           <TextField
             label="장소 이름"

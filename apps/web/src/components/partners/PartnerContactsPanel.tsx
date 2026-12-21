@@ -76,7 +76,7 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
           onSubmit={handleSubmit}
           noValidate
           aria-label={editingContact ? '담당자 수정' : '담당자 추가'}
-          className="space-y-3 border-b border-slate-200 bg-slate-50 p-5"
+          className="space-y-3 border-b border-slate-200 p-5"
         >
           <div className="grid grid-cols-3 gap-3">
             <TextField
