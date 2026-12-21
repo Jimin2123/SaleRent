@@ -63,7 +63,7 @@ test('사이드바에서 직원을 열면 목록이 보이고, 대표는 직원�
 
   await page.getByRole('combobox', { name: '이직원 역할' }).selectOption('MANAGER');
   await page.getByRole('button', { name: '이직원 정지' }).click();
-  expect(bodies).toEqual([{ role: 'MANAGER' }, { status: 'SUSPENDED' }]);
+  await expect.poll(() => bodies).toEqual([{ role: 'MANAGER' }, { status: 'SUSPENDED' }]);
 });
 
 test('퇴사 처리는 확인한 뒤에만 보낸다', async ({ page }) => {
