@@ -24,6 +24,34 @@ env:
   TOKEN_AUDIENCE: salerent-client
 
 jobs:
+  # PR에서 바뀐 경로를 보고 필요한 잡만 돌린다. push(develop·main)는 항상 전부 돌린다
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      api: ${{ github.event_name == 'push' || steps.filter.outputs.api == 'true' }}
+      web: ${{ github.event_name == 'push' || steps.filter.outputs.web == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          # 의존성·CI 설정이 바뀌면 둘 다 돌린다
+          filters: |
+            shared: &shared
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/**'
+            api:
+              - *shared
+              - 'apps/api/**'
+            web:
+              - *shared
+              - 'apps/web/**'
+
+  # lint·포맷 검사는 저장소 전체(문서 포함)를 보므로 항상 돌린다
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -35,24 +63,38 @@ jobs:
       - run: pnpm --filter web lint
 
   typecheck:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       # nest build는 src만 보기 때문에 test까지 포함해서 따로 검사한다
       - run: pnpm exec tsc --noEmit -p tsconfig.json
+        if: needs.changes.outputs.api == 'true'
         working-directory: apps/api
       - run: pnpm exec tsc -b
+        if: needs.changes.outputs.web == 'true'
         working-directory: apps/web
 
   test:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm --filter api test
 
+  # 테스트가 늘어 느려지면 matrix.shard를 [1, 2]처럼 늘려 여러 러너로 나눠 돌린다
   e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -88,33 +130,70 @@ jobs:
       # 스키마만 바꾸고 마이그레이션을 만들지 않은 변경이 없는지 확인한다
       - run: pnpm db:drift:check
         working-directory: apps/api
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         working-directory: apps/api
 
   # web은 api 없이 띄우고 api 응답은 테스트에서 가짜로 돌려준다 (apps/web/e2e/mockApi.ts)
+  # 샤딩은 e2e와 같은 방식으로 matrix.shard를 늘리면 된다
   web-e2e:
+    name: web-e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      - run: pnpm exec playwright install --with-deps chromium
+      # 브라우저는 Playwright 버전별로 캐시하고, 시스템 패키지(apt)는 캐시가 어려워 매번 설치한다
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
         working-directory: apps/web
-      - run: pnpm test:e2e
+      - uses: actions/cache@v6
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # 헤드리스로만 돌리므로 headless shell만 받는다
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+        working-directory: apps/web
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+        working-directory: apps/web
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         working-directory: apps/web
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: web-e2e-results
+          name: web-e2e-results-${{ matrix.shard }}
           path: apps/web/test-results
           retention-days: 7
 
   build:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm --filter api build
+        if: needs.changes.outputs.api == 'true'
       # 빌드는 https인 API 주소가 있어야 통과한다 (apps/web/vite.config.ts). 빌드 확인용 예시 값
       - run: pnpm --filter web build
+        if: needs.changes.outputs.web == 'true'
         env:
           VITE_API_URL: https://api.example.com/api/v1
+
+  # 필수 체크는 이 잡 하나만 건다. 건너뛴 잡은 통과로 보고, 실패·취소가 하나라도 있으면 실패한다
+  # (잡 이름이 샤드 수에 따라 바뀌어도 룰셋을 고칠 필요가 없다)
+  ci-ok:
+    if: always()
+    needs: [changes, lint, typecheck, test, e2e, web-e2e, build]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "CI 통과"
