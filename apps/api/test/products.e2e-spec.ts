@@ -20,7 +20,7 @@ describe('품목 (e2e)', () => {
       categoryId,
       productType: 'EQUIPMENT',
       trackingType: 'SERIAL',
-      unit: '대',
+      unit: 'DEVICE',
       isRentable: true,
       ...extra,
     };
@@ -46,7 +46,7 @@ describe('품목 (e2e)', () => {
       const product = await createProduct(token, companyId, machine(categoryId, { spec: 'A3 / 35ppm' }));
       expect(product).toMatchObject({
         name: '컬러 복합기',
-        unit: '대',
+        unit: 'DEVICE',
         isRentable: true,
         isSellable: false,
         status: 'ACTIVE',
@@ -71,22 +71,27 @@ describe('품목 (e2e)', () => {
         ...machine(categoryId, { productType: 'CONSUMABLE', trackingType: 'QUANTITY' }),
         isRentable: false,
         isSellable: true,
-        unit: '개',
+        unit: 'PIECE',
       });
       await createProduct(token, companyId, {
         ...machine(categoryId, { productType: 'SERVICE', trackingType: 'NONE' }),
         isRentable: false,
         isSellable: true,
-        unit: '회',
+        unit: 'TIME',
         defaultSalePrice: 30000,
       });
     });
 
-    it('단위는 없어도 되고, 빈 단위는 없음으로 저장한다', async () => {
+    it('단위는 목록에서 고르고, 보내지 않으면 대(DEVICE)', async () => {
       const { token, companyId, categoryId } = await newCompanyWithCategory();
       const { unit: _unit, ...withoutUnit } = machine(categoryId);
-      expect(await createProduct(token, companyId, withoutUnit)).toMatchObject({ unit: null });
-      expect(await createProduct(token, companyId, machine(categoryId, { unit: '  ' }))).toMatchObject({ unit: null });
+      expect(await createProduct(token, companyId, withoutUnit)).toMatchObject({ unit: 'DEVICE' });
+      expect(await createProduct(token, companyId, machine(categoryId, { unit: 'BOX' }))).toMatchObject({
+        unit: 'BOX',
+      });
+      for (const unit of ['대', '', null]) {
+        await call('post', '/products', token, companyId).send(machine(categoryId, { unit })).expect(400);
+      }
       // 코드는 없앤 항목이라 보내면 400
       await call('post', '/products', token, companyId)
         .send(machine(categoryId, { code: 'MFP-1' }))
@@ -168,8 +173,11 @@ describe('품목 (e2e)', () => {
         isRentable: true,
         isSellable: true,
       });
-      const cleared = await call('patch', `/products/${product.id}`, token, companyId).send({ unit: null }).expect(200);
-      expect(cleared.body).toMatchObject({ unit: null });
+      const changed = await call('patch', `/products/${product.id}`, token, companyId)
+        .send({ unit: 'SET' })
+        .expect(200);
+      expect(changed.body).toMatchObject({ unit: 'SET' });
+      await call('patch', `/products/${product.id}`, token, companyId).send({ unit: null }).expect(400);
     });
 
     it('규칙에 어긋나게 바꾸면 400', async () => {

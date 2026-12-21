@@ -2,7 +2,7 @@ import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsNotEmpty, IsString, IsUUID, MaxLength, ValidateIf } from 'class-validator';
 
-import { ProductType, TrackingType } from '../../generated/prisma/enums.js';
+import { ProductType, ProductUnit, TrackingType } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 import { CreateProductDto } from './create-product.dto.js';
 
@@ -13,6 +13,7 @@ export class UpdateProductDto extends PartialType(
     'categoryId',
     'productType',
     'trackingType',
+    'unit',
     'isRentable',
     'isSellable',
   ] as const),
@@ -36,6 +37,10 @@ export class UpdateProductDto extends PartialType(
   @ValidateIf((o: UpdateProductDto) => o.trackingType !== undefined)
   @IsEnum(TrackingType)
   trackingType?: TrackingType;
+
+  @ValidateIf((o: UpdateProductDto) => o.unit !== undefined)
+  @IsEnum(ProductUnit)
+  unit?: ProductUnit;
 
   @ValidateIf((o: UpdateProductDto) => o.isRentable !== undefined)
   @IsBoolean()

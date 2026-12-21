@@ -1,7 +1,18 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
-import { ProductType, TrackingType } from '../../generated/prisma/enums.js';
+import { ProductType, ProductUnit, TrackingType } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 
 // 길이 제한은 products 컬럼 크기에 맞춘다. 선택 항목은 null로 비울 수 있다
@@ -22,12 +33,10 @@ export class CreateProductDto {
   @IsEnum(TrackingType)
   trackingType: TrackingType;
 
-  // 대, 개, 박스, 회. 선택
-  @IsOptional()
-  @Transform(trim)
-  @IsString()
-  @MaxLength(20)
-  unit?: string | null;
+  // 목록에서 고른다. 보내지 않으면 대(DEVICE). null은 받지 않는다
+  @ValidateIf((o: CreateProductDto) => o.unit !== undefined)
+  @IsEnum(ProductUnit)
+  unit?: ProductUnit;
 
   // 렌탈·판매 중 하나 이상 (서비스에서 확인)
   @IsOptional()

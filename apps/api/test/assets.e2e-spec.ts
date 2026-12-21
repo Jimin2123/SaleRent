@@ -18,7 +18,7 @@ describe('자산 (e2e)', () => {
         categoryId,
         productType: 'EQUIPMENT',
         trackingType: 'SERIAL',
-        unit: '대',
+        unit: 'DEVICE',
         isRentable: true,
       })
       .expect(201);
@@ -111,7 +111,7 @@ describe('자산 (e2e)', () => {
           categoryId,
           productType: 'CONSUMABLE',
           trackingType: 'QUANTITY',
-          unit: '개',
+          unit: 'PIECE',
           isSellable: true,
         })
         .expect(201);
