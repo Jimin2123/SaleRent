@@ -20,6 +20,8 @@ interface PartnerContactsPanelProps {
 function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContactsPanelProps) {
   // 'new'면 추가 폼, 담당자 id면 그 담당자 수정 폼
   const [editing, setEditing] = useState<string | null>(null);
+  // 이름이 비면 이름 칸 아래에, 서버 오류는 표 위에 보여 준다
+  const [nameError, setNameError] = useState('');
   const [error, setError] = useState('');
   const editingContact = contacts.find((c) => c.id === editing);
 
@@ -42,9 +44,11 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
     const form = new FormData(e.currentTarget);
     const field = (name: string) => String(form.get(name) ?? '').trim();
     if (!field('name')) {
-      setError('담당자 이름을 입력하세요');
+      setNameError('담당자 이름을 입력하세요');
+      e.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
       return;
     }
+    setNameError('');
     // 추가는 빈 칸을 보내지 않고, 수정은 null로 비운다
     const empty = editingContact ? null : undefined;
     const body = {
@@ -82,6 +86,8 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
           <div className="grid grid-cols-3 gap-3">
             <TextField
               label="이름"
+              error={nameError}
+              onChange={() => setNameError('')}
               required
               name="name"
               maxLength={50}
@@ -120,7 +126,13 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditing(null)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditing(null);
+                setNameError('');
+              }}
+            >
               취소
             </Button>
             <Button type="submit">저장</Button>

@@ -104,6 +104,11 @@ export interface ContactDraft {
   email: string;
 }
 
+// 담당자 이름 칸의 name. 폼 오류를 칸별로 찾을 때 쓴다
+export function contactNameKey(key: number) {
+  return `contactName-${key}`;
+}
+
 export function emptyContact(key: number): ContactDraft {
   return { key, name: '', title: '', department: '', phone: '', email: '' };
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import {
+  contactNameKey,
   emptyContact,
   PARTNER_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
@@ -13,6 +15,7 @@ import {
   type PartyType,
 } from '@/api/partners';
 import ChoiceOption from '@/components/form/ChoiceOption';
+import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
 import PhoneField from '@/components/form/PhoneField';
 import TextField from '@/components/form/TextField';
@@ -46,6 +49,8 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   // 담당자는 선택이다. 빈 칸 하나로 시작하고, 아무것도 안 쓴 칸은 보내지 않는다
   const [contacts, setContacts] = useState<ContactDraft[]>([emptyContact(1)]);
   const [primaryKey, setPrimaryKey] = useState<number | null>(1);
+  // 칸별 오류는 그 칸 아래에, 서버 오류는 등록 버튼 위에 보여 준다
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const isBusiness = partyType === 'BUSINESS';
@@ -79,6 +84,15 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
     }, []),
   );
 
+  const clearError = (key: string) => {
+    if (!fieldErrors[key]) return;
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -92,11 +106,16 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
     const filledContacts = contacts.filter((c) =>
       [c.name, c.title, c.department, c.phone, c.email].some((v) => v.trim()),
     );
-    const invalid =
-      validate(field('name'), isCustomer, isSupplier, isBusiness ? businessRegistrationNo : '') ??
-      (filledContacts.some((c) => !c.name.trim()) ? '담당자 이름을 입력하세요' : null);
-    if (invalid) {
-      setError(invalid);
+    const errors = validate(field('name'), isCustomer, isSupplier, isBusiness ? businessRegistrationNo : '');
+    for (const c of filledContacts) {
+      if (!c.name.trim()) errors[contactNameKey(c.key)] = '담당자 이름을 입력하세요';
+    }
+    // 오류를 바로 그린 뒤 첫 번째 잘못된 칸으로 옮겨 간다 (화면 아래쪽 칸도 놓치지 않게)
+    flushSync(() => setFieldErrors(errors));
+    if (Object.keys(errors).length > 0) {
+      const first = e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]');
+      first?.scrollIntoView({ block: 'center' });
+      first?.focus({ preventScroll: true });
       return;
     }
 
@@ -147,7 +166,8 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    // 고친 칸의 오류는 바로 지운다
+    <form onSubmit={handleSubmit} onChange={(e) => clearError(errorKeyOf(e.target))} noValidate>
       <Card>
         <FormSection title="기본 정보" description="구분과 거래처 종류, 이름은 필수">
           <fieldset>
@@ -183,20 +203,28 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
                 type="checkbox"
                 name="isCustomer"
                 label="매출거래처"
+                aria-invalid={fieldErrors.roles ? true : undefined}
                 defaultChecked={initial?.isCustomer ?? true}
               />
               <ChoiceOption
                 type="checkbox"
                 name="isSupplier"
                 label="매입거래처"
+                aria-invalid={fieldErrors.roles ? true : undefined}
                 defaultChecked={initial?.isSupplier ?? false}
               />
             </div>
+            {fieldErrors.roles && (
+              <div className="mt-2">
+                <FieldError>{fieldErrors.roles}</FieldError>
+              </div>
+            )}
           </fieldset>
           <TextField
             label={isBusiness ? '상호명' : '이름'}
             required
             name="name"
+            error={fieldErrors.name}
             defaultValue={initial?.name}
             maxLength={100}
             placeholder={isBusiness ? '(주)한빛상사' : '홍길동'}
@@ -220,6 +248,7 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
               <TextField
                 label="사업자등록번호"
                 name="businessRegistrationNo"
+                error={fieldErrors.businessRegistrationNo}
                 value={formatBusinessRegistrationNo(businessRegistrationNo)}
                 onChange={(e) => setBusinessRegistrationNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 inputMode="numeric"
@@ -274,6 +303,7 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
             <ContactsEditor
               contacts={contacts}
               primaryKey={primaryKey}
+              nameErrors={fieldErrors}
               onChange={setContacts}
               onPrimaryChange={setPrimaryKey}
             />
@@ -359,12 +389,24 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   );
 }
 
-// 서버에 보내기 전에 빠진 값과 형식을 확인한다. 문제가 있으면 첫 번째 오류 문구를 돌려준다
+// 칸 이름별 오류 문구. 거래처 종류는 roles, 담당자 이름은 contactNameKey
+type FieldErrors = Record<string, string>;
+
+// 서버에 보내기 전에 빠진 값과 형식을 확인한다
 function validate(name: string, isCustomer: boolean, isSupplier: boolean, businessRegistrationNo: string) {
-  if (!name) return '이름을 입력하세요';
-  if (!isCustomer && !isSupplier) return '매출거래처와 매입거래처 중 하나 이상 선택하세요';
-  if (businessRegistrationNo && businessRegistrationNo.length !== 10) return '사업자등록번호 10자리를 입력하세요';
-  return null;
+  const errors: FieldErrors = {};
+  if (!name) errors.name = '이름을 입력하세요';
+  if (!isCustomer && !isSupplier) errors.roles = '매출거래처와 매입거래처 중 하나 이상 선택하세요';
+  if (businessRegistrationNo && businessRegistrationNo.length !== 10) {
+    errors.businessRegistrationNo = '사업자등록번호 10자리를 입력하세요';
+  }
+  return errors;
+}
+
+// 바뀐 입력 칸이 어느 오류에 해당하는지
+function errorKeyOf(target: EventTarget) {
+  const name = (target as HTMLInputElement).name;
+  return name === 'isCustomer' || name === 'isSupplier' ? 'roles' : name;
 }
 
 export default PartnerForm;
