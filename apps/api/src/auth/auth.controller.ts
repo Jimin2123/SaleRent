@@ -7,6 +7,8 @@ import { Public } from '../decorators/public.decorator.js';
 import { JsonBodyGuard } from '../guards/json-body.guard.js';
 import type { AuthRequest, LoginMethod, MeResult } from '../interfaces/auth.interface.js';
 import type { AccessTokenResult } from '../interfaces/jwt.interface.js';
+import { InvitationSignupDto } from '../invitations/dto/invitation-signup.dto.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
 import { oauthStateCookie, refreshTokenCookie, setAuthCookies } from '../utils/cookie.util.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -24,7 +26,8 @@ export class AuthController {
 
   constructor(
     private readonly authService: AuthService,
-    tokens: TokenService,
+    private readonly invitations: InvitationsService,
+    private readonly tokens: TokenService,
     config: ConfigService,
   ) {
     const isProduction = config.get<string>('NODE_ENV') === 'production';
@@ -40,6 +43,18 @@ export class AuthController {
   async signup(@Body() dto: SignupDto, @Res({ passthrough: true }) res: Response): Promise<AccessTokenResult> {
     const tokens = await this.authService.signup(dto);
     return setAuthCookies(res, tokens, this.cookieOptions);
+  }
+
+  // 초대받은 사람의 새 계정 가입. 초대받은 이메일로 가입하고 그 회사에 합류한 뒤 바로 로그인시킨다
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Public()
+  @Post('signup/invitation')
+  async signupByInvitation(
+    @Body() dto: InvitationSignupDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AccessTokenResult> {
+    const userId = await this.invitations.signup(dto);
+    return setAuthCookies(res, await this.tokens.issueTokens(userId), this.cookieOptions);
   }
 
   // 비밀번호 대입을 막기 위해 IP당 10분에 10회로 제한한다

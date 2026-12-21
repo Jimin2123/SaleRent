@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
 import { jwtConfig } from '../configs/jwt.config.js';
+import { InvitationsModule } from '../invitations/invitations.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { BusinessStatusService } from './business-status.service.js';
@@ -12,6 +13,7 @@ import { TokenService } from './token.service.js';
 
 @Module({
   imports: [
+    InvitationsModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: jwtConfig,
