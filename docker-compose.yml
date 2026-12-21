@@ -1,4 +1,4 @@
-# 로컬 개발용 DB. 값은 루트 .env에서 읽고, 없으면 아래 기본값을 쓴다.
+# 로컬 개발용 DB·Redis·메일함. 값은 루트 .env에서 읽고, 없으면 아래 기본값을 쓴다.
 # 사용: docker compose up -d                          (개발 DB)
 #       docker compose --profile test up -d           (테스트 DB도 함께)
 services:
@@ -43,6 +43,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # 개발용 로컬 메일함. api가 보낸 메일을 실제로 보내지 않고 받아 두고, http://localhost:8025 에서 확인한다
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: salerent-mailpit
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025'
 
   # 테스트 전용 DB. 데이터는 메모리(tmpfs)에만 있어 컨테이너를 내리면 사라진다
   postgres-test:

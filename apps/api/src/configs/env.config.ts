@@ -91,6 +91,27 @@ export const envValidationSchema = Joi.object({
   // 상태조회 주소 기본값: https://www.data.go.kr/data/15081808/openapi.do
   NTS_STATUS_URL: Joi.string().empty('').uri().default('https://api.odcloud.kr/api/nts-businessman/v1/status'),
 
+  // 메일 발송 SMTP 서버 (예: smtps://user:pass@smtp.example.com:465). 운영에서는 반드시 지정한다
+  // 개발 환경에서 비우면 docker compose의 로컬 메일함(Mailpit)으로 보낸다
+  SMTP_URL: Joi.string()
+    .empty('')
+    .uri({ scheme: ['smtp', 'smtps'] })
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.required(),
+      otherwise: Joi.optional().default('smtp://localhost:1025'),
+    }),
+  // 보내는 사람 (예: SaleRent <no-reply@example.com>). 운영에서는 실제 발송 도메인 주소로 반드시 지정한다
+  MAIL_FROM: Joi.string()
+    .empty('')
+    .when('NODE_ENV', {
+      is: 'production',
+      // oxlint-disable-next-line unicorn/no-thenable -- Joi 조건문 문법
+      then: Joi.required(),
+      otherwise: Joi.optional().default('SaleRent <no-reply@salerent.local>'),
+    }),
+
   APP_KEY: Joi.string().allow(''),
   APP_SECRET: Joi.string().allow(''),
   SERVICE_ID: Joi.string().allow(''),
