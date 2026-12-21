@@ -114,7 +114,7 @@ function PartnersPage() {
                   <th className="px-4 py-3">구분</th>
                   <th className="px-4 py-3">종류</th>
                   <th className="px-4 py-3">사업자번호</th>
-                  <th className="px-4 py-3">전화</th>
+                  <th className="px-4 py-3">전화번호</th>
                   <th className="px-4 py-3">상태</th>
                 </tr>
               </thead>

@@ -125,7 +125,7 @@ test('개인을 고르면 사업자 정보 칸이 사라지고 사업자 정보�
   await page.getByText('개인', { exact: true }).click();
   await expect(page.getByLabel('사업자등록번호')).toBeHidden();
   await page.getByLabel(/^이름/).fill('홍길동');
-  await page.getByLabel('전화', { exact: true }).fill('010-1234-5678');
+  await page.getByLabel('전화번호', { exact: true }).fill('010-1234-5678');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/partners');
@@ -191,7 +191,7 @@ test('담당자를 여러 명 넣고 대표를 골라 함께 등록한다', asyn
   await page.getByLabel('담당자 1 직책').fill('행정실장');
   await page.getByRole('button', { name: '+ 담당자 추가' }).click();
   await page.getByLabel('담당자 2 이름').fill('이원장');
-  await page.getByLabel('담당자 2 전화').fill('010-2222-3333');
+  await page.getByLabel('담당자 2 전화번호').fill('010-2222-3333');
   await page.getByRole('group', { name: '담당자 2' }).getByLabel('대표 담당자').check();
   await page.getByRole('button', { name: '+ 담당자 추가' }).click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
@@ -208,7 +208,7 @@ test('담당자 칸을 쓰다가 이름을 비우면 요청 없이 안내한다'
 
   await page.goto('/partners/new');
   await page.getByLabel('상호명').fill('한빛학원');
-  await page.getByLabel('담당자 1 전화').fill('010-2222-3333');
+  await page.getByLabel('담당자 1 전화번호').fill('010-2222-3333');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page.getByRole('alert')).toHaveText('담당자 이름을 입력하세요');

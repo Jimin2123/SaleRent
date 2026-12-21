@@ -77,8 +77,8 @@ function ContactsEditor({ contacts, primaryKey, onChange, onPrimaryChange }: Con
           </div>
           <div className="grid grid-cols-2 gap-3">
             <TextField
-              label="전화"
-              aria-label={`담당자 ${i + 1} 전화`}
+              label="전화번호"
+              aria-label={`담당자 ${i + 1} 전화번호`}
               value={c.phone}
               onChange={(e) => update(c.key, 'phone', e.target.value)}
               maxLength={20}

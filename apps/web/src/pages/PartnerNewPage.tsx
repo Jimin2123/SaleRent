@@ -181,7 +181,7 @@ function PartnerNewPage() {
               placeholder={isBusiness ? '(주)한빛상사' : '홍길동'}
             />
             <div className="grid grid-cols-2 gap-4">
-              <TextField label="전화" name="phone" maxLength={20} placeholder="02-1234-5678" />
+              <TextField label="전화번호" name="phone" maxLength={20} placeholder="02-1234-5678" />
               <TextField label="이메일" type="email" name="email" maxLength={255} placeholder="contact@example.com" />
             </div>
           </FormSection>
@@ -222,7 +222,7 @@ function PartnerNewPage() {
             </FormSection>
           )}
 
-          <FormSection title="담당자" description="거래처 쪽에서 연락할 사람 (선택)">
+          <FormSection title="담당자" description="거래처 소속 직원 (선택)">
             <ContactsEditor
               contacts={contacts}
               primaryKey={primaryKey}
