@@ -199,6 +199,29 @@ test('빈 칸에서 엔터를 누르면 분류 전체가 뜨고 새로 만들기
   await expect(page.getByText('복합기', { exact: true })).toBeVisible();
 });
 
+test('찾은 분류는 5개까지 보이고 나머지는 스크롤로 본다', async ({ page }) => {
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `cat-${i}`, name: `프린터 ${i + 1}`, parent: null }));
+  await mockApi(page, { ...loggedIn, 'GET /product-categories/search': json(many) });
+
+  await page.goto('/products/new');
+  await page.getByLabel(/^분류/).press('Enter');
+  const list = page.getByRole('list', { name: '찾은 분류' });
+  await expect(list.getByRole('button')).toHaveCount(8);
+  const rowHeight = await list
+    .getByRole('button')
+    .first()
+    .evaluate((b) => b.getBoundingClientRect().height);
+  const { clientHeight, scrollHeight } = await list.evaluate((l) => ({
+    clientHeight: l.clientHeight,
+    scrollHeight: l.scrollHeight,
+  }));
+  // 5줄 높이(줄 사이 선 포함)까지만 보이고 나머지는 스크롤
+  expect(Math.round(clientHeight / rowHeight)).toBe(5);
+  expect(scrollHeight).toBeGreaterThan(clientHeight);
+  await list.getByRole('button', { name: '프린터 8' }).click();
+  await expect(page.getByText('프린터 8', { exact: true })).toBeVisible();
+});
+
 test('맞는 분류가 없으면 키워드로 새 분류를 만들어 바로 고른다', async ({ page }) => {
   let created: Record<string, unknown> | undefined;
   await mockApi(page, {

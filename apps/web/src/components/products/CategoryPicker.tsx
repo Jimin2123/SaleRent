@@ -97,33 +97,34 @@ function CategoryPicker({ value, onChange, error }: CategoryPickerProps) {
         />
       )}
       {!value && found && (
-        <ul aria-label="찾은 분류" className="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
-          {found.items.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => pick(c)}
-                className="w-full px-3 py-2 text-left text-slate-950 hover:bg-slate-50"
-              >
-                {categoryPath(c)}
-              </button>
-            </li>
-          ))}
-          {found.items.length === 0 && <li className="px-3 py-2 text-slate-500">맞는 분류가 없어요</li>}
+        // 찾은 분류는 5개까지 보이고 그보다 많으면 스크롤. 새로 만들기는 늘 아래에 보인다
+        <div className="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
+          <ul aria-label="찾은 분류" className="max-h-[11.5rem] divide-y divide-slate-100 overflow-y-auto">
+            {found.items.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => pick(c)}
+                  className="h-9 w-full px-3 text-left text-slate-950 hover:bg-slate-50"
+                >
+                  {categoryPath(c)}
+                </button>
+              </li>
+            ))}
+            {found.items.length === 0 && <li className="px-3 py-2 text-slate-500">맞는 분류가 없어요</li>}
+          </ul>
           {canCreate && (
-            <li>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void create(found.q)}
-                className="w-full px-3 py-2 text-left font-medium text-indigo-600 hover:bg-slate-50"
-              >
-                {`'${found.q}' 새 분류로 등록`}
-              </button>
-            </li>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void create(found.q)}
+              className="h-9 w-full px-3 text-left font-medium text-indigo-600 hover:bg-slate-50"
+            >
+              {`'${found.q}' 새 분류로 등록`}
+            </button>
           )}
-        </ul>
+        </div>
       )}
       {message && <FieldError id={errorId}>{message}</FieldError>}
     </div>
