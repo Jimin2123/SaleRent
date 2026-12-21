@@ -167,6 +167,8 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
           <tr>
+            {/* 대표는 한 명이라 라디오로 고른다. 대표를 없애는 건 수정 폼의 체크로 한다 */}
+            <th className="w-16 px-4 py-3 text-center">대표</th>
             <th className="px-4 py-3">이름</th>
             <th className="px-4 py-3">직책</th>
             <th className="px-4 py-3">부서</th>
@@ -181,7 +183,7 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
         <tbody>
           {contacts.length === 0 ? (
             <tr>
-              <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+              <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
                 등록된 담당자가 없습니다
               </td>
             </tr>
@@ -191,13 +193,19 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
                 key={c.id}
                 className={`border-b border-slate-100 last:border-0 ${c.isActive ? 'text-slate-950' : 'text-slate-400'}`}
               >
+                <td className="px-4 py-3 text-center">
+                  <input
+                    type="radio"
+                    name="primaryContact"
+                    checked={c.isPrimary}
+                    disabled={!c.isActive}
+                    onChange={() => void update(c.id, { isPrimary: true })}
+                    aria-label={`${c.name} 대표 담당자`}
+                    className="size-4 cursor-pointer accent-indigo-500 disabled:cursor-not-allowed"
+                  />
+                </td>
                 <td className="px-4 py-3 font-medium">
                   {c.name}
-                  {c.isPrimary && (
-                    <span className="ml-2 rounded-md bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-600">
-                      대표
-                    </span>
-                  )}
                   {!c.isActive && (
                     <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">
                       비활성
@@ -215,23 +223,6 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
                   <TextButton onClick={() => setEditing(c.id)} aria-label={`${c.name} 수정`}>
                     수정
                   </TextButton>
-                  {c.isPrimary ? (
-                    <TextButton
-                      onClick={() => void update(c.id, { isPrimary: false })}
-                      aria-label={`${c.name} 대표 해제`}
-                    >
-                      대표 해제
-                    </TextButton>
-                  ) : (
-                    c.isActive && (
-                      <TextButton
-                        onClick={() => void update(c.id, { isPrimary: true })}
-                        aria-label={`${c.name} 대표로 지정`}
-                      >
-                        대표로 지정
-                      </TextButton>
-                    )
-                  )}
                   <TextButton
                     onClick={() => void update(c.id, { isActive: !c.isActive })}
                     aria-label={`${c.name} ${c.isActive ? '비활성' : '다시 사용'}`}
