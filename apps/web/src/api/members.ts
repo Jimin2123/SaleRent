@@ -27,6 +27,15 @@ export interface Invitation {
   invitedBy: { name: string };
 }
 
+// POST /invitation-links/preview. hasAccount면 로그인 후 수락, 아니면 새 계정 가입
+export interface InvitationPreview {
+  companyName: string;
+  role: MemberRole;
+  inviteeEmail: string;
+  expiresAt: string;
+  hasAccount: boolean;
+}
+
 export const MEMBER_ROLE_LABEL: Record<MemberRole, string> = { OWNER: '대표', MANAGER: '매니저', STAFF: '직원' };
 
 export const MEMBER_STATUS_LABEL: Record<MemberStatus, string> = { ACTIVE: '재직', SUSPENDED: '정지', LEFT: '퇴사' };
