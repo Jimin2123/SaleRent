@@ -5,7 +5,7 @@ import { Roles } from '../decorators/roles.decorator.js';
 import type { Partner } from '../generated/prisma/client.js';
 import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { PartnerDuplicate, PartnerList } from '../interfaces/partner.interface.js';
+import type { PartnerDetail, PartnerDuplicate, PartnerList } from '../interfaces/partner.interface.js';
 import { CreatePartnerDto } from './dto/create-partner.dto.js';
 import { FindDuplicatesDto } from './dto/find-duplicates.dto.js';
 import { ListPartnersDto } from './dto/list-partners.dto.js';
@@ -36,7 +36,7 @@ export class PartnersController {
   }
 
   @Get(':id')
-  get(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<Partner> {
+  get(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<PartnerDetail> {
     return this.partners.get(member.companyId, id);
   }
 

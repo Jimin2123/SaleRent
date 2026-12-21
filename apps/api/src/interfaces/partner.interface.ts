@@ -1,4 +1,4 @@
-import type { Partner } from '../generated/prisma/client.js';
+import type { Partner, PartnerContact, PartnerSite } from '../generated/prisma/client.js';
 import type { PartnerStatus } from '../generated/prisma/enums.js';
 
 export interface PartnerList {
@@ -14,3 +14,5 @@ export interface PartnerDuplicate {
   name: string;
   status: PartnerStatus;
 }
+
+export type PartnerDetail = Partner & { contacts: PartnerContact[]; sites: PartnerSite[] };

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import type { Partner } from '../generated/prisma/client.js';
 import type { PartnerStatus } from '../generated/prisma/enums.js';
-import type { PartnerDuplicate, PartnerList } from '../interfaces/partner.interface.js';
+import type { PartnerDetail, PartnerDuplicate, PartnerList } from '../interfaces/partner.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePartnerDto } from './dto/create-partner.dto.js';
 import { ListPartnersDto } from './dto/list-partners.dto.js';
@@ -62,7 +62,21 @@ export class PartnersService {
     return { items, total, page: query.page, size: query.size };
   }
 
-  async get(companyId: string, id: string): Promise<Partner> {
+  // 상세: 담당자(대표 먼저)와 장소를 함께 담는다. 비활성도 포함한다
+  async get(companyId: string, id: string): Promise<PartnerDetail> {
+    const partner = await this.prisma.partner.findFirst({
+      where: { id, companyId },
+      include: {
+        contacts: { orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+        sites: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!partner) throw new NotFoundException('거래처를 찾을 수 없습니다');
+    return partner;
+  }
+
+  // 이 회사의 거래처인지 확인한다. 담당자·장소도 이걸로 회사 범위를 좁힌다
+  async findOwn(companyId: string, id: string): Promise<Partner> {
     const partner = await this.prisma.partner.findFirst({ where: { id, companyId } });
     if (!partner) throw new NotFoundException('거래처를 찾을 수 없습니다');
     return partner;
@@ -70,7 +84,7 @@ export class PartnersService {
 
   // 사업자에서 개인으로 바꾸면 사업자 정보를 비운다
   async update(companyId: string, id: string, dto: UpdatePartnerDto): Promise<Partner> {
-    const current = await this.get(companyId, id);
+    const current = await this.findOwn(companyId, id);
     this.assertRole(dto.isSupplier ?? current.isSupplier, dto.isCustomer ?? current.isCustomer);
     const partyType = dto.partyType ?? current.partyType;
     return this.prisma.partner.update({
@@ -80,7 +94,7 @@ export class PartnersService {
   }
 
   async updateStatus(companyId: string, id: string, status: PartnerStatus): Promise<Partner> {
-    await this.get(companyId, id);
+    await this.findOwn(companyId, id);
     return this.prisma.partner.update({ where: { id }, data: { status } });
   }
 
