@@ -14,3 +14,8 @@ export function hashedKey(prefix: string, token: string): string {
 export function pkceChallenge(codeVerifier: string): string {
   return createHash('sha256').update(codeVerifier).digest('base64url');
 }
+
+// DB에 저장하는 토큰 해시 (SHA-256 hex 64자). 원문은 저장하지 않는다
+export function sha256Hex(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
