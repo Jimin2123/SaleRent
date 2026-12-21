@@ -122,3 +122,24 @@ test('수정할 때 정지된 담당은 그대로 두거나 비울 수 있다', 
   await expect.poll(() => bodies).toHaveLength(2);
   expect(bodies[1]).toMatchObject({ managerMemberId: null });
 });
+
+test('직원 목록을 못 불러와도 저장할 때 담당 직원을 지우지 않는다', async ({ page }) => {
+  const bodies: unknown[] = [];
+  const partner = {
+    ...PARTNER,
+    managerMemberId: 'm-kim',
+    managerMember: { id: 'm-kim', status: 'ACTIVE', user: { name: '김직원' } },
+  };
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /members': (route: Route) => route.fulfill({ status: 500, json: { message: '오류' } }),
+    'GET /partners/partner-1': json(partner),
+    'PATCH /partners/partner-1': capture(bodies, partner),
+  });
+  await page.goto('/partners/partner-1/edit');
+
+  await expect(page.getByLabel('담당 직원')).toHaveValue('m-kim');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect.poll(() => bodies).toHaveLength(1);
+  expect(bodies[0]).not.toHaveProperty('managerMemberId');
+});

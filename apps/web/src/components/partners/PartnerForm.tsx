@@ -55,9 +55,12 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  // 담당 직원은 재직 중인 사람만 고른다. 지금 담당이 정지·퇴사했으면 그 사람도 선택지에 남겨 둔다
+  // 담당 직원은 재직 중인 사람만 고른다. 지금 담당은 목록에 없어도(정지·퇴사, 목록을 아직 못 받음) 선택지에 남겨 둔다
+  // 목록이 늦게 와도 고른 값이 바뀌지 않도록 값을 직접 쥔다
+  const [managerMemberId, setManagerMemberId] = useState(initial?.managerMemberId ?? '');
   const activeMembers = useMembers().filter((m) => m.status === 'ACTIVE');
   const currentManager = initial?.managerMember;
+  const showCurrentManager = currentManager && !activeMembers.some((m) => m.id === currentManager.id);
   const isBusiness = partyType === 'BUSINESS';
   // 수정할 때는 자기 자신을 빼고 본다
   const duplicates =
@@ -373,17 +376,14 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
         <FormSection title="우리 쪽 담당 직원" description="이 거래처를 맡는 직원">
           <label className="block space-y-2">
             <span className="block text-sm leading-none font-medium text-slate-950">담당 직원</span>
-            {/* 직원 목록을 받은 뒤 기본값이 맞게 잡히도록 목록이 바뀌면 다시 그린다 */}
             <select
-              key={activeMembers.length}
               name="managerMemberId"
-              defaultValue={initial?.managerMemberId ?? ''}
+              value={managerMemberId}
+              onChange={(e) => setManagerMemberId(e.target.value)}
               className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
             >
               <option value="">지정 안 함</option>
-              {currentManager && currentManager.status !== 'ACTIVE' && (
-                <option value={currentManager.id}>{managerName(currentManager)}</option>
-              )}
+              {showCurrentManager && <option value={currentManager.id}>{managerName(currentManager)}</option>}
               {activeMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
