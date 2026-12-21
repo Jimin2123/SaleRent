@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import type { PartnerContact } from '@/api/partners';
+import PhoneField from '@/components/form/PhoneField';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -103,10 +104,9 @@ function PartnerContactsPanel({ partnerId, contacts, onChanged }: PartnerContact
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TextField
+            <PhoneField
               label="전화번호"
               name="phone"
-              maxLength={20}
               defaultValue={editingContact?.phone ?? ''}
               placeholder="010-1234-5678"
             />

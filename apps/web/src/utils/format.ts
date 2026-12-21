@@ -2,3 +2,22 @@
 export function formatBusinessRegistrationNo(digits: string) {
   return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5, 10)].filter(Boolean).join('-');
 }
+
+// 전화번호에 -를 넣는다 (입력 중이면 있는 만큼만)
+// 02 지역번호는 2자리, 15xx·16xx·18xx 대표번호는 4-4, 나머지(010, 031, 070 등)는 3자리 국번
+export function formatPhoneNumber(value: string) {
+  const d = value.replace(/\D/g, '');
+  if (d.startsWith('02')) return splitDigits(d.slice(0, 10), [2, d.length > 9 ? 4 : 3, 4]);
+  if (/^1[5-9]/.test(d)) return splitDigits(d.slice(0, 8), [4, 4]);
+  return splitDigits(d.slice(0, 11), [3, d.length > 10 ? 4 : 3, 4]);
+}
+
+function splitDigits(digits: string, sizes: number[]) {
+  const parts: string[] = [];
+  let start = 0;
+  for (const size of sizes) {
+    parts.push(digits.slice(start, start + size));
+    start += size;
+  }
+  return parts.filter(Boolean).join('-');
+}

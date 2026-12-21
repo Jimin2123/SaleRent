@@ -14,6 +14,7 @@ import {
 } from '@/api/partners';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FormSection from '@/components/form/FormSection';
+import PhoneField from '@/components/form/PhoneField';
 import TextField from '@/components/form/TextField';
 import ContactsEditor from '@/components/partners/ContactsEditor';
 import Button from '@/components/ui/Button';
@@ -201,13 +202,7 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
             placeholder={isBusiness ? '(주)한빛상사' : '홍길동'}
           />
           <div className="grid grid-cols-2 gap-4">
-            <TextField
-              label="전화번호"
-              name="phone"
-              defaultValue={initial?.phone ?? ''}
-              maxLength={20}
-              placeholder="02-1234-5678"
-            />
+            <PhoneField label="전화번호" name="phone" defaultValue={initial?.phone ?? ''} placeholder="02-1234-5678" />
             <TextField
               label="이메일"
               type="email"

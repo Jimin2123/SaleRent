@@ -1,4 +1,5 @@
 import { emptyContact, type ContactDraft } from '@/api/partners';
+import PhoneField from '@/components/form/PhoneField';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
 
@@ -76,12 +77,11 @@ function ContactsEditor({ contacts, primaryKey, onChange, onPrimaryChange }: Con
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TextField
+            <PhoneField
               label="전화번호"
               aria-label={`담당자 ${i + 1} 전화번호`}
               value={c.phone}
               onChange={(e) => update(c.key, 'phone', e.target.value)}
-              maxLength={20}
               placeholder="010-1234-5678"
             />
             <TextField
