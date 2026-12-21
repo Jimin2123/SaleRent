@@ -24,6 +24,8 @@ import ProductsPage from '@/pages/ProductsPage';
 import RegisterPage from '@/pages/RegisterPage';
 import SettingsPage from '@/pages/SettingsPage';
 import SocialCallbackPage from '@/pages/SocialCallbackPage';
+import StockDetailPage from '@/pages/StockDetailPage';
+import StocksPage from '@/pages/StocksPage';
 import TermsPage from '@/pages/TermsPage';
 
 export const router = createBrowserRouter([
@@ -65,6 +67,8 @@ export const router = createBrowserRouter([
               { path: 'assets/new', Component: AssetNewPage },
               { path: 'assets/:id', Component: AssetDetailPage },
               { path: 'assets/:id/edit', Component: AssetEditPage },
+              { path: 'stocks', Component: StocksPage },
+              { path: 'stocks/:productId', Component: StockDetailPage },
               { path: 'members', Component: MembersPage },
             ],
           },
