@@ -137,7 +137,7 @@ test('담당자를 추가하고, 대표를 바꾸고, 비활성으로 둔다', a
   await page.goto('/partners/partner-1');
   await page.getByRole('tab', { name: /담당자/ }).click();
   await expect(page).toHaveURL('/partners/partner-1?tab=contacts');
-  await expect(page.getByRole('row', { name: /김실장/ })).toContainText('대표');
+  await expect(page.getByRole('radio', { name: '김실장 대표 담당자' })).toBeChecked();
 
   await page.getByRole('button', { name: '+ 담당자 추가' }).click();
   const form = page.getByRole('form', { name: '담당자 추가' });
@@ -153,10 +153,10 @@ test('담당자를 추가하고, 대표를 바꾸고, 비활성으로 둔다', a
     .poll(() => posts)
     .toEqual([{ name: '박주임', phone: '010-3333-4444', memo: '오전만 통화 가능', isPrimary: false }]);
 
-  await page.getByRole('button', { name: '이원장 대표로 지정' }).click();
+  // 목 서버라 다시 불러와도 그대로여서 check() 대신 click()
+  await page.getByRole('radio', { name: '이원장 대표 담당자' }).click();
   await page.getByRole('button', { name: '이원장 비활성' }).click();
   await expect.poll(() => patches).toEqual([{ isPrimary: true }, { isActive: false }]);
-  await expect(page.getByRole('button', { name: '김실장 대표 해제' })).toBeVisible();
 });
 
 test('담당자 수정 폼에서 대표를 켜고 끄고, 비활성 담당자는 대표로 못 고른다', async ({ page }) => {
@@ -169,6 +169,7 @@ test('담당자 수정 폼에서 대표를 켜고 끄고, 비활성 담당자는
   });
 
   await page.goto('/partners/partner-1?tab=contacts');
+  await expect(page.getByRole('radio', { name: '최퇴사 대표 담당자' })).toBeDisabled();
   await page.getByRole('button', { name: '최퇴사 수정' }).click();
   await expect(page.getByLabel('대표 담당자로 지정')).toBeDisabled();
   await page.getByRole('button', { name: '취소' }).click();
