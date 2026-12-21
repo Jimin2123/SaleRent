@@ -9,7 +9,7 @@ function TextField({ label, required, className = '', ...inputProps }: TextField
   const input = (
     <input
       {...inputProps}
-      className={`flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-base text-slate-950 placeholder:text-slate-500 read-only:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none md:text-sm ${className}`}
+      className={`flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-base text-slate-950 placeholder:text-slate-400 read-only:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none md:text-sm ${className}`}
     />
   );
 
