@@ -66,6 +66,21 @@ function Sidebar() {
           </svg>
           {!collapsed && <span>거래처</span>}
         </NavLink>
+        <NavLink to="/members" className={navLinkClass(collapsed)} title={collapsed ? '직원' : undefined}>
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5 flex-none"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+          {!collapsed && <span>직원</span>}
+        </NavLink>
       </nav>
 
       <div className="h-px w-full flex-none bg-slate-200" />

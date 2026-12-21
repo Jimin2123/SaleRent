@@ -5,6 +5,7 @@ import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
 import HomePage from '@/pages/HomePage';
 import LoginPage from '@/pages/LoginPage';
+import MembersPage from '@/pages/MembersPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import PartnerDetailPage from '@/pages/PartnerDetailPage';
 import PartnerEditPage from '@/pages/PartnerEditPage';
@@ -40,6 +41,7 @@ export const router = createBrowserRouter([
           { path: 'partners/new', Component: PartnerNewPage },
           { path: 'partners/:id', Component: PartnerDetailPage },
           { path: 'partners/:id/edit', Component: PartnerEditPage },
+          { path: 'members', Component: MembersPage },
           { path: 'settings', Component: SettingsPage },
         ],
       },
