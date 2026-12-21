@@ -20,7 +20,7 @@ export class PartnersController {
   constructor(private readonly partners: PartnersService) {}
 
   @Post()
-  create(@CurrentMember() member: AuthMember, @Body() dto: CreatePartnerDto): Promise<Partner> {
+  create(@CurrentMember() member: AuthMember, @Body() dto: CreatePartnerDto): Promise<PartnerDetail> {
     return this.partners.create(member.companyId, dto);
   }
 
