@@ -97,7 +97,7 @@ function StocksPage() {
         </select>
         {/* key로 주소의 검색어가 바뀌면(뒤로 가기 등) 입력 칸도 맞춘다 */}
         <form key={q} onSubmit={handleSearch} role="search" className="ml-auto flex w-full gap-2 sm:w-96">
-          <TextField name="q" defaultValue={q} placeholder="코드 · 품목명 · 규격" aria-label="재고 검색" />
+          <TextField name="q" defaultValue={q} placeholder="품목명 · 규격" aria-label="재고 검색" />
           <Button type="submit" variant="outline">
             검색
           </Button>
@@ -114,7 +114,6 @@ function StocksPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">코드</th>
                   <th className="px-4 py-3">품목명</th>
                   <th className="px-4 py-3">분류</th>
                   <th className="px-4 py-3">상태</th>
@@ -123,10 +122,10 @@ function StocksPage() {
               </thead>
               <tbody>
                 {!list ? (
-                  <EmptyRow colSpan={5} text="불러오는 중…" />
+                  <EmptyRow colSpan={4} text="불러오는 중…" />
                 ) : list.items.length === 0 ? (
                   <EmptyRow
-                    colSpan={5}
+                    colSpan={4}
                     text={q || category || status ? '조건에 맞는 재고가 없습니다' : '수량으로 관리하는 품목이 없습니다'}
                   />
                 ) : (
@@ -137,7 +136,6 @@ function StocksPage() {
                       onClick={() => navigate(`/stocks/${p.id}`)}
                       className="cursor-pointer border-b border-slate-100 text-slate-950 last:border-0 hover:bg-slate-50"
                     >
-                      <td className="px-4 py-3 text-slate-500">{p.code}</td>
                       <td className="px-4 py-3">
                         <Link
                           to={`/stocks/${p.id}`}

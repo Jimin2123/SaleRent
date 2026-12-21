@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
+import { productLabel } from '@/api/products';
 import PageHeader from '@/components/layout/PageHeader';
 import ProductForm from '@/components/products/ProductForm';
 import ProductStatusBadge from '@/components/products/ProductStatusBadge';
@@ -35,7 +36,7 @@ function ProductEditPage() {
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader
         title="품목 수정"
-        description={product ? `${product.code} · ${product.name}` : undefined}
+        description={product ? productLabel(product) : undefined}
         actions={
           product && (
             <div className="flex items-center gap-3">

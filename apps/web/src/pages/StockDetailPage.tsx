@@ -61,7 +61,7 @@ function StockDetailPage() {
     <div className="space-y-4">
       <PageHeader
         title={product.name}
-        description={`${product.code} · ${categoryPath(product.category)}`}
+        description={[product.spec, categoryPath(product.category)].filter(Boolean).join(' · ')}
         actions={
           <>
             {isManager && (
@@ -95,7 +95,7 @@ function StockDetailPage() {
           productId={product.id}
           reason={mode}
           current={stock.quantity}
-          unit={product.unit}
+          unit={product.unit ?? ''}
           onCancel={() => setMode(null)}
           onDone={() => {
             setMode(null);

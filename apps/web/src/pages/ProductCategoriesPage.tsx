@@ -13,7 +13,7 @@ import TextButton from '@/components/ui/TextButton';
 import useCurrentMember from '@/hooks/useCurrentMember';
 import useProductCategories from '@/hooks/useProductCategories';
 
-// 품목 분류 관리. 대분류 > 중분류 2단계까지. 만들기·수정은 매니저 이상 (API도 막는다)
+// 품목 분류 관리. 대분류 > 중분류 2단계까지. 만들기는 누구나, 수정·사용 중지는 매니저 이상 (API도 막는다)
 // 더 쓰지 않는 분류는 지우지 않고 사용 중지한다 (기존 품목이 계속 가리킨다)
 function ProductCategoriesPage() {
   const { categories, error, reload } = useProductCategories();
@@ -67,17 +67,19 @@ function ProductCategoriesPage() {
           </span>
         </td>
         <td className="px-4 py-3 text-right">
-          {isManager && (
-            <div className="flex justify-end gap-3">
-              {!isChild && (
-                <TextButton onClick={() => setEditing({ kind: 'child', id: category.id })}>+ 중분류</TextButton>
-              )}
-              <TextButton onClick={() => setEditing({ kind: 'edit', id: category.id })}>수정</TextButton>
-              <TextButton onClick={() => void toggleActive(category)}>
-                {category.isActive ? '사용 중지' : '다시 사용'}
-              </TextButton>
-            </div>
-          )}
+          <div className="flex justify-end gap-3">
+            {!isChild && (
+              <TextButton onClick={() => setEditing({ kind: 'child', id: category.id })}>+ 중분류</TextButton>
+            )}
+            {isManager && (
+              <>
+                <TextButton onClick={() => setEditing({ kind: 'edit', id: category.id })}>수정</TextButton>
+                <TextButton onClick={() => void toggleActive(category)}>
+                  {category.isActive ? '사용 중지' : '다시 사용'}
+                </TextButton>
+              </>
+            )}
+          </div>
         </td>
       </tr>
     );
@@ -87,14 +89,16 @@ function ProductCategoriesPage() {
       <PageHeader
         title="품목 분류"
         description={
-          isManager ? '대분류와 그 밑 중분류까지 만들 수 있어요' : '분류는 매니저 이상만 만들고 고칠 수 있어요'
+          isManager
+            ? '대분류와 그 밑 중분류까지 만들 수 있어요'
+            : '분류는 누구나 만들 수 있고, 고치거나 사용 중지는 매니저 이상만 할 수 있어요'
         }
         actions={
           <>
             <ButtonLink to="/products" variant="outline">
               품목 목록
             </ButtonLink>
-            {isManager && <Button onClick={() => setEditing({ kind: 'top', id: null })}>+ 대분류</Button>}
+            <Button onClick={() => setEditing({ kind: 'top', id: null })}>+ 대분류</Button>
           </>
         }
       />

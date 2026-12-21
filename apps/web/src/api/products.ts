@@ -19,20 +19,25 @@ export interface ProductCategoryTree extends ProductCategory {
 
 export interface Product {
   id: string;
-  code: string;
   name: string;
   spec: string | null;
   productType: ProductType;
   trackingType: TrackingType;
-  unit: string;
+  unit: string | null;
   isRentable: boolean;
   isSellable: boolean;
   defaultSalePrice: number | null;
   status: ProductStatus;
   memo: string | null;
   categoryId: string;
-  // 중분류면 parent에 대분류가 온다
-  category: { id: string; name: string; parent: { id: string; name: string } | null };
+  category: CategorySummary;
+}
+
+// 품목에 붙어 오는 분류. 중분류면 parent에 대분류가 온다 (GET /product-categories/search도 이 모양)
+export interface CategorySummary {
+  id: string;
+  name: string;
+  parent: { id: string; name: string } | null;
 }
 
 // GET /products
@@ -63,7 +68,12 @@ export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = {
   DISCONTINUED: '단종',
 };
 
+// 예: 컬러 복합기 (A3 / 35ppm). 규격이 없으면 이름만
+export function productLabel(product: { name: string; spec: string | null }) {
+  return product.spec ? `${product.name} (${product.spec})` : product.name;
+}
+
 // 예: 복합기 > 컬러
-export function categoryPath(category: Product['category']) {
+export function categoryPath(category: CategorySummary) {
   return category.parent ? `${category.parent.name} > ${category.name}` : category.name;
 }

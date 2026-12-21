@@ -6,7 +6,7 @@ export type StockMovementReason = 'PURCHASE' | 'SALE' | 'SALE_RETURN' | 'DISPOSA
 
 // 재고 현황 한 줄. 입출고가 없으면 수량 0
 export interface StockItem {
-  product: Pick<Product, 'id' | 'code' | 'name' | 'spec' | 'unit' | 'status' | 'category'>;
+  product: Pick<Product, 'id' | 'name' | 'spec' | 'unit' | 'status' | 'category'>;
   quantity: number;
 }
 

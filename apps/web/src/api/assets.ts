@@ -14,7 +14,7 @@ export interface Asset {
   memo: string | null;
   createdAt: string;
   productId: string;
-  product: { id: string; code: string; name: string };
+  product: { id: string; name: string; spec: string | null };
   purchasedFromPartner: { id: string; name: string } | null;
 }
 
