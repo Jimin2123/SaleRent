@@ -20,7 +20,6 @@ describe('자산 상태 변경·이력·정정 (e2e)', () => {
     const category = await call('post', '/product-categories', token, companyId).send({ name: '복합기' }).expect(201);
     const product = await call('post', '/products', token, companyId)
       .send({
-        code: 'MFP-1',
         name: '컬러 복합기',
         categoryId: (category.body as { id: string }).id,
         productType: 'EQUIPMENT',
@@ -59,7 +58,11 @@ describe('자산 상태 변경·이력·정정 (e2e)', () => {
       const res = await changeStatus(token, companyId, assetId, { status: 'INSPECTING', reason: ' 토너 누수 ' }).expect(
         201,
       );
-      expect(res.body).toMatchObject({ id: assetId, status: 'INSPECTING', product: { code: 'MFP-1' } });
+      expect(res.body).toMatchObject({
+        id: assetId,
+        status: 'INSPECTING',
+        product: { id: expect.any(String) as string },
+      });
       await changeStatus(token, companyId, assetId, { status: 'AVAILABLE' }).expect(201);
 
       const list = await histories(token, companyId, assetId);

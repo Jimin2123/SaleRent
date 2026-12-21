@@ -68,19 +68,51 @@ describe('품목 분류 (e2e)', () => {
     await call('post', '/product-categories', token, companyId).send({ name: '  ' }).expect(400);
   });
 
-  it('직원은 목록만 보고, 만들거나 고치면 403', async () => {
+  it('직원도 분류를 만들 수 있지만 고치면 403', async () => {
     const { token, companyId } = await newCompany();
     const top = await createCategory(token, companyId, { name: '복합기' });
     const staff = await newMember(companyId, 'STAFF');
     await call('get', '/product-categories', staff, companyId).expect(200);
-    await call('post', '/product-categories', staff, companyId).send({ name: '프린터' }).expect(403);
-    await call('patch', `/product-categories/${top.id}`, staff, companyId).send({ name: '프린터' }).expect(403);
+    await createCategory(staff, companyId, { name: '프린터' });
+    await call('patch', `/product-categories/${top.id}`, staff, companyId).send({ name: '스캐너' }).expect(403);
   });
 
-  it('매니저는 만들 수 있다', async () => {
-    const { companyId } = await newCompany();
-    const manager = await newMember(companyId, 'MANAGER');
-    await createCategory(manager, companyId, { name: '복합기' });
+  describe('키워드 검색', () => {
+    it('이름이나 대분류 이름에 키워드가 든 사용 중인 분류를 이름순으로 찾는다', async () => {
+      const { token, companyId } = await newCompany();
+      const printer = await createCategory(token, companyId, { name: '프린터' });
+      const laser = await createCategory(token, companyId, { name: '레이저', parentId: printer.id });
+      const label = await createCategory(token, companyId, { name: '라벨 프린터' });
+      await createCategory(token, companyId, { name: '복합기' });
+      const old = await createCategory(token, companyId, { name: '잉크 프린터' });
+      await call('patch', `/product-categories/${old.id}`, token, companyId).send({ isActive: false }).expect(200);
+
+      const staff = await newMember(companyId, 'STAFF');
+      const res = await call('get', '/product-categories/search?q=프린터', staff, companyId).expect(200);
+      expect(res.body).toEqual([
+        { id: label.id, name: '라벨 프린터', parent: null },
+        { id: laser.id, name: '레이저', parent: { id: printer.id, name: '프린터' } },
+        { id: printer.id, name: '프린터', parent: null },
+      ]);
+    });
+
+    it('사용 중지한 대분류 밑 중분류는 빠진다', async () => {
+      const { token, companyId } = await newCompany();
+      const top = await createCategory(token, companyId, { name: '복합기' });
+      await createCategory(token, companyId, { name: '컬러', parentId: top.id });
+      await call('patch', `/product-categories/${top.id}`, token, companyId).send({ isActive: false }).expect(200);
+      const res = await call('get', '/product-categories/search?q=컬러', token, companyId).expect(200);
+      expect(res.body).toEqual([]);
+    });
+
+    it('다른 회사 분류는 안 나오고, 빈 키워드는 400', async () => {
+      const a = await newCompany();
+      const b = await newCompany();
+      await createCategory(b.token, b.companyId, { name: '프린터' });
+      const res = await call('get', '/product-categories/search?q=프린터', a.token, a.companyId).expect(200);
+      expect(res.body).toEqual([]);
+      await call('get', '/product-categories/search?q=%20', a.token, a.companyId).expect(400);
+    });
   });
 
   it('다른 회사 분류는 안 보이고, 고치거나 부모로 지정하면 404', async () => {

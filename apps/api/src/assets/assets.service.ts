@@ -19,7 +19,7 @@ export class AssetsService {
   private static readonly AUTO_RETRIES = 3;
 
   private static readonly INCLUDE = {
-    product: { select: { id: true, code: true, name: true, productType: true } },
+    product: { select: { id: true, name: true, spec: true, productType: true } },
     purchasedFromPartner: { select: { id: true, name: true } },
   } satisfies Prisma.AssetInclude;
 
@@ -80,7 +80,6 @@ export class AssetsService {
         OR: [
           { assetNo: { contains: query.q, mode: 'insensitive' as const } },
           { serialNo: { contains: query.q, mode: 'insensitive' as const } },
-          { product: { code: { contains: query.q, mode: 'insensitive' as const } } },
           { product: { name: { contains: query.q, mode: 'insensitive' as const } } },
         ],
       }),

@@ -9,23 +9,14 @@ import { CreateProductDto } from './create-product.dto.js';
 // 보낸 항목만 바꾼다. 비울 수 없는 항목은 null을 받지 않는다. 상태(단종)는 따로 바꾼다
 export class UpdateProductDto extends PartialType(
   OmitType(CreateProductDto, [
-    'code',
     'name',
     'categoryId',
     'productType',
     'trackingType',
-    'unit',
     'isRentable',
     'isSellable',
   ] as const),
 ) {
-  @ValidateIf((o: UpdateProductDto) => o.code !== undefined)
-  @Transform(trim)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(50)
-  code?: string;
-
   @ValidateIf((o: UpdateProductDto) => o.name !== undefined)
   @Transform(trim)
   @IsString()
@@ -45,13 +36,6 @@ export class UpdateProductDto extends PartialType(
   @ValidateIf((o: UpdateProductDto) => o.trackingType !== undefined)
   @IsEnum(TrackingType)
   trackingType?: TrackingType;
-
-  @ValidateIf((o: UpdateProductDto) => o.unit !== undefined)
-  @Transform(trim)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(20)
-  unit?: string;
 
   @ValidateIf((o: UpdateProductDto) => o.isRentable !== undefined)
   @IsBoolean()

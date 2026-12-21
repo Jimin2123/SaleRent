@@ -4,7 +4,7 @@ import type { ProductType } from '../generated/prisma/enums.js';
 // 자산에 붙여 보여 주는 품목
 export interface AssetProductSummary {
   id: string;
-  code: string;
+  spec: string | null;
   name: string;
   productType: ProductType;
 }

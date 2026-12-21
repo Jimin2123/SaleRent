@@ -5,7 +5,7 @@ import { ProductStatus, ProductType, TrackingType } from '../../generated/prisma
 import { trim } from '../../utils/transform.util.js';
 
 export class ListProductsDto {
-  // 코드·이름·규격 중 하나에 들어 있으면 찾는다
+  // 이름·규격 중 하나에 들어 있으면 찾는다
   @IsOptional()
   @Transform(trim)
   @IsString()
