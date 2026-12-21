@@ -1,10 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { Prisma, Product } from '../generated/prisma/client.js';
 import type { ProductStatus } from '../generated/prisma/enums.js';
 import type { ProductList, ProductUsage, ProductWithCategory } from '../interfaces/product.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isUniqueViolation } from '../utils/prisma.util.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { ListProductsDto } from './dto/list-products.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
@@ -27,12 +26,10 @@ export class ProductsService {
     const isSellable = dto.isSellable ?? false;
     this.assertUsage({ ...dto, isRentable, isSellable });
     await this.assertCategory(companyId, dto.categoryId);
-    return this.prisma.product
-      .create({
-        data: { ...dto, isRentable, isSellable, companyId },
-        include: ProductsService.CATEGORY_INCLUDE,
-      })
-      .catch(this.rethrowDuplicate);
+    return this.prisma.product.create({
+      data: { ...dto, unit: dto.unit || null, isRentable, isSellable, companyId },
+      include: ProductsService.CATEGORY_INCLUDE,
+    });
   }
 
   async list(companyId: string, query: ListProductsDto): Promise<ProductList> {
@@ -47,7 +44,6 @@ export class ProductsService {
       ...(query.q && {
         AND: {
           OR: [
-            { code: { contains: query.q, mode: 'insensitive' as const } },
             { name: { contains: query.q, mode: 'insensitive' as const } },
             { spec: { contains: query.q, mode: 'insensitive' as const } },
           ],
@@ -58,7 +54,7 @@ export class ProductsService {
       this.prisma.product.findMany({
         where,
         include: ProductsService.CATEGORY_INCLUDE,
-        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
         skip: (query.page - 1) * query.size,
         take: query.size,
       }),
@@ -93,9 +89,9 @@ export class ProductsService {
     if (dto.categoryId !== undefined && dto.categoryId !== current.categoryId) {
       await this.assertCategory(companyId, dto.categoryId);
     }
-    return this.prisma.product
-      .update({ where: { id }, data: dto, include: ProductsService.CATEGORY_INCLUDE })
-      .catch(this.rethrowDuplicate);
+    // 빈 단위는 없음(null)으로
+    const data = dto.unit === '' ? { ...dto, unit: null } : dto;
+    return this.prisma.product.update({ where: { id }, data, include: ProductsService.CATEGORY_INCLUDE });
   }
 
   async updateStatus(companyId: string, id: string, status: ProductStatus): Promise<ProductWithCategory> {
@@ -135,12 +131,5 @@ export class ProductsService {
     if (!usage.isRentable && !usage.isSellable) {
       throw new BadRequestException('렌탈과 판매 중 하나 이상 선택해야 합니다');
     }
-  }
-
-  private rethrowDuplicate(e: unknown): never {
-    if (isUniqueViolation(e, 'uk_products_company_code')) {
-      throw new ConflictException('같은 코드의 품목이 이미 있습니다');
-    }
-    throw e;
   }
 }

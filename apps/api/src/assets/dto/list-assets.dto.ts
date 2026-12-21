@@ -5,7 +5,7 @@ import { AssetStatus } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 
 export class ListAssetsDto {
-  // 관리번호·시리얼·품목 코드·품목명 중 하나에 들어 있으면 찾는다
+  // 관리번호·시리얼·품목명 중 하나에 들어 있으면 찾는다
   @IsOptional()
   @Transform(trim)
   @IsString()

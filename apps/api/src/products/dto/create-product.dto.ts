@@ -6,13 +6,6 @@ import { trim } from '../../utils/transform.util.js';
 
 // 길이 제한은 products 컬럼 크기에 맞춘다. 선택 항목은 null로 비울 수 있다
 export class CreateProductDto {
-  // 회사 안에서 겹치면 안 된다 (예: MFP-C3530)
-  @Transform(trim)
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(50)
-  code: string;
-
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
@@ -29,12 +22,12 @@ export class CreateProductDto {
   @IsEnum(TrackingType)
   trackingType: TrackingType;
 
-  // 대, 개, 박스, 회
+  // 대, 개, 박스, 회. 선택
+  @IsOptional()
   @Transform(trim)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(20)
-  unit: string;
+  unit?: string | null;
 
   // 렌탈·판매 중 하나 이상 (서비스에서 확인)
   @IsOptional()

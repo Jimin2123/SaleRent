@@ -5,10 +5,9 @@ import type { ProductStatus } from '../generated/prisma/enums.js';
 export interface StockItem {
   product: {
     id: string;
-    code: string;
     name: string;
     spec: string | null;
-    unit: string;
+    unit: string | null;
     status: ProductStatus;
     category: { id: string; name: string; parent: { id: string; name: string } | null };
   };

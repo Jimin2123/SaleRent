@@ -12,7 +12,6 @@ describe('재고 (e2e)', () => {
     const categoryId = (category.body as { id: string }).id;
     const toner = await call('post', '/products', token, companyId)
       .send({
-        code: 'TN-K',
         name: '검정 토너',
         categoryId,
         productType: 'CONSUMABLE',
@@ -23,7 +22,6 @@ describe('재고 (e2e)', () => {
       .expect(201);
     const machine = await call('post', '/products', token, companyId)
       .send({
-        code: 'MFP-1',
         name: '복합기',
         categoryId,
         productType: 'EQUIPMENT',
@@ -64,7 +62,7 @@ describe('재고 (e2e)', () => {
     const res = await call('get', '/stocks', token, companyId).expect(200);
     expect(res.body).toMatchObject({
       total: 1,
-      items: [{ product: { id: tonerId, code: 'TN-K', unit: '개', category: { name: '소모품' } }, quantity: 0 }],
+      items: [{ product: { id: tonerId, unit: '개', category: { name: '소모품' } }, quantity: 0 }],
     });
   });
 
@@ -151,7 +149,7 @@ describe('재고 (e2e)', () => {
   it('다른 회사 재고는 목록에 없고 상세·조정·이력은 404', async () => {
     const a = await setup();
     const b = await setup();
-    const list = await call('get', '/stocks?q=TN', a.token, a.companyId).expect(200);
+    const list = await call('get', '/stocks?q=토너', a.token, a.companyId).expect(200);
     expect((list.body as { items: { product: { id: string } }[] }).items.map((i) => i.product.id)).toEqual([a.tonerId]);
     await call('get', `/stocks/${b.tonerId}`, a.token, a.companyId).expect(404);
     await adjust(a.token, a.companyId, b.tonerId, { reason: 'ADJUSTMENT', quantityDelta: 1 }).expect(404);

@@ -14,7 +14,6 @@ import { ListStocksDto } from './dto/list-stocks.dto.js';
 export class StocksService {
   private static readonly PRODUCT_SELECT = {
     id: true,
-    code: true,
     name: true,
     spec: true,
     unit: true,
@@ -35,7 +34,6 @@ export class StocksService {
       ...(query.q && {
         AND: {
           OR: [
-            { code: { contains: query.q, mode: 'insensitive' as const } },
             { name: { contains: query.q, mode: 'insensitive' as const } },
             { spec: { contains: query.q, mode: 'insensitive' as const } },
           ],
@@ -46,7 +44,7 @@ export class StocksService {
       this.prisma.product.findMany({
         where,
         select: { ...StocksService.PRODUCT_SELECT, inventoryStock: { select: { quantity: true } } },
-        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
         skip: (query.page - 1) * query.size,
         take: query.size,
       }),

@@ -5,7 +5,7 @@ import { ProductStatus } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 
 export class ListStocksDto {
-  // 코드·이름·규격 중 하나에 들어 있으면 찾는다
+  // 이름·규격 중 하나에 들어 있으면 찾는다
   @IsOptional()
   @Transform(trim)
   @IsString()

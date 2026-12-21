@@ -14,7 +14,6 @@ describe('자산 (e2e)', () => {
     const categoryId = (category.body as { id: string }).id;
     const product = await call('post', '/products', token, companyId)
       .send({
-        code: 'MFP-1',
         name: '컬러 복합기',
         categoryId,
         productType: 'EQUIPMENT',
@@ -49,7 +48,7 @@ describe('자산 (e2e)', () => {
         assetNo: 'AS-00001',
         status: 'AVAILABLE',
         serialNo: null,
-        product: { id: productId, code: 'MFP-1', name: '컬러 복합기' },
+        product: { id: productId, name: '컬러 복합기' },
       });
       expect(second).toMatchObject({ assetNo: 'AS-00002', serialNo: null });
 
@@ -108,7 +107,6 @@ describe('자산 (e2e)', () => {
       const { token, companyId, categoryId, productId } = await setup();
       const consumable = await call('post', '/products', token, companyId)
         .send({
-          code: 'TN-1',
           name: '토너',
           categoryId,
           productType: 'CONSUMABLE',
