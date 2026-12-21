@@ -8,9 +8,9 @@ model Product {
   productType  ProductType  @map("product_type")
   trackingType TrackingType @map("tracking_type")
 
-  unit       String? @db.VarChar(20) // 단위 (대, 개, 박스, 회). 선택
-  isRentable Boolean @default(false) @map("is_rentable")
-  isSellable Boolean @default(false) @map("is_sellable")
+  unit       ProductUnit @default(DEVICE) // 단위. 목록에서 고른다
+  isRentable Boolean     @default(false) @map("is_rentable")
+  isSellable Boolean     @default(false) @map("is_sellable")
 
   defaultSalePrice Int?          @map("default_sale_price") // 원 단위 정수
   status           ProductStatus @default(ACTIVE)

@@ -1,5 +1,5 @@
 import type { StockMovement } from '../generated/prisma/client.js';
-import type { ProductStatus } from '../generated/prisma/enums.js';
+import type { ProductStatus, ProductUnit } from '../generated/prisma/enums.js';
 
 // 재고 현황 한 줄: 수량으로 관리하는 품목과 지금 수량 (입출고가 없으면 0)
 export interface StockItem {
@@ -7,7 +7,7 @@ export interface StockItem {
     id: string;
     name: string;
     spec: string | null;
-    unit: string | null;
+    unit: ProductUnit;
     status: ProductStatus;
     category: { id: string; name: string; parent: { id: string; name: string } | null };
   };

@@ -9,7 +9,7 @@ model Asset {
   status   AssetStatus @default(AVAILABLE)
 
   // 개별 기기의 실제 사양·상태 (업그레이드, 배터리 상태 등)
-  specs         Json?
+  specs Json?
 
   // 매입 정보 요약 (모두 선택 입력. 모르면 비워 두고 나중에 보완)
   // - 자산의 매입 정보는 이 칸들이 기준. 매입 문서를 확정하면 문서 값을 여기로 복사
@@ -19,17 +19,17 @@ model Asset {
   purchasePrice          Int?      @map("purchase_price")
   purchasedFromPartnerId String?   @map("purchased_from_partner_id") @db.Uuid
 
-  memo          String?
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memo      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  companyId       String               @map("company_id") @db.Uuid
-  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  productId       String               @map("product_id") @db.Uuid
-  product         Product              @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_product")
-  statusHistories AssetStatusHistory[]
+  companyId            String               @map("company_id") @db.Uuid
+  company              Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  productId            String               @map("product_id") @db.Uuid
+  product              Product              @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_product")
+  statusHistories      AssetStatusHistory[]
   // 같은 사업자의 거래처만 매입처로 지정 가능
-  purchasedFromPartner Partner? @relation(fields: [purchasedFromPartnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_purchased_from_partner")
+  purchasedFromPartner Partner?             @relation(fields: [purchasedFromPartnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_purchased_from_partner")
 
   // 복합 FK 대상 (상태 이력이 같은 사업자의 자산만 가리키도록)
   @@unique([id, companyId], map: "uk_assets_id_company")

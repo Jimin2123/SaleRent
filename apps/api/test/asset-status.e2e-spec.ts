@@ -24,7 +24,7 @@ describe('자산 상태 변경·이력·정정 (e2e)', () => {
         categoryId: (category.body as { id: string }).id,
         productType: 'EQUIPMENT',
         trackingType: 'SERIAL',
-        unit: '대',
+        unit: 'DEVICE',
         isRentable: true,
       })
       .expect(201);
