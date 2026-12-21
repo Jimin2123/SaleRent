@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { PARTNER_STATUS_LABEL, type PartnerList, type PartnerStatus } from '@/api/partners';
+import { PARTNER_STATUS_LABEL, type PartnerList } from '@/api/partners';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
+import PartnerStatusBadge from '@/components/partners/PartnerStatusBadge';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -20,6 +21,7 @@ function PartnersPage() {
   const page = Number(params.get('page')) || 1;
   const [list, setList] = useState<PartnerList | null>(null);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
     let ignore = false;
@@ -125,8 +127,17 @@ function PartnersPage() {
                   <EmptyRow text={q || role || status ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'} />
                 ) : (
                   list.items.map((p) => (
-                    <tr key={p.id} className="border-b border-slate-100 text-slate-950 last:border-0">
-                      <td className="px-4 py-3 font-medium">{p.name}</td>
+                    // 행 어디를 눌러도 상세로 간다. 키보드는 이름 링크로 들어간다
+                    <tr
+                      key={p.id}
+                      onClick={() => navigate(`/partners/${p.id}`)}
+                      className="cursor-pointer border-b border-slate-100 text-slate-950 last:border-0 hover:bg-slate-50"
+                    >
+                      <td className="px-4 py-3 font-medium">
+                        <Link to={`/partners/${p.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                          {p.name}
+                        </Link>
+                      </td>
                       <td className="px-4 py-3 text-slate-500">{p.partyType === 'BUSINESS' ? '사업자' : '개인'}</td>
                       <td className="px-4 py-3 text-slate-500">
                         {[p.isCustomer && '매출', p.isSupplier && '매입'].filter(Boolean).join(' · ')}
@@ -136,9 +147,7 @@ function PartnersPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-500">{p.phone ?? '—'}</td>
                       <td className="px-4 py-3">
-                        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[p.status]}`}>
-                          {PARTNER_STATUS_LABEL[p.status]}
-                        </span>
+                        <PartnerStatusBadge status={p.status} />
                       </td>
                     </tr>
                   ))
@@ -173,12 +182,6 @@ const ROLE_TABS = [
   { value: 'CUSTOMER', label: '매출거래처' },
   { value: 'SUPPLIER', label: '매입거래처' },
 ];
-
-const STATUS_CLASS: Record<PartnerStatus, string> = {
-  ACTIVE: 'bg-emerald-50 text-emerald-700',
-  SUSPENDED: 'bg-amber-50 text-amber-700',
-  CLOSED: 'bg-slate-100 text-slate-500',
-};
 
 function EmptyRow({ text }: { text: string }) {
   return (

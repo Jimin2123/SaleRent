@@ -138,17 +138,24 @@ test('개인을 고르면 사업자 정보 칸이 사라지고 사업자 정보�
   });
 });
 
-test('이름이 비었거나 매입·매출을 둘 다 빼면 요청 없이 안내한다', async ({ page }) => {
+test('빠진 필수 칸은 그 칸 아래에 빨갛게 알리고 그 칸으로 옮겨 간다', async ({ page }) => {
   const calls = await mockApi(page, loggedIn);
 
   await page.goto('/partners/new');
-  await page.getByRole('button', { name: '등록', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('이름을 입력하세요');
-
-  await page.getByLabel('상호명').fill('한빛상사');
   await page.getByText('매출거래처').click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('매출거래처와 매입거래처 중 하나 이상 선택하세요');
+
+  const name = page.getByLabel('상호명');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription('이름을 입력하세요');
+  await expect(page.getByText('매출거래처와 매입거래처 중 하나 이상 선택하세요')).toBeVisible();
+  // 위에서부터 첫 번째 잘못된 칸 (거래처 종류)
+  await expect(page.getByRole('checkbox', { name: '매출거래처' })).toBeFocused();
+
+  // 고친 칸의 오류는 바로 사라진다
+  await name.fill('한빛상사');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect(page.getByText('이름을 입력하세요')).toHaveCount(0);
   expect(calls).not.toContain('POST /partners');
 });
 
@@ -211,6 +218,30 @@ test('담당자 칸을 쓰다가 이름을 비우면 요청 없이 안내한다'
   await page.getByLabel('담당자 1 전화번호').fill('010-2222-3333');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
-  await expect(page.getByRole('alert')).toHaveText('담당자 이름을 입력하세요');
+  const contactName = page.getByLabel('담당자 1 이름');
+  await expect(contactName).toHaveAccessibleDescription('담당자 이름을 입력하세요');
+  await expect(contactName).toBeFocused();
   expect(calls).not.toContain('POST /partners');
+});
+
+test('전화번호는 입력하는 대로 -가 들어간다', async ({ page }) => {
+  await mockApi(page, loggedIn);
+  await page.goto('/partners/new');
+
+  const phone = page.getByLabel('전화번호', { exact: true });
+  for (const [typed, shown] of [
+    ['021234567', '02-123-4567'],
+    ['0212345678', '02-1234-5678'],
+    ['0311234567', '031-123-4567'],
+    ['01012345678', '010-1234-5678'],
+    ['15881234', '1588-1234'],
+  ]) {
+    await phone.clear();
+    await phone.pressSequentially(typed);
+    await expect(phone).toHaveValue(shown);
+  }
+
+  const contactPhone = page.getByLabel('담당자 1 전화번호');
+  await contactPhone.pressSequentially('01098765432');
+  await expect(contactPhone).toHaveValue('010-9876-5432');
 });
