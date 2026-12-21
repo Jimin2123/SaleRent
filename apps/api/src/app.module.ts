@@ -10,6 +10,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AssetsModule } from './assets/assets.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { envValidationSchema } from './configs/env.config.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MembersModule,
     PartnersModule,
     ProductsModule,
+    AssetsModule,
 
     // 요청 제한: 기본은 IP당 1분에 100회. 더 엄격한 경로는 @Throttle로 덮어쓴다
     // 카운트는 Redis에 둬서 서버가 여러 대여도 하나로 센다
