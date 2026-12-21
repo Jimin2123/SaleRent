@@ -1,0 +1,121 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+
+import type { Prisma } from '../generated/prisma/client.js';
+import type { AuthMember } from '../interfaces/auth.interface.js';
+import type { StockItem, StockList, StockMovementList } from '../interfaces/stock.interface.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { AdjustStockDto } from './dto/adjust-stock.dto.js';
+import { ListMovementsDto } from './dto/list-movements.dto.js';
+import { ListStocksDto } from './dto/list-stocks.dto.js';
+
+// 수량 품목의 재고. 수량은 입출고 이력 합계와 항상 같게, 이력과 한 트랜잭션으로 바꾼다
+// 다른 회사 품목은 404
+@Injectable()
+export class StocksService {
+  private static readonly PRODUCT_SELECT = {
+    id: true,
+    code: true,
+    name: true,
+    spec: true,
+    unit: true,
+    status: true,
+    category: { select: { id: true, name: true, parent: { select: { id: true, name: true } } } },
+  } satisfies Prisma.ProductSelect;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(companyId: string, query: ListStocksDto): Promise<StockList> {
+    const where: Prisma.ProductWhereInput = {
+      companyId,
+      trackingType: 'QUANTITY',
+      status: query.status,
+      ...(query.categoryId && {
+        OR: [{ categoryId: query.categoryId }, { category: { parentId: query.categoryId } }],
+      }),
+      ...(query.q && {
+        AND: {
+          OR: [
+            { code: { contains: query.q, mode: 'insensitive' as const } },
+            { name: { contains: query.q, mode: 'insensitive' as const } },
+            { spec: { contains: query.q, mode: 'insensitive' as const } },
+          ],
+        },
+      }),
+    };
+    const [products, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        select: { ...StocksService.PRODUCT_SELECT, inventoryStock: { select: { quantity: true } } },
+        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        skip: (query.page - 1) * query.size,
+        take: query.size,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    const items = products.map(({ inventoryStock, ...product }) => ({
+      product,
+      quantity: inventoryStock?.quantity ?? 0,
+    }));
+    return { items, total, page: query.page, size: query.size };
+  }
+
+  async get(companyId: string, productId: string): Promise<StockItem> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, companyId, trackingType: 'QUANTITY' },
+      select: { ...StocksService.PRODUCT_SELECT, inventoryStock: { select: { quantity: true } } },
+    });
+    if (!product) throw new NotFoundException('수량으로 관리하는 품목을 찾을 수 없습니다');
+    const { inventoryStock, ...rest } = product;
+    return { product: rest, quantity: inventoryStock?.quantity ?? 0 };
+  }
+
+  // 재고 행을 잠그고 바꿔서, 동시에 조정해도 수량과 이력 합계가 어긋나지 않는다
+  async adjust(member: AuthMember, productId: string, dto: AdjustStockDto): Promise<StockItem> {
+    const { companyId } = member;
+    await this.get(companyId, productId);
+    if (dto.reason === 'DISPOSAL' && dto.quantityDelta > 0) {
+      throw new BadRequestException('폐기는 수량을 줄이기만 합니다');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // 첫 입출고면 0개 행을 만든 뒤 잠근다
+      await tx.$executeRaw`
+        INSERT INTO inventory_stocks (product_id, company_id, quantity, updated_at)
+        VALUES (${productId}::uuid, ${companyId}::uuid, 0, now())
+        ON CONFLICT (product_id) DO NOTHING`;
+      const [row] = await tx.$queryRaw<{ quantity: number }[]>`
+        SELECT quantity FROM inventory_stocks WHERE product_id = ${productId}::uuid FOR UPDATE`;
+      const quantity = (row?.quantity ?? 0) + dto.quantityDelta;
+      if (quantity < 0) throw new BadRequestException(`재고가 부족합니다 (지금 ${row?.quantity ?? 0}개)`);
+      await tx.inventoryStock.update({ where: { productId }, data: { quantity } });
+      await tx.stockMovement.create({
+        data: {
+          companyId,
+          productId,
+          quantityDelta: dto.quantityDelta,
+          reason: dto.reason,
+          sourceType: 'MANUAL',
+          memo: dto.memo || null,
+          actorMemberId: member.memberId,
+        },
+      });
+    });
+    return this.get(companyId, productId);
+  }
+
+  // 최신순
+  async movements(companyId: string, productId: string, query: ListMovementsDto): Promise<StockMovementList> {
+    await this.get(companyId, productId);
+    const where = { productId, companyId };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.stockMovement.findMany({
+        where,
+        include: { actorMember: { select: { id: true, user: { select: { name: true } } } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.size,
+        take: query.size,
+      }),
+      this.prisma.stockMovement.count({ where }),
+    ]);
+    return { items, total, page: query.page, size: query.size };
+  }
+}
