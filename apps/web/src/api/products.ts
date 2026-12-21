@@ -3,6 +3,7 @@
 export type ProductType = 'EQUIPMENT' | 'CONSUMABLE' | 'SERVICE';
 export type TrackingType = 'SERIAL' | 'QUANTITY' | 'NONE';
 export type ProductStatus = 'ACTIVE' | 'DISCONTINUED';
+export type ProductUnit = 'DEVICE' | 'PIECE' | 'BOX' | 'SET' | 'ROLL' | 'PACK' | 'REAM' | 'TIME';
 
 export interface ProductCategory {
   id: string;
@@ -23,7 +24,7 @@ export interface Product {
   spec: string | null;
   productType: ProductType;
   trackingType: TrackingType;
-  unit: string | null;
+  unit: ProductUnit;
   isRentable: boolean;
   isSellable: boolean;
   defaultSalePrice: number | null;
@@ -61,6 +62,18 @@ export const TRACKING_TYPE_LABEL: Record<TrackingType, string> = {
   SERIAL: '한 대씩',
   QUANTITY: '수량',
   NONE: '실물 없음',
+};
+
+// 셀렉트 박스에 이 순서로 나온다
+export const PRODUCT_UNIT_LABEL: Record<ProductUnit, string> = {
+  DEVICE: '대',
+  PIECE: '개',
+  BOX: '박스',
+  SET: '세트',
+  ROLL: '롤',
+  PACK: '팩',
+  REAM: '권',
+  TIME: '회',
 };
 
 export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = {

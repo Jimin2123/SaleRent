@@ -6,7 +6,7 @@ const PRODUCT = {
   id: 'toner-1',
   name: '검정 토너',
   spec: 'C3530용',
-  unit: '개',
+  unit: 'PIECE',
   status: 'ACTIVE',
   category: { id: 'cat-1', name: '토너', parent: { id: 'cat-0', name: '소모품' } },
 };

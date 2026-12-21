@@ -3,7 +3,7 @@ import { useParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { categoryPath } from '@/api/products';
+import { categoryPath, PRODUCT_UNIT_LABEL } from '@/api/products';
 import { MOVEMENT_REASON_LABEL, signed, type StockItem, type StockMovementList } from '@/api/stocks';
 import PageHeader from '@/components/layout/PageHeader';
 import StockAdjustForm from '@/components/stocks/StockAdjustForm';
@@ -85,7 +85,7 @@ function StockDetailPage() {
         <p className="text-sm text-slate-500">지금 수량</p>
         <p className="mt-1 text-3xl font-extrabold text-slate-900">
           {stock.quantity.toLocaleString('ko-KR')}
-          <span className="ml-1 text-base font-medium text-slate-500">{product.unit}</span>
+          <span className="ml-1 text-base font-medium text-slate-500">{PRODUCT_UNIT_LABEL[product.unit]}</span>
         </p>
       </Card>
 
@@ -95,7 +95,7 @@ function StockDetailPage() {
           productId={product.id}
           reason={mode}
           current={stock.quantity}
-          unit={product.unit ?? ''}
+          unit={PRODUCT_UNIT_LABEL[product.unit]}
           onCancel={() => setMode(null)}
           onDone={() => {
             setMode(null);

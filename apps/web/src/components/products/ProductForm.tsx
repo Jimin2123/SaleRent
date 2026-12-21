@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { apiErrorMessage } from '@/api/error';
 import {
   PRODUCT_TYPE_LABEL,
+  PRODUCT_UNIT_LABEL,
   TRACKING_TYPE_LABEL,
   type CategorySummary,
   type Product,
@@ -87,7 +88,7 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
         categoryId: category?.id,
         productType,
         trackingType,
-        unit: field('unit') || empty,
+        unit: field('unit'),
         isRentable: rentable,
         isSellable,
         spec: field('spec') || empty,
@@ -141,13 +142,22 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
               maxLength={255}
               placeholder="A3 / 컬러 / 35ppm"
             />
-            <TextField
-              label="단위"
-              name="unit"
-              defaultValue={initial?.unit ?? ''}
-              maxLength={20}
-              placeholder="대, 개, 박스, 회"
-            />
+            <label className="block space-y-2">
+              <span className="block text-sm leading-none font-medium text-slate-950">
+                단위 <span className="text-red-500">*</span>
+              </span>
+              <select
+                name="unit"
+                defaultValue={initial?.unit ?? 'DEVICE'}
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
+              >
+                {Object.entries(PRODUCT_UNIT_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </FormSection>
 

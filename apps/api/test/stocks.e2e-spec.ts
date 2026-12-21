@@ -16,7 +16,7 @@ describe('재고 (e2e)', () => {
         categoryId,
         productType: 'CONSUMABLE',
         trackingType: 'QUANTITY',
-        unit: '개',
+        unit: 'PIECE',
         isSellable: true,
       })
       .expect(201);
@@ -26,7 +26,7 @@ describe('재고 (e2e)', () => {
         categoryId,
         productType: 'EQUIPMENT',
         trackingType: 'SERIAL',
-        unit: '대',
+        unit: 'DEVICE',
         isRentable: true,
       })
       .expect(201);
@@ -62,7 +62,7 @@ describe('재고 (e2e)', () => {
     const res = await call('get', '/stocks', token, companyId).expect(200);
     expect(res.body).toMatchObject({
       total: 1,
-      items: [{ product: { id: tonerId, unit: '개', category: { name: '소모품' } }, quantity: 0 }],
+      items: [{ product: { id: tonerId, unit: 'PIECE', category: { name: '소모품' } }, quantity: 0 }],
     });
   });
 

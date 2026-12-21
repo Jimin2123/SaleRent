@@ -27,7 +27,7 @@ export class ProductsService {
     this.assertUsage({ ...dto, isRentable, isSellable });
     await this.assertCategory(companyId, dto.categoryId);
     return this.prisma.product.create({
-      data: { ...dto, unit: dto.unit || null, isRentable, isSellable, companyId },
+      data: { ...dto, isRentable, isSellable, companyId },
       include: ProductsService.CATEGORY_INCLUDE,
     });
   }
@@ -89,9 +89,7 @@ export class ProductsService {
     if (dto.categoryId !== undefined && dto.categoryId !== current.categoryId) {
       await this.assertCategory(companyId, dto.categoryId);
     }
-    // 빈 단위는 없음(null)으로
-    const data = dto.unit === '' ? { ...dto, unit: null } : dto;
-    return this.prisma.product.update({ where: { id }, data, include: ProductsService.CATEGORY_INCLUDE });
+    return this.prisma.product.update({ where: { id }, data: dto, include: ProductsService.CATEGORY_INCLUDE });
   }
 
   async updateStatus(companyId: string, id: string, status: ProductStatus): Promise<ProductWithCategory> {
