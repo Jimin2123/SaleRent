@@ -1,6 +1,7 @@
 import { createBrowserRouter, redirect } from 'react-router';
 
 import RequireAuth from '@/components/auth/RequireAuth';
+import RequireCompany from '@/components/auth/RequireCompany';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
 import HomePage from '@/pages/HomePage';
@@ -40,11 +41,17 @@ export const router = createBrowserRouter([
       {
         Component: RequireAuth,
         children: [
-          { path: 'partners', Component: PartnersPage },
-          { path: 'partners/new', Component: PartnerNewPage },
-          { path: 'partners/:id', Component: PartnerDetailPage },
-          { path: 'partners/:id/edit', Component: PartnerEditPage },
-          { path: 'members', Component: MembersPage },
+          // 회사 데이터 화면. 재직 중인 회사가 없으면 안내만 보인다 (설정은 계정 화면이라 뺀다)
+          {
+            Component: RequireCompany,
+            children: [
+              { path: 'partners', Component: PartnersPage },
+              { path: 'partners/new', Component: PartnerNewPage },
+              { path: 'partners/:id', Component: PartnerDetailPage },
+              { path: 'partners/:id/edit', Component: PartnerEditPage },
+              { path: 'members', Component: MembersPage },
+            ],
+          },
           { path: 'settings', Component: SettingsPage },
         ],
       },

@@ -76,3 +76,26 @@ test('소속이 하나면 회사 바꾸기를 보이지 않는다', async ({ pag
   await expect(page.getByRole('menuitem', { name: '로그아웃' })).toBeVisible();
   await expect(page.getByRole('menuitemradio')).toHaveCount(0);
 });
+
+test('재직 중인 회사가 없으면 회사 화면 대신 안내를 보이고, 설정은 쓸 수 있다', async ({ page }) => {
+  let partnersCalled = false;
+  await mockApi(page, {
+    'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
+    'GET /auth/me': json({ ...ME, memberships: [] }),
+    'GET /partners': (route) => {
+      partnersCalled = true;
+      return route.fulfill({ json: { items: [], total: 0, page: 1, size: 20 } });
+    },
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '소속된 회사가 없어요' })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(ME.name) })).toContainText(ME.email);
+
+  await page.goto('/partners');
+  await expect(page.getByRole('heading', { name: '소속된 회사가 없어요' })).toBeVisible();
+  expect(partnersCalled).toBe(false);
+
+  await page.getByRole('link', { name: '설정' }).click();
+  await expect(page.getByRole('heading', { name: '소속된 회사가 없어요' })).toHaveCount(0);
+});
