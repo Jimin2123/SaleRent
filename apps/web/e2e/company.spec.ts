@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test';
+
+import { ACCESS_TOKEN, json, ME, mockApi } from './mockApi.ts';
+
+test('로그인하면 이후 요청에 현재 회사 id를 붙인다', async ({ page }) => {
+  let companyHeader: string | undefined;
+  await mockApi(page, {
+    'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
+    'POST /auth/logout': (route) => {
+      companyHeader = route.request().headers()['x-company-id'];
+      return route.fulfill({ status: 204 });
+    },
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: new RegExp(ME.name) }).click();
+  await page.getByRole('menuitem', { name: '로그아웃' }).click();
+
+  await expect(page.getByRole('banner').getByRole('button', { name: '로그인' })).toBeVisible();
+  expect(companyHeader).toBe(ME.memberships[0].company.id);
+});
+
+test('로그인 전 요청에는 회사 id를 붙이지 않는다', async ({ page }) => {
+  let companyHeader: string | undefined = 'not-called';
+  await mockApi(page, {
+    'POST /auth/refresh': (route) => {
+      companyHeader = route.request().headers()['x-company-id'];
+      return route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
+    },
+  });
+
+  await page.goto('/');
+
+  await expect(page.getByRole('banner').getByRole('button', { name: '로그인' })).toBeVisible();
+  expect(companyHeader).toBeUndefined();
+});
