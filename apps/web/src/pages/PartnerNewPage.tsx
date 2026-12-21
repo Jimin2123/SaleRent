@@ -107,7 +107,8 @@ function PartnerNewPage() {
   };
 
   return (
-    <div className="space-y-4">
+    // 폼 화면은 입력 칸이 지나치게 길어지지 않게 최대 1024px로 가운데 둔다
+    <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader title="거래처 등록" description="이름과 구분, 거래처 종류만 넣어도 등록돼요" />
 
       <form onSubmit={handleSubmit} noValidate>
