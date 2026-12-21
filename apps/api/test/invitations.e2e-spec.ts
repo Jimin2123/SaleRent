@@ -311,5 +311,25 @@ describe('직원 초대 (e2e)', () => {
       const member = await prisma.companyMember.findUniqueOrThrow({ where: { id: left.id } });
       expect(member).toMatchObject({ status: 'ACTIVE', role: 'STAFF', leftAt: null });
     });
+
+    it('어느 회사에도 재직 중이 아닌 사람도 로그인해서 다른 회사 초대를 수락한다', async () => {
+      const a = await newCompany();
+      const email = `ex-${randomUUID()}@example.com`;
+      const first = await invite(a.token, a.companyId, email);
+      await signupByInvitation(first.linkToken).expect(201);
+      await prisma.companyMember.updateMany({
+        where: { companyId: a.companyId, user: { email } },
+        data: { status: 'LEFT', leftAt: new Date() },
+      });
+      const b = await newCompany();
+      const second = await invite(b.token, b.companyId, email);
+
+      const login = await api('post', '/auth/login').send({ email, password: 'password1234' }).expect(200);
+      const token = (login.body as { accessToken: string }).accessToken;
+      await api('post', '/invitation-links/accept', token).send({ token: second.linkToken }).expect(200);
+
+      const me = await api('get', '/auth/me', token).expect(200);
+      expect(me.body).toMatchObject({ memberships: [{ company: { id: b.companyId } }] });
+    });
   });
 });

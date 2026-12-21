@@ -152,13 +152,11 @@ export class AuthService {
     return existing !== null;
   }
 
-  // 사용자가 활성 상태이고 활성 소속이 하나 이상 있어야 로그인·재발급할 수 있다
+  // 사용자가 활성 상태여야 로그인·재발급할 수 있다
+  // 재직 중인 회사가 없어도 로그인은 된다 (퇴사자가 다른 회사 초대를 수락할 수 있게). 회사 데이터는 CompanyGuard가 막는다
   async assertCanSignIn(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { status: true, _count: { select: { memberships: { where: { status: 'ACTIVE' } } } } },
-    });
-    if (!user || user.status !== 'ACTIVE' || user._count.memberships === 0) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
+    if (!user || user.status !== 'ACTIVE') {
       throw new ForbiddenException('사용할 수 없는 계정입니다');
     }
   }

@@ -115,17 +115,26 @@ describe('로그인·토큰·내 정보 (e2e)', () => {
     expect(wrong.body.message).toBe(unknown.body.message);
   });
 
-  it('정지된 사용자와 활성 소속이 없는 사용자는 로그인할 수 없다 (403)', async () => {
+  it('정지된 사용자는 로그인할 수 없다 (403)', async () => {
     const suspended = await newOwner();
     await prisma.user.updateMany({ where: { email: suspended }, data: { status: 'SUSPENDED' } });
     await login(suspended).expect(403);
+  });
 
-    const noMembership = await newOwner();
-    await prisma.companyMember.updateMany({
-      where: { user: { email: noMembership } },
-      data: { status: 'SUSPENDED' },
-    });
-    await login(noMembership).expect(403);
+  it('재직 중인 회사가 없어도 로그인은 되지만, 회사 데이터는 볼 수 없다', async () => {
+    const email = await newOwner();
+    const { companyId } = await prisma.companyMember.findFirstOrThrow({ where: { user: { email } } });
+    await prisma.companyMember.updateMany({ where: { user: { email } }, data: { status: 'SUSPENDED' } });
+
+    const res = await login(email).expect(200);
+    const token = (res.body as { accessToken: string }).accessToken;
+    const me = await http('get', '/me').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(me.body).toMatchObject({ memberships: [] });
+    await request(app.getHttpServer() as App)
+      .get('/api/v1/partners')
+      .set('Authorization', `Bearer ${token}`)
+      .set('X-Company-Id', companyId)
+      .expect(403);
   });
 
   it('액세스 토큰이 없거나 잘못되면 내 정보는 401', async () => {
