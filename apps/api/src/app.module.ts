@@ -13,6 +13,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { envValidationSchema } from './configs/env.config.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { PartnersModule } from './partners/partners.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RedisService } from './redis/redis.service.js';
@@ -32,6 +33,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PrismaModule,
     RedisModule,
     AuthModule,
+    PartnersModule,
 
     // 요청 제한: 기본은 IP당 1분에 100회. 더 엄격한 경로는 @Throttle로 덮어쓴다
     // 카운트는 Redis에 둬서 서버가 여러 대여도 하나로 센다
