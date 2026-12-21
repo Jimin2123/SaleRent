@@ -4,7 +4,6 @@ import { ACCESS_TOKEN, json, ME, mockApi } from './mockApi.ts';
 
 const PRODUCT = {
   id: 'toner-1',
-  code: 'TN-K',
   name: '검정 토너',
   spec: 'C3530용',
   unit: '개',
@@ -45,7 +44,7 @@ test('재고 현황에 수량이 보이고 검색·필터 조건으로 다시 �
   await page.goto('/');
   await page.getByRole('link', { name: '재고' }).click();
   const row = page.getByRole('row', { name: /검정 토너/ });
-  await expect(row).toContainText('TN-K');
+  await expect(row).toContainText('C3530용');
   await expect(row).toContainText('소모품 > 토너');
   await expect(row).toContainText('1,200개');
 

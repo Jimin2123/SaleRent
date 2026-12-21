@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ASSET_STATUS_LABEL, dateOnly, type AssetList } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import type { Product } from '@/api/products';
+import { productLabel, type Product } from '@/api/products';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
@@ -86,7 +86,7 @@ function AssetsPage() {
           <option value="">모든 품목</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>
-              {`${p.code} · ${p.name}`}
+              {productLabel(p)}
             </option>
           ))}
         </select>
@@ -153,7 +153,7 @@ function AssetsPage() {
                       </td>
                       <td className="px-4 py-3">
                         {a.product.name}
-                        <span className="ml-2 text-slate-500">{a.product.code}</span>
+                        {a.product.spec && <span className="ml-2 text-slate-500">{a.product.spec}</span>}
                       </td>
                       <td className="px-4 py-3 text-slate-500">{a.serialNo ?? '—'}</td>
                       <td className="px-4 py-3 text-slate-500">{dateOnly(a.purchasedAt) ?? '—'}</td>

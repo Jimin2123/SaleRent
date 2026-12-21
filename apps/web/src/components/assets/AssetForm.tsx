@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { dateOnly, type Asset, type AssetInput } from '@/api/assets';
 import { apiErrorMessage } from '@/api/error';
 import type { Partner } from '@/api/partners';
-import type { Product } from '@/api/products';
+import { productLabel, type Product } from '@/api/products';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
@@ -109,7 +109,7 @@ function AssetForm({ initial, defaultProductId = '', submitLabel, cancelTo, onSu
       <Card>
         <FormSection title="장비" description={initial ? '품목은 바꿀 수 없어요' : '품목은 필수, 나머지는 선택'}>
           {initial ? (
-            <TextField label="품목" value={`${initial.product.code} · ${initial.product.name}`} readOnly />
+            <TextField label="품목" value={productLabel(initial.product)} readOnly />
           ) : (
             <label className="block space-y-2">
               <span className="block text-sm leading-none font-medium text-slate-950">
@@ -125,7 +125,7 @@ function AssetForm({ initial, defaultProductId = '', submitLabel, cancelTo, onSu
                 <option value="">품목 선택</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {`${p.code} · ${p.name}`}
+                    {productLabel(p)}
                   </option>
                 ))}
               </select>

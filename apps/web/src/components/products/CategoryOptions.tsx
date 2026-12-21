@@ -2,15 +2,13 @@ import type { ProductCategoryTree } from '@/api/products';
 
 interface CategoryOptionsProps {
   categories: ProductCategoryTree[];
-  // 사용 중지한 분류도 보일지 (목록 필터는 보이고, 새 품목 선택지는 숨긴다)
+  // 사용 중지한 분류도 보일지
   includeInactive?: boolean;
-  // 사용 중지했어도 남겨 둘 분류 (수정 중인 품목의 지금 분류)
-  keepId?: string;
 }
 
 // <select> 안에 대분류와 그 밑 중분류를 들여 써서 나열한다. 대분류도 고를 수 있다
-function CategoryOptions({ categories, includeInactive = false, keepId }: CategoryOptionsProps) {
-  const visible = (c: { id: string; isActive: boolean }) => includeInactive || c.isActive || c.id === keepId;
+function CategoryOptions({ categories, includeInactive = false }: CategoryOptionsProps) {
+  const visible = (c: { isActive: boolean }) => includeInactive || c.isActive;
   return categories.flatMap((top) => [
     visible(top) && (
       <option key={top.id} value={top.id}>

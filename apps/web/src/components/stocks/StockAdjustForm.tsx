@@ -10,6 +10,7 @@ interface StockAdjustFormProps {
   // ADJUSTMENT: 실제 수량을 받아 차이만큼 맞춘다, DISPOSAL: 폐기 수량을 받는다
   reason: 'ADJUSTMENT' | 'DISPOSAL';
   current: number;
+  // 단위가 없는 품목이면 빈 문자열
   unit: string;
   onDone: () => void;
   onCancel: () => void;
@@ -67,7 +68,7 @@ function StockAdjustForm({ productId, reason, current, unit, onDone, onCancel }:
             name="quantity"
             aria-label={isAdjust ? '실제 수량' : '폐기 수량'}
             inputMode="numeric"
-            placeholder={isAdjust ? `실제 수량 (${unit})` : `폐기 수량 (${unit})`}
+            placeholder={unit ? `${isAdjust ? '실제' : '폐기'} 수량 (${unit})` : `${isAdjust ? '실제' : '폐기'} 수량`}
             error={quantityError}
             onChange={() => setQuantityError('')}
             autoFocus

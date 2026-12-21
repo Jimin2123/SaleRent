@@ -10,6 +10,7 @@ import {
   type StatusAction,
 } from '@/api/assets';
 import { api } from '@/api/client';
+import { productLabel } from '@/api/products';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
 import ReasonForm from '@/components/assets/ReasonForm';
 import PageHeader from '@/components/layout/PageHeader';
@@ -53,7 +54,7 @@ function AssetDetailPage() {
     <div className="space-y-4">
       <PageHeader
         title={asset.assetNo}
-        description={`${asset.product.code} · ${asset.product.name}`}
+        description={productLabel(asset.product)}
         actions={
           <>
             <span className="flex items-center">
@@ -96,7 +97,7 @@ function AssetDetailPage() {
         <InfoList
           items={[
             ['관리번호', asset.assetNo],
-            ['품목', `${asset.product.code} · ${asset.product.name}`],
+            ['품목', productLabel(asset.product)],
             ['시리얼', asset.serialNo],
             ['등록일', new Date(asset.createdAt).toLocaleDateString('ko-KR')],
             ['매입일', dateOnly(asset.purchasedAt)],

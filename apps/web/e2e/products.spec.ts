@@ -16,7 +16,6 @@ const CATEGORIES = [
 
 const PRODUCT = {
   id: 'product-1',
-  code: 'MFP-C3530',
   name: '컬러 복합기',
   spec: 'A3 / 35ppm',
   productType: 'EQUIPMENT',
@@ -31,9 +30,20 @@ const PRODUCT = {
   category: { id: 'cat-color', name: '컬러', parent: { id: 'cat-mfp', name: '복합기' } },
 };
 
+// 분류 키워드 검색: 이름이나 대분류 이름에 키워드가 든 사용 중인 분류
+const SEARCHABLE = [
+  { id: 'cat-mfp', name: '복합기', parent: null },
+  { id: 'cat-color', name: '컬러', parent: { id: 'cat-mfp', name: '복합기' } },
+];
+const searchCategories = (route: Route) => {
+  const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+  return route.fulfill({ json: SEARCHABLE.filter((c) => c.name.includes(q) || c.parent?.name.includes(q)) });
+};
+
 const loggedIn = {
   'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
   'GET /product-categories': json(CATEGORIES),
+  'GET /product-categories/search': searchCategories,
 };
 
 const staff = { 'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }) };
@@ -56,7 +66,7 @@ test('목록에 품목이 보이고 검색·필터 조건으로 다시 부른다
   await page.getByRole('link', { name: '품목' }).click();
 
   const row = page.getByRole('row', { name: /컬러 복합기/ });
-  await expect(row).toContainText('MFP-C3530');
+  await expect(row).toContainText('A3 / 35ppm');
   await expect(row).toContainText('복합기 > 컬러');
   await expect(row).toContainText('장비');
   await expect(row).toContainText('한 대씩');
@@ -89,19 +99,24 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
 
   await page.goto('/products');
   await page.getByRole('link', { name: '품목 등록' }).click();
-  // 새 품목에는 사용 중지한 분류를 고를 수 없다
-  await expect(page.getByLabel(/^분류/).locator('option', { hasText: '팩스' })).toHaveCount(0);
-  await page.getByLabel(/^코드/).fill(' MFP-C3530 ');
-  await page.getByLabel(/^품목명/).fill('컬러 복합기');
-  await page.getByLabel(/^분류/).selectOption('cat-color');
+  await page.getByLabel(/^품목명/).fill(' 컬러 복합기 ');
+  // 키워드를 넣고 엔터를 누르면 맞는 분류가 뜨고, 폼은 제출되지 않는다
+  await page.getByLabel(/^분류/).fill('복합기');
+  await page.getByLabel(/^분류/).press('Enter');
+  await expect(page.getByRole('list', { name: '찾은 분류' }).getByRole('button')).toHaveText([
+    '복합기',
+    '복합기 > 컬러',
+  ]);
+  await page.getByRole('button', { name: '복합기 > 컬러' }).click();
+  await expect(page.getByText('복합기 > 컬러')).toBeVisible();
   await page.getByLabel('규격').fill('A3 / 35ppm');
+  await page.getByLabel('단위').fill('대');
   await page.getByText('판매', { exact: true }).click();
   await page.getByLabel('기본 판매가 (원)').fill('1500000');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/products');
   expect(body).toEqual({
-    code: 'MFP-C3530',
     name: '컬러 복합기',
     categoryId: 'cat-color',
     productType: 'EQUIPMENT',
@@ -136,42 +151,63 @@ test('소모품은 수량 관리로 바뀌고 렌탈을 고를 수 없다', asyn
   await expect(page.getByRole('radio', { name: '수량' })).toBeHidden();
   await page.getByText('소모품', { exact: true }).click();
 
-  await page.getByLabel(/^코드/).fill('TN-K');
   await page.getByLabel(/^품목명/).fill('검정 토너');
-  await page.getByLabel(/^분류/).selectOption('cat-mfp');
-  await page.getByLabel(/^단위/).fill('개');
+  await page.getByLabel(/^분류/).fill('복합기');
+  await page.getByLabel(/^분류/).press('Enter');
+  await page.getByRole('button', { name: '복합기', exact: true }).click();
   await page.getByText('판매', { exact: true }).click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/products');
   expect(body).toMatchObject({ productType: 'CONSUMABLE', trackingType: 'QUANTITY', isRentable: false });
+  // 단위는 비우면 보내지 않는다
+  expect(body).not.toHaveProperty('unit');
 });
 
-test('빠진 칸은 그 칸 아래에 알리고, 코드가 겹치면 코드 칸에 알린다', async ({ page }) => {
-  const calls = await mockApi(page, {
-    ...loggedIn,
-    'POST /products': json({ message: '같은 코드의 품목이 이미 있습니다' }, 409),
-  });
+test('빠진 칸은 그 칸 아래에 알리고, 고치면 지운다', async ({ page }) => {
+  const calls = await mockApi(page, loggedIn);
 
   await page.goto('/products/new');
   await page.getByText('렌탈', { exact: true }).click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
-  const code = page.getByLabel(/^코드/);
-  await expect(code).toHaveAccessibleDescription('코드를 입력하세요');
-  await expect(code).toBeFocused();
-  await expect(page.getByLabel(/^품목명/)).toHaveAccessibleDescription('품목명을 입력하세요');
-  await expect(page.getByText('분류를 고르세요')).toBeVisible();
+  const name = page.getByLabel(/^품목명/);
+  await expect(name).toHaveAccessibleDescription('품목명을 입력하세요');
+  await expect(name).toBeFocused();
+  await expect(page.getByLabel(/^분류/)).toHaveAccessibleDescription('분류를 고르세요');
   await expect(page.getByText('렌탈과 판매 중 하나 이상 고르세요')).toBeVisible();
   expect(calls).not.toContain('POST /products');
 
-  await code.fill('MFP-C3530');
-  await expect(code).not.toHaveAttribute('aria-invalid');
-  await page.getByLabel(/^품목명/).fill('컬러 복합기');
-  await page.getByLabel(/^분류/).selectOption('cat-mfp');
-  await page.getByText('렌탈', { exact: true }).click();
-  await page.getByRole('button', { name: '등록', exact: true }).click();
-  await expect(code).toHaveAccessibleDescription('같은 코드의 품목이 이미 있습니다');
+  await name.fill('컬러 복합기');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await page.getByLabel(/^분류/).fill('컬러');
+  await page.getByLabel(/^분류/).press('Enter');
+  await page.getByRole('button', { name: '복합기 > 컬러' }).click();
+  await expect(page.getByText('분류를 고르세요')).toHaveCount(0);
+});
+
+test('맞는 분류가 없으면 키워드로 새 분류를 만들어 바로 고른다', async ({ page }) => {
+  let created: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    ...staff,
+    'POST /product-categories': (route: Route) => {
+      created = bodyOf(route);
+      return route.fulfill({ status: 201, json: { id: 'cat-printer', name: '프린터', parentId: null } });
+    },
+  });
+
+  await page.goto('/products/new');
+  await page.getByLabel(/^분류/).fill('프린터');
+  await page.getByLabel(/^분류/).press('Enter');
+  await expect(page.getByText('맞는 분류가 없어요')).toBeVisible();
+  await page.getByRole('button', { name: "'프린터' 새 분류로 등록" }).click();
+  await expect.poll(() => created).toEqual({ name: '프린터' });
+  await expect(page.getByText('프린터', { exact: true })).toBeVisible();
+
+  // 바꾸기를 누르면 다시 찾을 수 있다
+  await page.getByRole('button', { name: '분류 바꾸기' }).click();
+  await expect(page.getByLabel(/^분류/)).toHaveValue('');
 });
 
 test('수정 화면에서 저장하고, 매니저 이상은 단종 처리할 수 있다', async ({ page }) => {
@@ -193,8 +229,8 @@ test('수정 화면에서 저장하고, 매니저 이상은 단종 처리할 수
 
   await page.goto('/products');
   await page.getByRole('link', { name: '컬러 복합기' }).click();
-  await expect(page.getByLabel(/^코드/)).toHaveValue('MFP-C3530');
-  await expect(page.getByLabel(/^분류/)).toHaveValue('cat-color');
+  await expect(page.getByLabel(/^품목명/)).toHaveValue('컬러 복합기');
+  await expect(page.getByText('복합기 > 컬러', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: '단종 처리' }).click();
   await expect.poll(() => statuses).toEqual(['DISCONTINUED']);
@@ -209,7 +245,7 @@ test('직원에게는 단종 버튼이 보이지 않는다', async ({ page }) =>
   await mockApi(page, { ...loggedIn, ...staff, 'GET /products/product-1': json(PRODUCT) });
 
   await page.goto('/products/product-1/edit');
-  await expect(page.getByLabel(/^코드/)).toHaveValue('MFP-C3530');
+  await expect(page.getByLabel(/^품목명/)).toHaveValue('컬러 복합기');
   await expect(page.getByRole('button', { name: '단종 처리' })).toHaveCount(0);
 });
 
@@ -261,11 +297,13 @@ test('분류 관리에서 대분류·중분류를 추가하고 사용 중지한�
   ]);
 });
 
-test('직원은 분류를 보기만 한다', async ({ page }) => {
+test('직원은 분류를 만들 수 있지만 고치거나 사용 중지할 수 없다', async ({ page }) => {
   await mockApi(page, { ...loggedIn, ...staff });
 
   await page.goto('/products/categories');
   await expect(page.getByRole('row', { name: /컬러/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ 대분류' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ 대분류' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ 중분류' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: '수정' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '사용 중지' })).toHaveCount(0);
 });

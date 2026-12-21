@@ -2,7 +2,7 @@ import { expect, test, type Route } from '@playwright/test';
 
 import { ACCESS_TOKEN, json, ME, mockApi } from './mockApi.ts';
 
-const PRODUCT = { id: 'product-1', code: 'MFP-1', name: '컬러 복합기' };
+const PRODUCT = { id: 'product-1', name: '컬러 복합기', spec: 'A3' };
 
 const ASSET = {
   id: 'asset-1',
@@ -135,7 +135,7 @@ test('수정하면 비운 칸은 null로 보내고 상세로 돌아간다', asyn
   });
 
   await page.goto('/assets/asset-1/edit');
-  await expect(page.getByLabel('품목')).toHaveValue('MFP-1 · 컬러 복합기');
+  await expect(page.getByLabel('품목')).toHaveValue('컬러 복합기 (A3)');
   await expect(page.getByLabel('매입일')).toHaveValue('2025-03-02');
   await page.getByLabel('시리얼').fill('');
   await page.getByRole('button', { name: '저장', exact: true }).click();
