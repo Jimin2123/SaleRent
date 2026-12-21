@@ -13,6 +13,10 @@ import PartnerDetailPage from '@/pages/PartnerDetailPage';
 import PartnerEditPage from '@/pages/PartnerEditPage';
 import PartnerNewPage from '@/pages/PartnerNewPage';
 import PartnersPage from '@/pages/PartnersPage';
+import ProductCategoriesPage from '@/pages/ProductCategoriesPage';
+import ProductEditPage from '@/pages/ProductEditPage';
+import ProductNewPage from '@/pages/ProductNewPage';
+import ProductsPage from '@/pages/ProductsPage';
 import RegisterPage from '@/pages/RegisterPage';
 import SettingsPage from '@/pages/SettingsPage';
 import SocialCallbackPage from '@/pages/SocialCallbackPage';
@@ -49,6 +53,10 @@ export const router = createBrowserRouter([
               { path: 'partners/new', Component: PartnerNewPage },
               { path: 'partners/:id', Component: PartnerDetailPage },
               { path: 'partners/:id/edit', Component: PartnerEditPage },
+              { path: 'products', Component: ProductsPage },
+              { path: 'products/new', Component: ProductNewPage },
+              { path: 'products/categories', Component: ProductCategoriesPage },
+              { path: 'products/:id/edit', Component: ProductEditPage },
               { path: 'members', Component: MembersPage },
             ],
           },
