@@ -186,6 +186,19 @@ test('빠진 칸은 그 칸 아래에 알리고, 고치면 지운다', async ({ 
   await expect(page.getByText('분류를 고르세요')).toHaveCount(0);
 });
 
+test('빈 칸에서 엔터를 누르면 분류 전체가 뜨고 새로 만들기는 없다', async ({ page }) => {
+  await mockApi(page, loggedIn);
+
+  await page.goto('/products/new');
+  await page.getByLabel(/^분류/).press('Enter');
+  await expect(page.getByRole('list', { name: '찾은 분류' }).getByRole('button')).toHaveText([
+    '복합기',
+    '복합기 > 컬러',
+  ]);
+  await page.getByRole('button', { name: '복합기', exact: true }).click();
+  await expect(page.getByText('복합기', { exact: true })).toBeVisible();
+});
+
 test('맞는 분류가 없으면 키워드로 새 분류를 만들어 바로 고른다', async ({ page }) => {
   let created: Record<string, unknown> | undefined;
   await mockApi(page, {
