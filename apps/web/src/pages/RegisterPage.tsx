@@ -1,14 +1,17 @@
 import { isAxiosError } from 'axios';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { socialProviderLabel } from '@/api/social';
+import ChoiceOption from '@/components/form/ChoiceOption';
+import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
 import Button from '@/components/ui/Button';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 import { useAuthStore } from '@/stores/authStore';
+import { formatBusinessRegistrationNo } from '@/utils/format';
 
 // POST /auth/social/signup/prefill 응답. 이메일은 제공자가 확인한 것만 온다
 interface SocialPrefill {
@@ -162,8 +165,8 @@ function RegisterPage() {
                 사업자 구분 <span className="text-red-500">*</span>
               </legend>
               <div className="grid grid-cols-2 gap-2">
-                <CompanyTypeOption value="INDIVIDUAL" label="개인사업자" />
-                <CompanyTypeOption value="CORPORATION" label="법인사업자" />
+                <ChoiceOption type="radio" name="companyType" value="INDIVIDUAL" label="개인사업자" required />
+                <ChoiceOption type="radio" name="companyType" value="CORPORATION" label="법인사업자" required />
               </div>
             </fieldset>
             <div className="grid grid-cols-2 gap-4">
@@ -254,40 +257,6 @@ function RegisterPage() {
   );
 }
 
-interface FormSectionProps {
-  title: string;
-  description: string;
-  children: ReactNode;
-}
-
-// 왼쪽에 섹션 제목·설명, 오른쪽에 입력 칸을 두는 한 줄
-function FormSection({ title, description, children }: FormSectionProps) {
-  return (
-    <section className="grid gap-6 border-b border-slate-200 py-8 first:pt-0 md:grid-cols-[220px_1fr]">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-950">{title}</h3>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
-      </div>
-      <div className="space-y-4">{children}</div>
-    </section>
-  );
-}
-
-interface CompanyTypeOptionProps {
-  value: 'INDIVIDUAL' | 'CORPORATION';
-  label: string;
-}
-
-// 사업자 구분 라디오를 버튼처럼 보이게 한 선택지
-function CompanyTypeOption({ value, label }: CompanyTypeOptionProps) {
-  return (
-    <label className="flex h-10 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-sm font-medium text-slate-950 hover:bg-slate-100 has-checked:border-indigo-500 has-checked:bg-indigo-50 has-checked:text-indigo-600 has-focus-visible:ring-2 has-focus-visible:ring-indigo-500 has-focus-visible:ring-offset-2">
-      <input type="radio" name="companyType" value={value} required className="sr-only" />
-      {label}
-    </label>
-  );
-}
-
 // 서버에 보내기 전에 빠진 값과 형식을 확인한다. 문제가 있으면 첫 번째 오류 문구를 돌려준다
 // 소셜 가입은 이메일·비밀번호를 받지 않는다
 function validate(form: FormData, businessRegistrationNo: string, postcode: PostcodeResult, social: boolean) {
@@ -313,11 +282,6 @@ function signupErrorMessage(err: unknown) {
     return '가입 시간이 지났습니다. 소셜 로그인을 다시 해 주세요';
   }
   return apiErrorMessage(err, '입력한 내용을 다시 확인하세요');
-}
-
-// 숫자 10자리를 123-45-67890 형태로 나눈다 (입력 중이면 있는 만큼만)
-function formatBusinessRegistrationNo(digits: string) {
-  return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5, 10)].filter(Boolean).join('-');
 }
 
 export default RegisterPage;
