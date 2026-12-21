@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 import { PartnerStatus } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
@@ -20,6 +20,11 @@ export class ListPartnersDto {
   @IsOptional()
   @IsEnum(PartnerStatus)
   status?: PartnerStatus;
+
+  // 이 직원(회사 멤버 id)이 담당하는 거래처만
+  @IsOptional()
+  @IsUUID()
+  managerMemberId?: string;
 
   @IsOptional()
   @IsInt()

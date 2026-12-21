@@ -60,7 +60,7 @@ describe('거래처·담당자·장소 (e2e)', () => {
     return { token: (res.body as { accessToken: string }).accessToken, companyId: member.companyId };
   }
 
-  // 회사에 직원을 넣고 그 직원의 액세스 토큰을 돌려준다 (초대 API가 아직 없어 DB에 직접 넣는다)
+  // 회사에 직원을 넣고 그 직원의 액세스 토큰을 돌려준다 (초대 과정 없이 DB에 직접 넣는다)
   async function newMember(companyId: string, role: MemberRole) {
     const user = await prisma.user.create({ data: { name: '이직원', email: `staff-${randomUUID()}@example.com` } });
     userIds.push(user.id);
@@ -432,6 +432,77 @@ describe('거래처·담당자·장소 (e2e)', () => {
         contacts: [{ name: '이원장' }, { name: '김실장' }],
         sites: [{ name: '본관' }],
       });
+    });
+  });
+
+  describe('담당 직원', () => {
+    // 직원을 넣고 회사 멤버 id를 돌려준다
+    async function memberId(companyId: string, role: MemberRole = 'STAFF') {
+      await newMember(companyId, role);
+      const member = await prisma.companyMember.findFirstOrThrow({
+        where: { companyId, role },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      return member.id;
+    }
+
+    it('등록·수정 때 담당 직원을 정하고 비우며, 목록·상세에 이름이 보인다', async () => {
+      const { token, companyId } = await newCompany();
+      const staffId = await memberId(companyId);
+      const partner = await createPartner(token, companyId, {
+        partyType: 'INDIVIDUAL',
+        name: '홍길동',
+        managerMemberId: staffId,
+      });
+      expect(partner).toMatchObject({ managerMember: { id: staffId, status: 'ACTIVE', user: { name: '이직원' } } });
+
+      const list = await call('get', '/partners', token, companyId).expect(200);
+      expect(list.body).toMatchObject({ items: [{ managerMember: { user: { name: '이직원' } } }] });
+
+      await call('patch', `/partners/${partner.id}`, token, companyId).send({ managerMemberId: null }).expect(200);
+      const detail = await call('get', `/partners/${partner.id}`, token, companyId).expect(200);
+      expect(detail.body).toMatchObject({ managerMemberId: null, managerMember: null });
+    });
+
+    it('담당 직원으로 목록을 거른다', async () => {
+      const { token, companyId } = await newCompany();
+      const staffId = await memberId(companyId);
+      await createPartner(token, companyId, { partyType: 'INDIVIDUAL', name: '맡은곳', managerMemberId: staffId });
+      await createPartner(token, companyId, { partyType: 'INDIVIDUAL', name: '안맡은곳' });
+
+      const res = await call('get', `/partners?managerMemberId=${staffId}`, token, companyId).expect(200);
+      expect((res.body as { items: { name: string }[] }).items.map((p) => p.name)).toEqual(['맡은곳']);
+    });
+
+    it('다른 회사 직원이나 정지·퇴사한 직원은 담당으로 정할 수 없다', async () => {
+      const { token, companyId } = await newCompany();
+      const other = await newCompany();
+      const otherStaffId = await memberId(other.companyId);
+      const suspendedId = await memberId(companyId);
+      await prisma.companyMember.update({ where: { id: suspendedId }, data: { status: 'SUSPENDED' } });
+      const partner = await createPartner(token, companyId, { partyType: 'INDIVIDUAL', name: '홍길동' });
+
+      for (const id of [otherStaffId, suspendedId]) {
+        await call('post', '/partners', token, companyId)
+          .send({ partyType: 'INDIVIDUAL', name: '실패', managerMemberId: id })
+          .expect(400);
+        await call('patch', `/partners/${partner.id}`, token, companyId).send({ managerMemberId: id }).expect(400);
+      }
+    });
+
+    it('정지된 담당 직원도 이름은 계속 보인다', async () => {
+      const { token, companyId } = await newCompany();
+      const staffId = await memberId(companyId);
+      const partner = await createPartner(token, companyId, {
+        partyType: 'INDIVIDUAL',
+        name: '홍길동',
+        managerMemberId: staffId,
+      });
+      await prisma.companyMember.update({ where: { id: staffId }, data: { status: 'SUSPENDED' } });
+
+      const res = await call('get', `/partners/${partner.id}`, token, companyId).expect(200);
+      expect(res.body).toMatchObject({ managerMember: { status: 'SUSPENDED', user: { name: '이직원' } } });
     });
   });
 });
