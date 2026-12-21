@@ -16,7 +16,7 @@ function randomIp() {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
 }
 
-describe('거래처 등록·조회·수정 (e2e)', () => {
+describe('거래처·담당자·장소 (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let tokens: TokenService;
@@ -84,6 +84,8 @@ describe('거래처 등록·조회·수정 (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.partnerContact.deleteMany({ where: { companyId: { in: companyIds } } });
+    await prisma.partnerSite.deleteMany({ where: { companyId: { in: companyIds } } });
     await prisma.partner.deleteMany({ where: { companyId: { in: companyIds } } });
     await prisma.companyMember.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.company.deleteMany({ where: { id: { in: companyIds } } });
@@ -270,6 +272,129 @@ describe('거래처 등록·조회·수정 (e2e)', () => {
         a.companyId,
       ).expect(200);
       expect(res.body).toEqual([{ id: mine.id, name: '한빛상사', status: 'ACTIVE' }]);
+    });
+  });
+
+  describe('담당자', () => {
+    async function setup() {
+      const { token, companyId } = await newCompany();
+      const partner = await createPartner(token, companyId, { partyType: 'BUSINESS', name: '한빛학원' });
+      const base = `/partners/${partner.id}/contacts`;
+      const add = async (body: Record<string, unknown>) => {
+        const res = await call('post', base, token, companyId).send(body).expect(201);
+        return res.body as { id: string } & Record<string, unknown>;
+      };
+      const primaryIds = async () => {
+        const res = await call('get', base, token, companyId).expect(200);
+        return (res.body as { id: string; isPrimary: boolean }[]).filter((c) => c.isPrimary).map((c) => c.id);
+      };
+      return { token, companyId, partner, base, add, primaryIds };
+    }
+
+    it('등록하고 목록은 대표가 먼저 나온다', async () => {
+      const { token, companyId, base, add } = await setup();
+      const a = await add({ name: ' 김실장 ', title: '행정실장' });
+      const b = await add({ name: '이원장', isPrimary: true });
+      expect(a).toMatchObject({ name: '김실장', isPrimary: false, isActive: true });
+      const res = await call('get', base, token, companyId).expect(200);
+      expect((res.body as { id: string }[]).map((c) => c.id)).toEqual([b.id, a.id]);
+    });
+
+    it('다른 사람을 대표로 정하면 기존 대표는 해제된다', async () => {
+      const { token, companyId, base, add, primaryIds } = await setup();
+      const a = await add({ name: '김실장', isPrimary: true });
+      const b = await add({ name: '이원장', isPrimary: true });
+      expect(await primaryIds()).toEqual([b.id]);
+      await call('patch', `${base}/${a.id}`, token, companyId).send({ isPrimary: true }).expect(200);
+      expect(await primaryIds()).toEqual([a.id]);
+    });
+
+    it('비활성으로 바꾸면 대표에서 빠지고, 비활성은 대표가 될 수 없다', async () => {
+      const { token, companyId, base, add, primaryIds } = await setup();
+      const a = await add({ name: '김실장', isPrimary: true });
+      const res = await call('patch', `${base}/${a.id}`, token, companyId).send({ isActive: false }).expect(200);
+      expect(res.body).toMatchObject({ isActive: false, isPrimary: false });
+      expect(await primaryIds()).toEqual([]);
+      await call('patch', `${base}/${a.id}`, token, companyId).send({ isPrimary: true }).expect(400);
+      await call('patch', `${base}/${a.id}`, token, companyId).send({ isActive: true, isPrimary: true }).expect(200);
+      expect(await primaryIds()).toEqual([a.id]);
+    });
+
+    it('이름을 비우면 400, 선택 항목은 null로 비운다', async () => {
+      const { token, companyId, base, add } = await setup();
+      await call('post', base, token, companyId).send({ name: ' ' }).expect(400);
+      const a = await add({ name: '김실장', phone: '010-1111-2222' });
+      await call('patch', `${base}/${a.id}`, token, companyId).send({ name: null }).expect(400);
+      const res = await call('patch', `${base}/${a.id}`, token, companyId).send({ phone: null }).expect(200);
+      expect(res.body).toMatchObject({ name: '김실장', phone: null });
+    });
+
+    it('다른 회사 거래처의 담당자는 보거나 고칠 수 없다', async () => {
+      const { base, add } = await setup();
+      const a = await add({ name: '김실장' });
+      const other = await newCompany();
+      await call('get', base, other.token, other.companyId).expect(404);
+      await call('post', base, other.token, other.companyId).send({ name: '침입' }).expect(404);
+      await call('patch', `${base}/${a.id}`, other.token, other.companyId).send({ name: '바꿈' }).expect(404);
+    });
+
+    it('다른 거래처 경로로는 담당자를 고칠 수 없다', async () => {
+      const { token, companyId, add } = await setup();
+      const a = await add({ name: '김실장' });
+      const another = await createPartner(token, companyId, { partyType: 'INDIVIDUAL', name: '홍길동' });
+      await call('patch', `/partners/${another.id}/contacts/${a.id}`, token, companyId)
+        .send({ name: '바꿈' })
+        .expect(404);
+    });
+  });
+
+  describe('장소', () => {
+    it('등록·목록·수정하고 비활성으로 바꿀 수 있다', async () => {
+      const { token, companyId } = await newCompany();
+      const partner = await createPartner(token, companyId, { partyType: 'BUSINESS', name: '한빛학원' });
+      const base = `/partners/${partner.id}/sites`;
+      const created = await call('post', base, token, companyId)
+        .send({ name: ' 본관 2층 ', zonecode: '06236', address: '서울 강남구 테헤란로 1' })
+        .expect(201);
+      const site = created.body as { id: string };
+      expect(site).toMatchObject({ name: '본관 2층', isActive: true });
+      await call('post', base, token, companyId).send({ name: '분관', zonecode: '123' }).expect(400);
+      const updated = await call('patch', `${base}/${site.id}`, token, companyId)
+        .send({ isActive: false, address: null })
+        .expect(200);
+      expect(updated.body).toMatchObject({ name: '본관 2층', isActive: false, address: null });
+      const list = await call('get', base, token, companyId).expect(200);
+      expect(list.body).toMatchObject([{ id: site.id }]);
+    });
+
+    it('다른 회사 거래처의 장소는 보거나 고칠 수 없다', async () => {
+      const { token, companyId } = await newCompany();
+      const partner = await createPartner(token, companyId, { partyType: 'BUSINESS', name: '한빛학원' });
+      const base = `/partners/${partner.id}/sites`;
+      const site = (await call('post', base, token, companyId).send({ name: '본관' }).expect(201)).body as {
+        id: string;
+      };
+      const other = await newCompany();
+      await call('get', base, other.token, other.companyId).expect(404);
+      await call('post', base, other.token, other.companyId).send({ name: '침입' }).expect(404);
+      await call('patch', `${base}/${site.id}`, other.token, other.companyId).send({ name: '바꿈' }).expect(404);
+    });
+  });
+
+  describe('상세에 담당자·장소 포함', () => {
+    it('거래처 상세에 담당자(대표 먼저)와 장소를 담는다', async () => {
+      const { token, companyId } = await newCompany();
+      const partner = await createPartner(token, companyId, { partyType: 'BUSINESS', name: '한빛학원' });
+      await call('post', `/partners/${partner.id}/contacts`, token, companyId).send({ name: '김실장' }).expect(201);
+      await call('post', `/partners/${partner.id}/contacts`, token, companyId)
+        .send({ name: '이원장', isPrimary: true })
+        .expect(201);
+      await call('post', `/partners/${partner.id}/sites`, token, companyId).send({ name: '본관' }).expect(201);
+      const res = await call('get', `/partners/${partner.id}`, token, companyId).expect(200);
+      expect(res.body).toMatchObject({
+        contacts: [{ name: '이원장' }, { name: '김실장' }],
+        sites: [{ name: '본관' }],
+      });
     });
   });
 });
