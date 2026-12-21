@@ -141,6 +141,8 @@ test('담당자를 추가하고, 대표를 바꾸고, 비활성으로 둔다', a
 
   await page.getByRole('button', { name: '+ 담당자 추가' }).click();
   const form = page.getByRole('form', { name: '담당자 추가' });
+  await form.getByRole('button', { name: '저장' }).click();
+  await expect(form.getByLabel(/^이름/)).toHaveAccessibleDescription('담당자 이름을 입력하세요');
   await form.getByLabel(/^이름/).fill('박주임');
   await form.getByLabel('전화번호').fill('010-3333-4444');
   await form.getByRole('button', { name: '저장' }).click();
