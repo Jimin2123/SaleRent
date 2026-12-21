@@ -139,6 +139,43 @@ describe('거래처·담당자·장소 (e2e)', () => {
       expect(partner).toMatchObject({ businessRegistrationNo: null, representativeName: null });
     });
 
+    it('담당자를 함께 받아 거래처와 같이 저장한다', async () => {
+      const { token, companyId } = await newCompany();
+      const partner = await createPartner(token, companyId, {
+        partyType: 'BUSINESS',
+        name: '한빛학원',
+        contacts: [
+          { name: ' 김실장 ', title: '행정실장' },
+          { name: '이원장', isPrimary: true },
+        ],
+      });
+      expect(partner).toMatchObject({
+        name: '한빛학원',
+        contacts: [
+          { name: '이원장', isPrimary: true },
+          { name: '김실장', title: '행정실장', isPrimary: false },
+        ],
+      });
+    });
+
+    it('대표 담당자가 둘이거나 담당자 입력이 틀리면 거래처도 만들지 않는다', async () => {
+      const { token, companyId } = await newCompany();
+      await call('post', '/partners', token, companyId)
+        .send({
+          partyType: 'BUSINESS',
+          name: '한빛학원',
+          contacts: [
+            { name: '김실장', isPrimary: true },
+            { name: '이원장', isPrimary: true },
+          ],
+        })
+        .expect(400);
+      await call('post', '/partners', token, companyId)
+        .send({ partyType: 'BUSINESS', name: '한빛학원', contacts: [{ name: ' ' }] })
+        .expect(400);
+      expect(await prisma.partner.count({ where: { companyId } })).toBe(0);
+    });
+
     it('직원도 등록할 수 있다', async () => {
       const { companyId } = await newCompany();
       const staff = await newMember(companyId, 'STAFF');
