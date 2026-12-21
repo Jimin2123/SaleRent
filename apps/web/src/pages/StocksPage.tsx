@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { categoryPath, PRODUCT_STATUS_LABEL } from '@/api/products';
+import { categoryPath, PRODUCT_STATUS_LABEL, PRODUCT_UNIT_LABEL } from '@/api/products';
 import type { StockList } from '@/api/stocks';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
@@ -152,7 +152,7 @@ function StocksPage() {
                       </td>
                       <td className={`px-4 py-3 text-right font-semibold ${quantity === 0 ? 'text-red-500' : ''}`}>
                         {quantity.toLocaleString('ko-KR')}
-                        <span className="ml-1 font-normal text-slate-500">{p.unit}</span>
+                        <span className="ml-1 font-normal text-slate-500">{PRODUCT_UNIT_LABEL[p.unit]}</span>
                       </td>
                     </tr>
                   ))

@@ -20,7 +20,7 @@ const PRODUCT = {
   spec: 'A3 / 35ppm',
   productType: 'EQUIPMENT',
   trackingType: 'SERIAL',
-  unit: '대',
+  unit: 'DEVICE',
   isRentable: true,
   isSellable: true,
   defaultSalePrice: 1500000,
@@ -110,7 +110,8 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
   await page.getByRole('button', { name: '복합기 > 컬러' }).click();
   await expect(page.getByText('복합기 > 컬러')).toBeVisible();
   await page.getByLabel('규격').fill('A3 / 35ppm');
-  await page.getByLabel('단위').fill('대');
+  // 단위는 처음에 대로 골라져 있다
+  await expect(page.getByLabel(/^단위/)).toHaveValue('DEVICE');
   await page.getByText('판매', { exact: true }).click();
   await page.getByLabel('기본 판매가 (원)').fill('1500000');
   await page.getByRole('button', { name: '등록', exact: true }).click();
@@ -121,7 +122,7 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
     categoryId: 'cat-color',
     productType: 'EQUIPMENT',
     trackingType: 'SERIAL',
-    unit: '대',
+    unit: 'DEVICE',
     isRentable: true,
     isSellable: true,
     spec: 'A3 / 35ppm',
@@ -155,13 +156,13 @@ test('소모품은 수량 관리로 바뀌고 렌탈을 고를 수 없다', asyn
   await page.getByLabel(/^분류/).fill('복합기');
   await page.getByLabel(/^분류/).press('Enter');
   await page.getByRole('button', { name: '복합기', exact: true }).click();
+  await page.getByLabel(/^단위/).selectOption({ label: '박스' });
   await page.getByText('판매', { exact: true }).click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/products');
   expect(body).toMatchObject({ productType: 'CONSUMABLE', trackingType: 'QUANTITY', isRentable: false });
-  // 단위는 비우면 보내지 않는다
-  expect(body).not.toHaveProperty('unit');
+  expect(body).toMatchObject({ unit: 'BOX' });
 });
 
 test('빠진 칸은 그 칸 아래에 알리고, 고치면 지운다', async ({ page }) => {
