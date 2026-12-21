@@ -18,8 +18,7 @@ interface AuthStore {
   user: Me | null;
   // 액세스 토큰은 XSS로 빼가기 어렵게 메모리(이 store)에만 둔다. 새로고침하면 리프레시 쿠키로 다시 받는다
   accessToken: string | null;
-  // 회사 데이터 API에 X-Company-Id로 보내는 현재 회사. 지금은 사용자당 회사가 하나라 첫 소속 회사를 쓴다
-  // 회사 바꾸기는 직원 초대로 소속 회사가 여럿이 될 때 넣는다
+  // 회사 데이터 API에 X-Company-Id로 보내는 현재 회사. 마지막에 고른 회사를 기억하고, 없으면 첫 소속 회사를 쓴다
   companyId: string | null;
   login: (email: string, password: string) => Promise<void>;
   // 가입·소셜 로그인처럼 액세스 토큰을 직접 받은 뒤 로그인 상태로 만든다
@@ -29,6 +28,8 @@ interface AuthStore {
   restore: () => Promise<void>;
   // 토큰 갱신까지 실패해 로그인이 풀렸을 때
   expire: () => void;
+  // 현재 회사를 바꾸고 기억해 둔다 (새로고침해도 유지)
+  switchCompany: (companyId: string) => void;
 }
 
 export const useAuthStore = create<AuthStore>()((set, get) => ({
@@ -45,7 +46,11 @@ export const useAuthStore = create<AuthStore>()((set, get) => ({
   signIn: async (accessToken) => {
     set({ accessToken });
     const { data } = await api.get<Me>('/auth/me');
-    set({ status: 'authenticated', user: data, companyId: data.memberships[0]?.company.id ?? null });
+    // 기억해 둔 회사의 소속이 끝났으면 첫 소속 회사로 돌아간다
+    const saved = localStorage.getItem(COMPANY_KEY);
+    const companyId =
+      data.memberships.find((m) => m.company.id === saved)?.company.id ?? data.memberships[0]?.company.id ?? null;
+    set({ status: 'authenticated', user: data, companyId });
   },
 
   // 서버 폐기가 실패해도 이 브라우저에서는 로그아웃 상태로 만든다
@@ -66,4 +71,12 @@ export const useAuthStore = create<AuthStore>()((set, get) => ({
   },
 
   expire: () => set({ status: 'guest', user: null, accessToken: null, companyId: null }),
+
+  switchCompany: (companyId) => {
+    localStorage.setItem(COMPANY_KEY, companyId);
+    set({ companyId });
+  },
 }));
+
+// 마지막에 고른 회사 id를 두는 localStorage 키 (비밀이 아니라 화면 선택값이다)
+const COMPANY_KEY = 'salerent.companyId';

@@ -173,7 +173,7 @@ function AcceptInvitation({ token, preview }: InvitationProps) {
       const { data } = await api.post<{ company: { id: string } }>('/invitation-links/accept', { token });
       // 소속 회사 목록을 다시 받고, 방금 합류한 회사로 들어간다
       await signIn(accessToken!);
-      useAuthStore.setState({ companyId: data.company.id });
+      useAuthStore.getState().switchCompany(data.company.id);
       navigate('/', { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err, '초대를 수락하지 못했습니다'));

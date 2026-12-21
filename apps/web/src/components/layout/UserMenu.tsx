@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 
-import type { Me } from '@/stores/authStore';
+import { MEMBER_ROLE_LABEL, type MemberRole } from '@/api/members';
+import { useAuthStore, type Me } from '@/stores/authStore';
 
 interface UserMenuProps {
   user: Me;
   onLogout: () => void;
 }
 
-// 헤더 오른쪽 프로필: 아바타 + 이름·소속을 누르면 로그아웃 메뉴가 열린다
+// 헤더 오른쪽 프로필: 아바타 + 이름·지금 회사를 누르면 메뉴가 열린다
+// 소속 회사가 여럿이면 메뉴에서 회사를 바꾼다
 function UserMenu({ user, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const companyId = useAuthStore((s) => s.companyId);
+  const switchCompany = useAuthStore((s) => s.switchCompany);
+  const navigate = useNavigate();
 
   // 메뉴 밖을 누르거나 Esc를 누르면 닫는다
   useEffect(() => {
@@ -30,10 +36,8 @@ function UserMenu({ user, onLogout }: UserMenuProps) {
   }, [open]);
 
   // 소속이 없으면(가입 직후 등) 이메일을 대신 보여 준다
-  const membership = user.memberships[0];
-  const subtitle = membership
-    ? `${membership.company.name} · ${ROLE_LABELS[membership.role] ?? membership.role}`
-    : user.email;
+  const membership = user.memberships.find((m) => m.company.id === companyId);
+  const subtitle = membership ? `${membership.company.name} · ${roleLabel(membership.role)}` : user.email;
   const initials = user.name.slice(0, 2).toUpperCase();
 
   return (
@@ -62,6 +66,31 @@ function UserMenu({ user, onLogout }: UserMenuProps) {
             : 'pointer-events-none -translate-y-1.5 scale-[0.98] opacity-0'
         }`}
       >
+        {user.memberships.length > 1 && (
+          <div role="group" aria-label="회사 바꾸기" className="mb-1 border-b border-slate-200 pb-1">
+            <p className="px-2 py-1 text-[11px] font-semibold text-slate-500">회사 바꾸기</p>
+            {user.memberships.map((m) => (
+              <button
+                key={m.company.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={m.company.id === companyId}
+                tabIndex={open ? 0 : -1}
+                onClick={() => {
+                  setOpen(false);
+                  if (m.company.id === companyId) return;
+                  switchCompany(m.company.id);
+                  // 다른 회사의 화면(거래처 상세 등)에 남지 않도록 첫 화면으로 간다
+                  navigate('/');
+                }}
+                className="flex w-full items-center justify-between gap-4 rounded-sm px-2 py-1.5 text-left text-sm whitespace-nowrap text-slate-950 hover:bg-slate-100 aria-checked:font-semibold aria-checked:text-indigo-600"
+              >
+                <span>{m.company.name}</span>
+                <span className="text-xs font-normal text-slate-500">{roleLabel(m.role)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           role="menuitem"
@@ -79,10 +108,8 @@ function UserMenu({ user, onLogout }: UserMenuProps) {
   );
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  OWNER: '대표',
-  MANAGER: '관리자',
-  STAFF: '직원',
-};
+function roleLabel(role: string) {
+  return MEMBER_ROLE_LABEL[role as MemberRole] ?? role;
+}
 
 export default UserMenu;
