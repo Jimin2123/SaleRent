@@ -65,6 +65,7 @@ function PartnersPage() {
         actions={<ButtonLink to="/partners/new">+ 거래처 등록</ButtonLink>}
       />
 
+      {/* 필터와 검색을 한 줄에 같은 높이(40px)로 둔다. 좁은 화면에서는 검색이 다음 줄로 내려간다 */}
       <div className="flex flex-wrap items-center gap-2">
         {ROLE_TABS.map((tab) => (
           <button
@@ -72,7 +73,7 @@ function PartnersPage() {
             type="button"
             aria-pressed={role === tab.value}
             onClick={() => update({ role: tab.value })}
-            className="h-8 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-600"
+            className="h-10 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-slate-500 hover:bg-slate-100 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-600"
           >
             {tab.label}
           </button>
@@ -81,7 +82,7 @@ function PartnersPage() {
           aria-label="상태"
           value={status}
           onChange={(e) => update({ status: e.target.value })}
-          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-950"
+          className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
         >
           <option value="">모든 상태</option>
           {Object.entries(PARTNER_STATUS_LABEL).map(([value, label]) => (
@@ -90,15 +91,14 @@ function PartnersPage() {
             </option>
           ))}
         </select>
+        {/* key로 주소의 검색어가 바뀌면(뒤로 가기 등) 입력 칸도 맞춘다 */}
+        <form key={q} onSubmit={handleSearch} role="search" className="ml-auto flex w-full gap-2 sm:w-96">
+          <TextField name="q" defaultValue={q} placeholder="이름 · 사업자번호 · 전화" aria-label="거래처 검색" />
+          <Button type="submit" variant="outline">
+            검색
+          </Button>
+        </form>
       </div>
-
-      {/* key로 주소의 검색어가 바뀌면(뒤로 가기 등) 입력 칸도 맞춘다 */}
-      <form key={q} onSubmit={handleSearch} role="search" className="flex max-w-md gap-2">
-        <TextField name="q" defaultValue={q} placeholder="이름 · 사업자번호 · 전화" aria-label="거래처 검색" />
-        <Button type="submit" variant="outline">
-          검색
-        </Button>
-      </form>
 
       {error ? (
         <p role="alert" className="text-sm text-red-500">
