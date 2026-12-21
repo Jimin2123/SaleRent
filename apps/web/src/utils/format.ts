@@ -21,3 +21,8 @@ function splitDigits(digits: string, sizes: number[]) {
   }
   return parts.filter(Boolean).join('-');
 }
+
+// 원 단위 금액에 천 단위 쉼표와 '원'을 붙인다 (예: 1,500,000원)
+export function formatWon(amount: number) {
+  return `${amount.toLocaleString('ko-KR')}원`;
+}

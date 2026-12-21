@@ -10,6 +10,8 @@ import PartnerStatusBadge from '@/components/partners/PartnerStatusBadge';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
+import EmptyRow from '@/components/ui/EmptyRow';
+import Pagination from '@/components/ui/Pagination';
 import useCurrentMember from '@/hooks/useCurrentMember';
 import useMembers from '@/hooks/useMembers';
 import { formatBusinessRegistrationNo } from '@/utils/format';
@@ -68,8 +70,6 @@ function PartnersPage() {
     e.preventDefault();
     update({ q: String(new FormData(e.currentTarget).get('q') ?? '').trim() });
   };
-
-  const lastPage = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
 
   return (
     <div className="space-y-4">
@@ -148,9 +148,10 @@ function PartnersPage() {
               </thead>
               <tbody>
                 {!list ? (
-                  <EmptyRow text="불러오는 중…" />
+                  <EmptyRow colSpan={7} text="불러오는 중…" />
                 ) : list.items.length === 0 ? (
                   <EmptyRow
+                    colSpan={7}
                     text={q || role || status || manager ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'}
                   />
                 ) : (
@@ -189,18 +190,8 @@ function PartnersPage() {
         </Card>
       )}
 
-      {list && list.total > PAGE_SIZE && (
-        <nav aria-label="페이지" className="flex items-center justify-center gap-3 text-sm text-slate-500">
-          <Button variant="outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>
-            이전
-          </Button>
-          <span>
-            {page} / {lastPage}
-          </span>
-          <Button variant="outline" disabled={page >= lastPage} onClick={() => update({ page: String(page + 1) })}>
-            다음
-          </Button>
-        </nav>
+      {list && (
+        <Pagination page={page} total={list.total} size={PAGE_SIZE} onChange={(p) => update({ page: String(p) })} />
       )}
     </div>
   );
@@ -213,15 +204,5 @@ const ROLE_TABS = [
   { value: 'CUSTOMER', label: '매출거래처' },
   { value: 'SUPPLIER', label: '매입거래처' },
 ];
-
-function EmptyRow({ text }: { text: string }) {
-  return (
-    <tr>
-      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-        {text}
-      </td>
-    </tr>
-  );
-}
 
 export default PartnersPage;
