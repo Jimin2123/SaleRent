@@ -21,6 +21,7 @@ import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 import { formatBusinessRegistrationNo } from '@/utils/format';
+import { savedPostcode } from '@/utils/postcode';
 
 interface PartnerFormProps {
   // 주면 수정, 없으면 등록. 담당자는 등록할 때만 함께 받는다 (수정은 상세 화면의 담당자 탭에서)
@@ -39,7 +40,7 @@ function PartnerForm({ initial, submitLabel, cancelTo, onSubmit }: PartnerFormPr
   // 어느 번호로 조회한 결과인지 함께 둬서, 번호를 고치면 바로 경고가 사라지게 한다
   const [duplicateCheck, setDuplicateCheck] = useState<{ no: string; items: PartnerDuplicate[] } | null>(null);
   // 도로명·지번 주소와 건물명은 화면에 안 보이지만 등록 요청에 함께 보낸다
-  const [postcode, setPostcode] = useState<PostcodeResult | null>(initial ? postcodeOf(initial) : null);
+  const [postcode, setPostcode] = useState<PostcodeResult | null>(initial ? savedPostcode(initial) : null);
   const addressDetailRef = useRef<HTMLInputElement>(null);
   // 담당자는 선택이다. 빈 칸 하나로 시작하고, 아무것도 안 쓴 칸은 보내지 않는다
   const [contacts, setContacts] = useState<ContactDraft[]>([emptyContact(1)]);
@@ -369,18 +370,6 @@ function validate(name: string, isCustomer: boolean, isSupplier: boolean, busine
   if (!isCustomer && !isSupplier) return '매출거래처와 매입거래처 중 하나 이상 선택하세요';
   if (businessRegistrationNo && businessRegistrationNo.length !== 10) return '사업자등록번호 10자리를 입력하세요';
   return null;
-}
-
-// 저장된 주소를 우편번호 검색 결과 모양으로 바꾼다. 주소가 없으면 null
-function postcodeOf(p: PartnerDetail): PostcodeResult | null {
-  if (!p.zonecode || !p.address) return null;
-  return {
-    zonecode: p.zonecode,
-    address: p.address,
-    roadAddress: p.roadAddress ?? '',
-    jibunAddress: p.jibunAddress ?? '',
-    buildingName: p.buildingName ?? '',
-  };
 }
 
 export default PartnerForm;

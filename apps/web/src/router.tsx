@@ -6,6 +6,8 @@ import RootLayout from '@/layouts/RootLayout';
 import HomePage from '@/pages/HomePage';
 import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+import PartnerDetailPage from '@/pages/PartnerDetailPage';
+import PartnerEditPage from '@/pages/PartnerEditPage';
 import PartnerNewPage from '@/pages/PartnerNewPage';
 import PartnersPage from '@/pages/PartnersPage';
 import RegisterPage from '@/pages/RegisterPage';
@@ -36,6 +38,8 @@ export const router = createBrowserRouter([
         children: [
           { path: 'partners', Component: PartnersPage },
           { path: 'partners/new', Component: PartnerNewPage },
+          { path: 'partners/:id', Component: PartnerDetailPage },
+          { path: 'partners/:id/edit', Component: PartnerEditPage },
           { path: 'settings', Component: SettingsPage },
         ],
       },
