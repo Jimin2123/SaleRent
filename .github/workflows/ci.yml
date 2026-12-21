@@ -91,6 +91,23 @@ jobs:
       - run: pnpm test:e2e
         working-directory: apps/api
 
+  # web은 api 없이 띄우고 api 응답은 테스트에서 가짜로 돌려준다 (apps/web/e2e/mockApi.ts)
+  web-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm test:e2e
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-e2e-results
+          path: apps/web/test-results
+          retention-days: 7
+
   build:
     runs-on: ubuntu-latest
     steps:

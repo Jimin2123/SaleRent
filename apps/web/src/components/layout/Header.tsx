@@ -24,7 +24,9 @@ function Header() {
 
   const closeLogin = () => {
     setLoginOpen(false);
-    if (location.state) navigate('.', { replace: true, state: null });
+    // 로그인에 성공해 닫힐 때는 모달이 원래 경로로 보내는 중이라 건드리지 않는다
+    // (늦게 오는 dialog close 이벤트가 그 이동을 첫 화면으로 되돌리지 않게)
+    if (location.state && status === 'guest') navigate('.', { replace: true, state: null });
   };
 
   return (
