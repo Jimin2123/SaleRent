@@ -33,9 +33,9 @@ export class ProductCategoriesService {
     });
   }
 
-  // 사용 중인 분류 중 이름이나 대분류 이름에 키워드가 든 것, 이름순
+  // 사용 중인 분류 중 이름이나 대분류 이름에 키워드가 든 것, 이름순. 빈 키워드면 전체
   // 사용 중지한 대분류 밑 중분류는 뺀다
-  search(companyId: string, q: string): Promise<ProductCategorySummary[]> {
+  search(companyId: string, q = ''): Promise<ProductCategorySummary[]> {
     const contains = { contains: q, mode: 'insensitive' as const };
     return this.prisma.productCategory.findMany({
       where: {

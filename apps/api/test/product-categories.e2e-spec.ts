@@ -105,13 +105,30 @@ describe('품목 분류 (e2e)', () => {
       expect(res.body).toEqual([]);
     });
 
-    it('다른 회사 분류는 안 나오고, 빈 키워드는 400', async () => {
+    it('키워드가 없거나 비면 사용 중인 분류 전체를 이름순으로', async () => {
+      const { token, companyId } = await newCompany();
+      const printer = await createCategory(token, companyId, { name: '프린터' });
+      const mfp = await createCategory(token, companyId, { name: '복합기' });
+      const old = await createCategory(token, companyId, { name: '팩스' });
+      await call('patch', `/product-categories/${old.id}`, token, companyId).send({ isActive: false }).expect(200);
+      const names = [
+        { id: mfp.id, name: '복합기', parent: null },
+        { id: printer.id, name: '프린터', parent: null },
+      ];
+      const none = await call('get', '/product-categories/search', token, companyId).expect(200);
+      expect(none.body).toEqual(names);
+      const blank = await call('get', '/product-categories/search?q=%20', token, companyId).expect(200);
+      expect(blank.body).toEqual(names);
+    });
+
+    it('다른 회사 분류는 안 나온다', async () => {
       const a = await newCompany();
       const b = await newCompany();
       await createCategory(b.token, b.companyId, { name: '프린터' });
       const res = await call('get', '/product-categories/search?q=프린터', a.token, a.companyId).expect(200);
       expect(res.body).toEqual([]);
-      await call('get', '/product-categories/search?q=%20', a.token, a.companyId).expect(400);
+      const all = await call('get', '/product-categories/search', a.token, a.companyId).expect(200);
+      expect(all.body).toEqual([]);
     });
   });
 
