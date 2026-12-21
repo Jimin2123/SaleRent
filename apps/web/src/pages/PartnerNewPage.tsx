@@ -7,8 +7,10 @@ import { PARTNER_STATUS_LABEL, PAYMENT_METHOD_LABEL, type PartnerDuplicate, type
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
+import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
+import Card from '@/components/ui/Card';
 import usePostcode, { type PostcodeResult } from '@/hooks/usePostcode';
 import { formatBusinessRegistrationNo } from '@/utils/format';
 
@@ -105,151 +107,159 @@ function PartnerNewPage() {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <h1 className="text-lg font-semibold text-slate-950">거래처 등록</h1>
+    <div className="space-y-4">
+      <PageHeader title="거래처 등록" description="이름과 구분, 거래처 종류만 넣어도 등록돼요" />
 
-      <form onSubmit={handleSubmit} noValidate className="rounded-lg border border-slate-200 bg-white p-8">
-        <FormSection title="기본 정보" description="이름과 구분, 거래처 종류는 필수예요">
-          <fieldset>
-            <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">
-              구분 <span className="text-red-500">*</span>
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              <ChoiceOption
-                type="radio"
-                name="partyType"
-                value="BUSINESS"
-                label="사업자"
-                checked={isBusiness}
-                onChange={() => setPartyType('BUSINESS')}
-              />
-              <ChoiceOption
-                type="radio"
-                name="partyType"
-                value="INDIVIDUAL"
-                label="개인"
-                checked={!isBusiness}
-                onChange={() => setPartyType('INDIVIDUAL')}
-              />
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">
-              거래처 종류 <span className="text-red-500">*</span>{' '}
-              <span className="font-normal text-slate-500">(둘 다 선택 가능)</span>
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              <ChoiceOption type="checkbox" name="isCustomer" label="매출거래처" defaultChecked />
-              <ChoiceOption type="checkbox" name="isSupplier" label="매입거래처" />
-            </div>
-          </fieldset>
-          <TextField
-            label={isBusiness ? '상호명' : '이름'}
-            required
-            name="name"
-            maxLength={100}
-            placeholder={isBusiness ? '(주)한빛상사' : '홍길동'}
-          />
-          <div className="grid grid-cols-2 gap-4">
-            <TextField label="전화" name="phone" maxLength={20} placeholder="02-1234-5678" />
-            <TextField label="이메일" type="email" name="email" maxLength={255} placeholder="contact@example.com" />
-          </div>
-        </FormSection>
-
-        {isBusiness && (
-          <FormSection title="사업자 정보" description="세금계산서 발행에 쓰여요">
-            <div className="space-y-2">
-              <TextField
-                label="사업자등록번호"
-                name="businessRegistrationNo"
-                value={formatBusinessRegistrationNo(businessRegistrationNo)}
-                onChange={(e) => setBusinessRegistrationNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                inputMode="numeric"
-                placeholder="123-45-67890"
-                maxLength={12}
-              />
-              {duplicates.length > 0 && (
-                <p role="status" className="text-sm text-amber-600">
-                  같은 사업자번호로 등록된 거래처가 있어요:{' '}
-                  {duplicates.map((d) => `${d.name}(${PARTNER_STATUS_LABEL[d.status]})`).join(', ')}
-                </p>
-              )}
-            </div>
+      <form onSubmit={handleSubmit} noValidate>
+        <Card>
+          <FormSection title="기본 정보" description="구분과 거래처 종류, 이름은 필수">
+            <fieldset>
+              <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">
+                구분 <span className="text-red-500">*</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                <ChoiceOption
+                  type="radio"
+                  name="partyType"
+                  value="BUSINESS"
+                  label="사업자"
+                  checked={isBusiness}
+                  onChange={() => setPartyType('BUSINESS')}
+                />
+                <ChoiceOption
+                  type="radio"
+                  name="partyType"
+                  value="INDIVIDUAL"
+                  label="개인"
+                  checked={!isBusiness}
+                  onChange={() => setPartyType('INDIVIDUAL')}
+                />
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">
+                거래처 종류 <span className="text-red-500">*</span>{' '}
+                <span className="font-normal text-slate-500">(둘 다 선택 가능)</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                <ChoiceOption type="checkbox" name="isCustomer" label="매출거래처" defaultChecked />
+                <ChoiceOption type="checkbox" name="isSupplier" label="매입거래처" />
+              </div>
+            </fieldset>
+            <TextField
+              label={isBusiness ? '상호명' : '이름'}
+              required
+              name="name"
+              maxLength={100}
+              placeholder={isBusiness ? '(주)한빛상사' : '홍길동'}
+            />
             <div className="grid grid-cols-2 gap-4">
-              <TextField label="대표자명" name="representativeName" maxLength={50} placeholder="홍길동" />
-              <TextField
-                label="세금계산서 이메일"
-                type="email"
-                name="taxInvoiceEmail"
-                maxLength={255}
-                placeholder="tax@example.com"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <TextField label="업태" name="businessType" maxLength={20} placeholder="도소매" />
-              <TextField label="종목" name="businessItem" maxLength={20} placeholder="사무기기" />
+              <TextField label="전화" name="phone" maxLength={20} placeholder="02-1234-5678" />
+              <TextField label="이메일" type="email" name="email" maxLength={255} placeholder="contact@example.com" />
             </div>
           </FormSection>
-        )}
 
-        <FormSection title="주소" description={isBusiness ? '사업자등록증의 주소' : '거래처 주소'}>
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <div className="w-28">
-                <TextField value={postcode?.zonecode ?? ''} placeholder="우편번호" readOnly aria-label="우편번호" />
+          {isBusiness && (
+            <FormSection title="사업자 정보" description="세금계산서 발행에 쓰여요">
+              <div className="space-y-2">
+                <TextField
+                  label="사업자등록번호"
+                  name="businessRegistrationNo"
+                  value={formatBusinessRegistrationNo(businessRegistrationNo)}
+                  onChange={(e) => setBusinessRegistrationNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  inputMode="numeric"
+                  placeholder="123-45-67890"
+                  maxLength={12}
+                />
+                {duplicates.length > 0 && (
+                  <p role="status" className="text-sm text-amber-600">
+                    같은 사업자번호로 등록된 거래처가 있어요:{' '}
+                    {duplicates.map((d) => `${d.name}(${PARTNER_STATUS_LABEL[d.status]})`).join(', ')}
+                  </p>
+                )}
               </div>
-              <Button variant="outline" onClick={openPostcode}>
-                주소 검색
-              </Button>
+              <div className="grid grid-cols-2 gap-4">
+                <TextField label="대표자명" name="representativeName" maxLength={50} placeholder="홍길동" />
+                <TextField
+                  label="세금계산서 이메일"
+                  type="email"
+                  name="taxInvoiceEmail"
+                  maxLength={255}
+                  placeholder="tax@example.com"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <TextField label="업태" name="businessType" maxLength={20} placeholder="도소매" />
+                <TextField label="종목" name="businessItem" maxLength={20} placeholder="사무기기" />
+              </div>
+            </FormSection>
+          )}
+
+          <FormSection title="주소" description={isBusiness ? '사업자등록증의 주소' : '거래처 주소'}>
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <div className="w-28">
+                  <TextField value={postcode?.zonecode ?? ''} placeholder="우편번호" readOnly aria-label="우편번호" />
+                </div>
+                <Button variant="outline" onClick={openPostcode}>
+                  주소 검색
+                </Button>
+              </div>
+              <TextField value={postcode?.address ?? ''} placeholder="기본주소" readOnly aria-label="기본주소" />
+              <TextField
+                ref={addressDetailRef}
+                name="addressDetail"
+                maxLength={255}
+                placeholder="상세주소"
+                aria-label="상세주소"
+                disabled={!postcode}
+              />
             </div>
-            <TextField value={postcode?.address ?? ''} placeholder="기본주소" readOnly aria-label="기본주소" />
-            <TextField
-              ref={addressDetailRef}
-              name="addressDetail"
-              maxLength={255}
-              placeholder="상세주소"
-              aria-label="상세주소"
-              disabled={!postcode}
+          </FormSection>
+
+          <FormSection title="기본 거래 조건" description="렌탈 계약을 만들 때 기본값으로 들어가요">
+            <div className="grid grid-cols-2 gap-4">
+              <label className="block space-y-2">
+                <span className="block text-sm leading-none font-medium text-slate-950">결제 수단</span>
+                <select
+                  name="defaultPaymentMethod"
+                  defaultValue=""
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
+                >
+                  <option value="">선택 안 함</option>
+                  {Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <TextField
+                label="결제일 (매월)"
+                type="number"
+                name="defaultPaymentDay"
+                min={1}
+                max={31}
+                placeholder="25"
+              />
+            </div>
+          </FormSection>
+
+          <FormSection title="메모" description="거래처에 대해 남겨 둘 내용">
+            <textarea
+              name="memo"
+              rows={3}
+              aria-label="메모"
+              className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
             />
-          </div>
-        </FormSection>
-
-        <FormSection title="기본 거래 조건" description="렌탈 계약을 만들 때 기본값으로 들어가요">
-          <div className="grid grid-cols-2 gap-4">
-            <label className="block space-y-2">
-              <span className="block text-sm leading-none font-medium text-slate-950">결제 수단</span>
-              <select
-                name="defaultPaymentMethod"
-                defaultValue=""
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
-              >
-                <option value="">선택 안 함</option>
-                {Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <TextField label="결제일 (매월)" type="number" name="defaultPaymentDay" min={1} max={31} placeholder="25" />
-          </div>
-        </FormSection>
-
-        <FormSection title="메모" description="거래처에 대해 남겨 둘 내용">
-          <textarea
-            name="memo"
-            rows={3}
-            aria-label="메모"
-            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
-          />
-        </FormSection>
-
+          </FormSection>
+        </Card>
         {error && (
-          <p role="alert" className="mt-8 text-sm text-red-500">
+          <p role="alert" className="mt-4 text-sm text-red-500">
             {error}
           </p>
         )}
-        <div className="mt-8 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <ButtonLink to="/partners" variant="outline">
             취소
           </ButtonLink>

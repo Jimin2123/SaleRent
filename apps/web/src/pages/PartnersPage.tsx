@@ -5,8 +5,10 @@ import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { PARTNER_STATUS_LABEL, type PartnerList, type PartnerStatus } from '@/api/partners';
 import TextField from '@/components/form/TextField';
+import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
+import Card from '@/components/ui/Card';
 import { formatBusinessRegistrationNo } from '@/utils/format';
 
 // 검색어·필터·페이지는 주소(?q=&role=&status=&page=)에 둬서 새로고침·뒤로 가기에도 유지된다
@@ -57,10 +59,11 @@ function PartnersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-slate-950">거래처</h1>
-        <ButtonLink to="/partners/new">거래처 등록</ButtonLink>
-      </div>
+      <PageHeader
+        title="거래처"
+        description="매입·매출 거래처를 등록하고 찾아요"
+        actions={<ButtonLink to="/partners/new">+ 거래처 등록</ButtonLink>}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {ROLE_TABS.map((tab) => (
@@ -102,46 +105,48 @@ function PartnersPage() {
           {error}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-4 py-3">거래처명</th>
-                <th className="px-4 py-3">구분</th>
-                <th className="px-4 py-3">종류</th>
-                <th className="px-4 py-3">사업자번호</th>
-                <th className="px-4 py-3">전화</th>
-                <th className="px-4 py-3">상태</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!list ? (
-                <EmptyRow text="불러오는 중…" />
-              ) : list.items.length === 0 ? (
-                <EmptyRow text={q || role || status ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'} />
-              ) : (
-                list.items.map((p) => (
-                  <tr key={p.id} className="border-b border-slate-100 text-slate-950 last:border-0">
-                    <td className="px-4 py-3 font-medium">{p.name}</td>
-                    <td className="px-4 py-3 text-slate-500">{p.partyType === 'BUSINESS' ? '사업자' : '개인'}</td>
-                    <td className="px-4 py-3 text-slate-500">
-                      {[p.isCustomer && '매출', p.isSupplier && '매입'].filter(Boolean).join(' · ')}
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">
-                      {p.businessRegistrationNo ? formatBusinessRegistrationNo(p.businessRegistrationNo) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">{p.phone ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[p.status]}`}>
-                        {PARTNER_STATUS_LABEL[p.status]}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <Card flush>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">거래처명</th>
+                  <th className="px-4 py-3">구분</th>
+                  <th className="px-4 py-3">종류</th>
+                  <th className="px-4 py-3">사업자번호</th>
+                  <th className="px-4 py-3">전화</th>
+                  <th className="px-4 py-3">상태</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!list ? (
+                  <EmptyRow text="불러오는 중…" />
+                ) : list.items.length === 0 ? (
+                  <EmptyRow text={q || role || status ? '조건에 맞는 거래처가 없습니다' : '등록된 거래처가 없습니다'} />
+                ) : (
+                  list.items.map((p) => (
+                    <tr key={p.id} className="border-b border-slate-100 text-slate-950 last:border-0">
+                      <td className="px-4 py-3 font-medium">{p.name}</td>
+                      <td className="px-4 py-3 text-slate-500">{p.partyType === 'BUSINESS' ? '사업자' : '개인'}</td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {[p.isCustomer && '매출', p.isSupplier && '매입'].filter(Boolean).join(' · ')}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {p.businessRegistrationNo ? formatBusinessRegistrationNo(p.businessRegistrationNo) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{p.phone ?? '—'}</td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[p.status]}`}>
+                          {PARTNER_STATUS_LABEL[p.status]}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       {list && list.total > PAGE_SIZE && (
