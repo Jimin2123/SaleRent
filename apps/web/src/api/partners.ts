@@ -17,6 +17,55 @@ export interface Partner {
   status: PartnerStatus;
 }
 
+// GET /partners/:id. 담당자·장소는 비활성도 포함한다
+export interface PartnerDetail extends Partner {
+  email: string | null;
+  taxInvoiceEmail: string | null;
+  representativeName: string | null;
+  businessType: string | null;
+  businessItem: string | null;
+  zonecode: string | null;
+  address: string | null;
+  addressDetail: string | null;
+  roadAddress: string | null;
+  jibunAddress: string | null;
+  buildingName: string | null;
+  defaultPaymentMethod: PaymentMethod | null;
+  defaultPaymentDay: number | null;
+  memo: string | null;
+  createdAt: string;
+  contacts: PartnerContact[];
+  sites: PartnerSite[];
+}
+
+export interface PartnerContact {
+  id: string;
+  name: string;
+  title: string | null;
+  department: string | null;
+  phone: string | null;
+  email: string | null;
+  isPrimary: boolean;
+  isActive: boolean;
+  memo: string | null;
+}
+
+export interface PartnerSite {
+  id: string;
+  name: string;
+  zonecode: string | null;
+  address: string | null;
+  addressDetail: string | null;
+  roadAddress: string | null;
+  jibunAddress: string | null;
+  buildingName: string | null;
+  isActive: boolean;
+  memo: string | null;
+}
+
+// POST /partners, PATCH /partners/:id 요청 본문. 수정할 때 null은 값을 비운다
+export type PartnerInput = Record<string, unknown>;
+
 // GET /partners
 export interface PartnerList {
   items: Partner[];
