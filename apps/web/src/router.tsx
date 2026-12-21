@@ -4,6 +4,7 @@ import RequireAuth from '@/components/auth/RequireAuth';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
 import HomePage from '@/pages/HomePage';
+import InvitePage from '@/pages/InvitePage';
 import LoginPage from '@/pages/LoginPage';
 import MembersPage from '@/pages/MembersPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -25,6 +26,8 @@ export const router = createBrowserRouter([
       // 소셜 로그인: api 콜백이 보내는 화면. 처음 보는 계정은 약관 동의 후 가입 정보 입력으로 간다
       { path: '/auth/social/callback', Component: SocialCallbackPage },
       { path: '/signup/social', Component: TermsPage },
+      // 직원 초대 메일의 링크. 토큰은 주소의 # 뒤에 있다
+      { path: '/invite', Component: InvitePage },
     ],
   },
   { path: '/login', Component: LoginPage },
