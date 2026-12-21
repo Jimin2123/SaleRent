@@ -29,8 +29,9 @@ export function refreshAccessToken(): Promise<string> {
 }
 
 api.interceptors.request.use((config) => {
-  const { accessToken } = useAuthStore.getState();
+  const { accessToken, companyId } = useAuthStore.getState();
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  if (companyId) config.headers['X-Company-Id'] = companyId;
   return config;
 });
 
