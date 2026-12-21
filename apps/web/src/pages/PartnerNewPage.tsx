@@ -3,11 +3,19 @@ import { useNavigate } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { PARTNER_STATUS_LABEL, PAYMENT_METHOD_LABEL, type PartnerDuplicate, type PartyType } from '@/api/partners';
+import {
+  emptyContact,
+  PARTNER_STATUS_LABEL,
+  PAYMENT_METHOD_LABEL,
+  type ContactDraft,
+  type PartnerDuplicate,
+  type PartyType,
+} from '@/api/partners';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
+import ContactsEditor from '@/components/partners/ContactsEditor';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -24,6 +32,9 @@ function PartnerNewPage() {
   // 도로명·지번 주소와 건물명은 화면에 안 보이지만 등록 요청에 함께 보낸다
   const [postcode, setPostcode] = useState<PostcodeResult | null>(null);
   const addressDetailRef = useRef<HTMLInputElement>(null);
+  // 담당자는 선택이다. 빈 칸 하나로 시작하고, 아무것도 안 쓴 칸은 보내지 않는다
+  const [contacts, setContacts] = useState<ContactDraft[]>([emptyContact(1)]);
+  const [primaryKey, setPrimaryKey] = useState<number | null>(1);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
@@ -63,7 +74,12 @@ function PartnerNewPage() {
     const isCustomer = form.has('isCustomer');
     const isSupplier = form.has('isSupplier');
 
-    const invalid = validate(field('name'), isCustomer, isSupplier, isBusiness ? businessRegistrationNo : '');
+    const filledContacts = contacts.filter((c) =>
+      [c.name, c.title, c.department, c.phone, c.email].some((v) => v.trim()),
+    );
+    const invalid =
+      validate(field('name'), isCustomer, isSupplier, isBusiness ? businessRegistrationNo : '') ??
+      (filledContacts.some((c) => !c.name.trim()) ? '담당자 이름을 입력하세요' : null);
     if (invalid) {
       setError(invalid);
       return;
@@ -97,6 +113,16 @@ function PartnerNewPage() {
         defaultPaymentMethod: optional('defaultPaymentMethod'),
         defaultPaymentDay: field('defaultPaymentDay') ? Number(field('defaultPaymentDay')) : undefined,
         memo: optional('memo'),
+        ...(filledContacts.length > 0 && {
+          contacts: filledContacts.map((c) => ({
+            name: c.name.trim(),
+            title: c.title.trim() || undefined,
+            department: c.department.trim() || undefined,
+            phone: c.phone.trim() || undefined,
+            email: c.email.trim() || undefined,
+            isPrimary: c.key === primaryKey,
+          })),
+        }),
       });
       navigate('/partners');
     } catch (err) {
@@ -195,6 +221,15 @@ function PartnerNewPage() {
               </div>
             </FormSection>
           )}
+
+          <FormSection title="담당자" description="거래처 쪽에서 연락할 사람 (선택)">
+            <ContactsEditor
+              contacts={contacts}
+              primaryKey={primaryKey}
+              onChange={setContacts}
+              onPrimaryChange={setPrimaryKey}
+            />
+          </FormSection>
 
           <FormSection title="주소" description={isBusiness ? '사업자등록증의 주소' : '거래처 주소'}>
             <div className="space-y-2">

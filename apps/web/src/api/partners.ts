@@ -44,3 +44,17 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CARD: '카드',
   CASH: '현금',
 };
+
+// 등록 화면에서 입력 중인 담당자 한 명. key는 행을 지우거나 대표를 고를 때 쓰는 화면용 id
+export interface ContactDraft {
+  key: number;
+  name: string;
+  title: string;
+  department: string;
+  phone: string;
+  email: string;
+}
+
+export function emptyContact(key: number): ContactDraft {
+  return { key, name: '', title: '', department: '', phone: '', email: '' };
+}
