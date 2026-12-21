@@ -1,5 +1,7 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -11,10 +13,12 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 
 import { PartyType, PaymentMethod } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
+import { CreatePartnerContactDto } from './create-partner-contact.dto.js';
 
 // 길이 제한은 partners 컬럼 크기에 맞춘다. 선택 항목은 null로 비울 수 있다
 export class CreatePartnerDto {
@@ -121,4 +125,12 @@ export class CreatePartnerDto {
   @IsOptional()
   @IsString()
   memo?: string | null;
+
+  // 거래처 쪽 담당자. 거래처와 함께 저장한다 (대표는 한 명까지, 서비스에서 확인)
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreatePartnerContactDto)
+  contacts?: CreatePartnerContactDto[];
 }

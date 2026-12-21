@@ -21,19 +21,31 @@ export class PartnersService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(companyId: string, dto: CreatePartnerDto): Promise<Partner> {
+  // 담당자를 함께 받으면 거래처와 한 트랜잭션으로 저장한다
+  async create(companyId: string, dto: CreatePartnerDto): Promise<PartnerDetail> {
+    const { contacts = [], ...partnerInput } = dto;
     const isSupplier = dto.isSupplier ?? false;
     const isCustomer = dto.isCustomer ?? true;
     this.assertRole(isSupplier, isCustomer);
-    return this.prisma.partner.create({
-      data: {
-        ...dto,
-        ...(dto.partyType === 'INDIVIDUAL' && PartnersService.NO_BIZ_INFO),
-        isSupplier,
-        isCustomer,
-        companyId,
-      },
+    if (contacts.filter((c) => c.isPrimary).length > 1) {
+      throw new BadRequestException('대표 담당자는 한 명만 정할 수 있습니다');
+    }
+    const id = await this.prisma.$transaction(async (tx) => {
+      const partner = await tx.partner.create({
+        data: {
+          ...partnerInput,
+          ...(dto.partyType === 'INDIVIDUAL' && PartnersService.NO_BIZ_INFO),
+          isSupplier,
+          isCustomer,
+          companyId,
+        },
+      });
+      await tx.partnerContact.createMany({
+        data: contacts.map((c) => ({ ...c, companyId, partnerId: partner.id })),
+      });
+      return partner.id;
     });
+    return this.get(companyId, id);
   }
 
   async list(companyId: string, query: ListPartnersDto): Promise<PartnerList> {
