@@ -214,3 +214,25 @@ test('담당자 칸을 쓰다가 이름을 비우면 요청 없이 안내한다'
   await expect(page.getByRole('alert')).toHaveText('담당자 이름을 입력하세요');
   expect(calls).not.toContain('POST /partners');
 });
+
+test('전화번호는 입력하는 대로 -가 들어간다', async ({ page }) => {
+  await mockApi(page, loggedIn);
+  await page.goto('/partners/new');
+
+  const phone = page.getByLabel('전화번호', { exact: true });
+  for (const [typed, shown] of [
+    ['021234567', '02-123-4567'],
+    ['0212345678', '02-1234-5678'],
+    ['0311234567', '031-123-4567'],
+    ['01012345678', '010-1234-5678'],
+    ['15881234', '1588-1234'],
+  ]) {
+    await phone.clear();
+    await phone.pressSequentially(typed);
+    await expect(phone).toHaveValue(shown);
+  }
+
+  const contactPhone = page.getByLabel('담당자 1 전화번호');
+  await contactPhone.pressSequentially('01098765432');
+  await expect(contactPhone).toHaveValue('010-9876-5432');
+});
