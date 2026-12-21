@@ -4,6 +4,10 @@ import RequireAuth from '@/components/auth/RequireAuth';
 import RequireCompany from '@/components/auth/RequireCompany';
 import AuthLayout from '@/layouts/AuthLayout';
 import RootLayout from '@/layouts/RootLayout';
+import AssetDetailPage from '@/pages/AssetDetailPage';
+import AssetEditPage from '@/pages/AssetEditPage';
+import AssetNewPage from '@/pages/AssetNewPage';
+import AssetsPage from '@/pages/AssetsPage';
 import HomePage from '@/pages/HomePage';
 import InvitePage from '@/pages/InvitePage';
 import LoginPage from '@/pages/LoginPage';
@@ -57,6 +61,10 @@ export const router = createBrowserRouter([
               { path: 'products/new', Component: ProductNewPage },
               { path: 'products/categories', Component: ProductCategoriesPage },
               { path: 'products/:id/edit', Component: ProductEditPage },
+              { path: 'assets', Component: AssetsPage },
+              { path: 'assets/new', Component: AssetNewPage },
+              { path: 'assets/:id', Component: AssetDetailPage },
+              { path: 'assets/:id/edit', Component: AssetEditPage },
               { path: 'members', Component: MembersPage },
             ],
           },

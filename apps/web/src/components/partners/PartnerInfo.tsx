@@ -1,5 +1,6 @@
 import { managerName, PAYMENT_METHOD_LABEL, type PartnerDetail } from '@/api/partners';
 import Card from '@/components/ui/Card';
+import InfoList from '@/components/ui/InfoList';
 import { formatBusinessRegistrationNo } from '@/utils/format';
 
 // 상세 화면의 기본 정보 탭. 비어 있는 항목은 —로 보여 준다
@@ -47,19 +48,6 @@ function PartnerInfo({ partner: p }: { partner: PartnerDetail }) {
         <p className="text-sm whitespace-pre-wrap text-slate-950">{p.memo || '—'}</p>
       </Card>
     </div>
-  );
-}
-
-function InfoList({ items }: { items: [string, string | null | false | 0][] }) {
-  return (
-    <dl className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
-      {items.map(([label, value]) => (
-        <div key={label} className="space-y-1">
-          <dt className="text-slate-500">{label}</dt>
-          <dd className="text-slate-950">{value || '—'}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
