@@ -18,14 +18,17 @@ model RentalInvoice {
 
   confirmedAt DateTime @default(now()) @map("confirmed_at") @db.Timestamptz(6)
 
-  companyId     String        @map("company_id") @db.Uuid
-  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  partnerId     String        @map("partner_id") @db.Uuid
-  partner       Partner       @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_partner")
+  companyId     String              @map("company_id") @db.Uuid
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId     String              @map("partner_id") @db.Uuid
+  partner       Partner             @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_partner")
   // 확정한 직원
-  actorMemberId String        @map("actor_member_id") @db.Uuid
-  actorMember   CompanyMember @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_actor")
+  actorMemberId String              @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember       @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_actor")
+  allocations   PaymentAllocation[]
 
+  // 복합 FK 대상 (입금을 같은 거래처의 청구서에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_rental_invoices_id_company_partner")
   @@unique([partnerId, month], map: "uk_rental_invoices_partner_month")
   @@index([companyId, month], map: "idx_rental_invoices_company_month")
   @@index([actorMemberId], map: "idx_rental_invoices_actor")

@@ -37,6 +37,7 @@ model Company {
   partners           Partner[]
   rentalContracts    RentalContract[]
   rentalInvoices     RentalInvoice[]
+  payments           Payment[]
 
   @@index([name], map: "idx_companies_name")
   @@index([businessRegistrationNo], map: "idx_companies_biz_reg_no")
