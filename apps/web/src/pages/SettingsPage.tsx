@@ -1,12 +1,13 @@
 import PageHeader from '@/components/layout/PageHeader';
+import BankAccountsPanel from '@/components/settings/BankAccountsPanel';
 import BillingSettingsSection from '@/components/settings/BillingSettingsSection';
 import LoginLinksSection from '@/components/settings/LoginLinksSection';
 import Card from '@/components/ui/Card';
 import useCurrentMember from '@/hooks/useCurrentMember';
 
-// 청구 설정은 회사 설정이라 매니저 이상에게만 보인다
+// 청구 설정은 매니저 이상에게만, 입금 계좌는 직원에게도 보인다. 재직 중인 회사가 없으면 회사 설정은 모두 숨긴다
 function SettingsPage() {
-  const { isManager } = useCurrentMember();
+  const { role, isManager } = useCurrentMember();
   return (
     <div className="space-y-4">
       <PageHeader title="설정" />
@@ -18,6 +19,7 @@ function SettingsPage() {
           <BillingSettingsSection />
         </Card>
       )}
+      {role && <BankAccountsPanel />}
     </div>
   );
 }
