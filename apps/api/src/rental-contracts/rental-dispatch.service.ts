@@ -58,6 +58,7 @@ export class RentalDispatchService {
   }
 
   // 앞 장비를 반납하고 새 장비를 같은 장소·요금의 새 줄로 내보낸다
+  // 이미 반납한 장비면 새 장비만 내보낸다. 수리를 마친 같은 장비를 다시 보내도 된다
   async replace(
     member: AuthMember,
     contractId: string,
@@ -68,13 +69,17 @@ export class RentalDispatchService {
     await this.prisma.$transaction(async (tx) => {
       const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
       const item = await this.findItem(tx, contractId, itemId);
-      if (dto.assetId === item.assetId) throw new BadRequestException('다른 장비로만 교체할 수 있습니다');
+      if (item.returnedAt) {
+        await this.assertReplaceable(tx, contract, item, dto);
+      } else if (dto.assetId === item.assetId) {
+        throw new BadRequestException('다른 장비로만 교체할 수 있습니다');
+      }
       await this.contracts.assertAssets(tx, member.companyId, [dto.assetId]);
       // 두 자산을 id 순으로 먼저 잠근다
       await this.assetStatus.lock(tx, member.companyId, [item.assetId, dto.assetId]);
 
       const reason = dto.reason ? `교체: ${dto.reason}` : '교체';
-      await this.takeBack(tx, member, contract, item, dto.date, dto.returned, reason);
+      if (!item.returnedAt) await this.takeBack(tx, member, contract, item, dto.date, dto.returned ?? {}, reason);
       await this.sendOut(tx, member, contract, dto.assetId, reason);
       await tx.rentalContractItem.create({
         data: {
@@ -125,6 +130,22 @@ export class RentalDispatchService {
       if (dispatched === 0) await tx.rentalContract.update({ where: { id: contractId }, data: { status: 'DRAFT' } });
     });
     return this.contracts.get(member.companyId, contractId);
+  }
+
+  // 이미 반납한 장비를 대신할 수 있는지 확인한다
+  private async assertReplaceable(
+    tx: Prisma.TransactionClient,
+    contract: RentalContract,
+    item: RentalContractItem,
+    dto: ReplaceItemDto,
+  ) {
+    if (contract.status !== 'ACTIVE') throw new BadRequestException('진행 중인 계약만 교체할 수 있습니다');
+    if (dto.returned) throw new BadRequestException('이미 반납한 장비의 카운터는 넣을 수 없습니다');
+    if (item.returnedAt && new Date(dto.date) < item.returnedAt) {
+      throw new BadRequestException('출고일은 앞 장비의 반납일보다 빠를 수 없습니다');
+    }
+    const replaced = await tx.rentalContractItem.count({ where: { contractId: contract.id, replacesId: item.id } });
+    if (replaced > 0) throw new BadRequestException('이미 다른 장비로 교체했습니다');
   }
 
   private async sendOut(
