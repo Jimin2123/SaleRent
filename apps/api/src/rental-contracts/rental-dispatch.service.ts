@@ -66,14 +66,23 @@ export class RentalDispatchService {
 
   // 돌아온 장비는 점검중이 된다. 모두 반납해도 계약은 진행 중으로 둔다
   async return(member: AuthMember, contractId: string, dto: MoveItemsDto): Promise<RentalContractDetail> {
-    this.assertNotFuture(dto.date);
-    await this.prisma.$transaction(async (tx) => {
-      const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
-      for (const { item, counters } of await this.findItems(tx, contractId, dto)) {
-        await this.takeBack(tx, member, contract, item, dto.date, counters, '반납');
-      }
-    });
+    await this.prisma.$transaction((tx) => this.returnItems(tx, member, contractId, dto, '반납'));
     return this.contracts.get(member.companyId, contractId);
+  }
+
+  // AS에서도 접수와 한 트랜잭션으로 부른다
+  async returnItems(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    contractId: string,
+    dto: MoveItemsDto,
+    reason: string,
+  ) {
+    this.assertNotFuture(dto.date);
+    const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
+    for (const { item, counters } of await this.findItems(tx, contractId, dto)) {
+      await this.takeBack(tx, member, contract, item, dto.date, counters, reason);
+    }
   }
 
   // 고른 장비를 계약에서 뺀다. 나가 있는 장비는 반납도 함께 한다. 남은 장비가 없으면 계약을 종료한다
@@ -108,53 +117,62 @@ export class RentalDispatchService {
     itemId: string,
     dto: ReplaceItemDto,
   ): Promise<RentalContractDetail> {
-    this.assertNotFuture(dto.date);
-    await this.prisma.$transaction(async (tx) => {
-      const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
-      await assertNotInvoiced(tx, contract.partnerId, monthStart(dto.date.slice(0, 7)));
-      const item = await this.findItem(tx, contractId, itemId);
-      if (item.returnedAt) {
-        await this.assertReplaceable(tx, contract, item, dto);
-      } else if (dto.assetId === item.assetId) {
-        throw new BadRequestException('다른 장비로만 교체할 수 있습니다');
-      }
-      await this.contracts.assertAssets(tx, member.companyId, [dto.assetId]);
-      // 두 자산을 id 순으로 먼저 잠근다
-      await this.assetStatus.lock(tx, member.companyId, [item.assetId, dto.assetId]);
-
-      const reason = dto.reason ? `교체: ${dto.reason}` : '교체';
-      if (!item.returnedAt) await this.takeBack(tx, member, contract, item, dto.date, dto.returned ?? {}, reason);
-      await this.sendOut(tx, member, contract, dto.assetId, reason);
-      // 요금은 교체한 달의 요금부터 이어받고, 그 뒤로 정해 둔 변경도 옮긴다
-      const month = monthStart(dto.date.slice(0, 7));
-      const feeChanges = await tx.rentalContractItemFee.findMany({ where: { itemId: item.id } });
-      const created = await tx.rentalContractItem.create({
-        data: {
-          contractId,
-          companyId: item.companyId,
-          partnerId: item.partnerId,
-          siteId: item.siteId,
-          sortOrder: item.sortOrder,
-          ...feeAt({ ...item, feeChanges }, month),
-          assetId: dto.assetId,
-          replacesId: item.id,
-          dispatchedAt: new Date(dto.date),
-          ...this.startCounters(item, dto.dispatched),
-        },
-      });
-      await tx.rentalContractItemFee.createMany({
-        data: feeChanges
-          .filter((change) => change.effectiveMonth > month)
-          .map((change) => ({
-            ...toFee(change),
-            effectiveMonth: change.effectiveMonth,
-            actorMemberId: change.actorMemberId,
-            companyId: change.companyId,
-            itemId: created.id,
-          })),
-      });
-    });
+    await this.prisma.$transaction((tx) => this.replaceItem(tx, member, contractId, itemId, dto));
     return this.contracts.get(member.companyId, contractId);
+  }
+
+  // AS에서도 접수와 한 트랜잭션으로 부른다
+  async replaceItem(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    contractId: string,
+    itemId: string,
+    dto: ReplaceItemDto,
+  ) {
+    this.assertNotFuture(dto.date);
+    const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
+    await assertNotInvoiced(tx, contract.partnerId, monthStart(dto.date.slice(0, 7)));
+    const item = await this.findItem(tx, contractId, itemId);
+    if (item.returnedAt) {
+      await this.assertReplaceable(tx, contract, item, dto);
+    } else if (dto.assetId === item.assetId) {
+      throw new BadRequestException('다른 장비로만 교체할 수 있습니다');
+    }
+    await this.contracts.assertAssets(tx, member.companyId, [dto.assetId]);
+    // 두 자산을 id 순으로 먼저 잠근다
+    await this.assetStatus.lock(tx, member.companyId, [item.assetId, dto.assetId]);
+
+    const reason = dto.reason ? `교체: ${dto.reason}` : '교체';
+    if (!item.returnedAt) await this.takeBack(tx, member, contract, item, dto.date, dto.returned ?? {}, reason);
+    await this.sendOut(tx, member, contract, dto.assetId, reason);
+    // 요금은 교체한 달의 요금부터 이어받고, 그 뒤로 정해 둔 변경도 옮긴다
+    const month = monthStart(dto.date.slice(0, 7));
+    const feeChanges = await tx.rentalContractItemFee.findMany({ where: { itemId: item.id } });
+    const created = await tx.rentalContractItem.create({
+      data: {
+        contractId,
+        companyId: item.companyId,
+        partnerId: item.partnerId,
+        siteId: item.siteId,
+        sortOrder: item.sortOrder,
+        ...feeAt({ ...item, feeChanges }, month),
+        assetId: dto.assetId,
+        replacesId: item.id,
+        dispatchedAt: new Date(dto.date),
+        ...this.startCounters(item, dto.dispatched),
+      },
+    });
+    await tx.rentalContractItemFee.createMany({
+      data: feeChanges
+        .filter((change) => change.effectiveMonth > month)
+        .map((change) => ({
+          ...toFee(change),
+          effectiveMonth: change.effectiveMonth,
+          actorMemberId: change.actorMemberId,
+          companyId: change.companyId,
+          itemId: created.id,
+        })),
+    });
   }
 
   // 잘못한 출고를 없던 일로 한다. 자산 이력은 지우지 않고 되돌린 줄을 새로 남긴다

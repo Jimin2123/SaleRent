@@ -10,5 +10,7 @@ import { RentalTermsService } from './rental-terms.service.js';
   imports: [AssetsModule],
   controllers: [RentalContractsController],
   providers: [RentalContractsService, RentalDispatchService, RentalTermsService],
+  // AS에서 장비를 회수하고 교체할 때 쓴다
+  exports: [RentalDispatchService],
 })
 export class RentalContractsModule {}

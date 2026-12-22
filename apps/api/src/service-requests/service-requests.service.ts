@@ -4,17 +4,32 @@ import type { Prisma, ServiceRequest } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RentalDispatchService } from '../rental-contracts/rental-dispatch.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { toDate } from '../utils/prisma.util.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
 import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
+import { ReplaceServiceItemDto } from './dto/replace-service-item.dto.js';
+import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 
 // AS 접수와 방문 기록. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 접수는 404
 @Injectable()
 export class ServiceRequestsService {
   private static readonly MEMBER_SELECT = { select: { id: true, user: { select: { name: true } } } } as const;
+  private static readonly ASSET_SELECT = {
+    select: { id: true, assetNo: true, product: { select: { id: true, name: true, spec: true } } },
+  } as const;
+  // 나가고 돌아온 날과 그때의 카운터
+  private static readonly MOVE_SELECT = {
+    dispatchedAt: true,
+    monoStart: true,
+    colorStart: true,
+    returnedAt: true,
+    monoEnd: true,
+    colorEnd: true,
+  } as const;
   private static readonly ITEM_SELECT = {
     id: true,
     symptom: true,
@@ -30,7 +45,7 @@ export class ServiceRequestsService {
       select: {
         id: true,
         contractId: true,
-        asset: { select: { id: true, assetNo: true, product: { select: { id: true, name: true, spec: true } } } },
+        asset: ServiceRequestsService.ASSET_SELECT,
         site: { select: { id: true, name: true } },
       },
     },
@@ -39,6 +54,18 @@ export class ServiceRequestsService {
     ...ServiceRequestsService.ITEM_SELECT,
     actorMember: ServiceRequestsService.MEMBER_SELECT,
     closedByMember: ServiceRequestsService.MEMBER_SELECT,
+    rentalItem: {
+      select: {
+        ...ServiceRequestsService.ITEM_SELECT.rentalItem.select,
+        ...ServiceRequestsService.MOVE_SELECT,
+        monoIncluded: true,
+        colorIncluded: true,
+        terminatedAt: true,
+        replacedBy: {
+          select: { id: true, asset: ServiceRequestsService.ASSET_SELECT, ...ServiceRequestsService.MOVE_SELECT },
+        },
+      },
+    },
     visits: {
       select: {
         id: true,
@@ -51,7 +78,10 @@ export class ServiceRequestsService {
     },
   } satisfies Prisma.ServiceRequestSelect;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly dispatches: RentalDispatchService,
+  ) {}
 
   async create(member: AuthMember, dto: CreateServiceRequestDto): Promise<ServiceRequestDetail> {
     const { companyId, memberId: actorMemberId } = member;
@@ -161,6 +191,37 @@ export class ServiceRequestsService {
       if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
     });
     return this.get(companyId, id);
+  }
+
+  async return(member: AuthMember, id: string, dto: ReturnServiceItemDto): Promise<ServiceRequestDetail> {
+    const { date, ...counters } = dto;
+    await this.prisma.$transaction(async (tx) => {
+      const { itemId, contractId, symptom } = await this.lockWithItem(tx, member.companyId, id);
+      const items = [{ itemId, ...counters }];
+      await this.dispatches.returnItems(tx, member, contractId, { date, items }, `AS 회수: ${symptom}`);
+    });
+    return this.get(member.companyId, id);
+  }
+
+  async replace(member: AuthMember, id: string, dto: ReplaceServiceItemDto): Promise<ServiceRequestDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      const { itemId, contractId, symptom } = await this.lockWithItem(tx, member.companyId, id);
+      await this.dispatches.replaceItem(tx, member, contractId, itemId, { ...dto, reason: symptom });
+    });
+    return this.get(member.companyId, id);
+  }
+
+  // 끝나지 않은 접수를 잠그고 고장 난 장비의 계약 줄을 찾는다. 증상은 자산 이력의 사유 칸에 들어가게 줄인다
+  private async lockWithItem(tx: Prisma.TransactionClient, companyId: string, id: string) {
+    const request = await this.lockOpen(tx, companyId, id);
+    if (!request.rentalItemId) {
+      throw new BadRequestException('임대 장비를 고른 AS 접수만 회수하거나 교체할 수 있습니다');
+    }
+    const { contractId } = await tx.rentalContractItem.findUniqueOrThrow({
+      where: { id: request.rentalItemId },
+      select: { contractId: true },
+    });
+    return { itemId: request.rentalItemId, contractId, symptom: request.symptom.slice(0, 200) };
   }
 
   private async lock(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<ServiceRequest> {
