@@ -7,5 +7,6 @@ import { AssetsService } from './assets.service.js';
 @Module({
   controllers: [AssetsController],
   providers: [AssetsService, AssetStatusService],
+  exports: [AssetStatusService],
 })
 export class AssetsModule {}

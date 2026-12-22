@@ -35,7 +35,8 @@ export class RentalContractsService {
         },
         site: { select: { id: true, name: true } },
       },
-      orderBy: { sortOrder: 'asc' },
+      // 교체한 장비는 앞 장비 바로 다음에 보인다
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     },
   } satisfies Prisma.RentalContractInclude;
 
@@ -65,7 +66,7 @@ export class RentalContractsService {
     return this.get(companyId, id);
   }
 
-  // 최근에 만든 계약부터
+  // 최근에 만든 계약부터. 장비 수와 임대료 합계에서 반납한 장비는 뺀다
   async list(companyId: string, query: ListRentalContractsDto): Promise<RentalContractList> {
     const contains = { contains: query.q, mode: 'insensitive' as const };
     const where: Prisma.RentalContractWhereInput = {
@@ -83,7 +84,10 @@ export class RentalContractsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.rentalContract.findMany({
         where,
-        include: { partner: RentalContractsService.PARTNER_SELECT, items: { select: { monthlyFee: true } } },
+        include: {
+          partner: RentalContractsService.PARTNER_SELECT,
+          items: { where: { returnedAt: null }, select: { monthlyFee: true } },
+        },
         orderBy: { contractNo: 'desc' },
         skip: (query.page - 1) * query.size,
         take: query.size,
@@ -146,12 +150,34 @@ export class RentalContractsService {
     return this.get(companyId, id);
   }
 
-  // 계약 행을 잠그고 작성 중인지 확인한다. 수정과 취소가 겹쳐도 취소한 계약이 바뀌지 않는다
-  private async lockDraft(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<RentalContract> {
+  // 계약 행을 잠그고 읽는다. 다른 회사 계약이면 404. 출고·반납도 이걸로 회사 범위를 좁힌다
+  async lockOwn(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<RentalContract> {
     await tx.$queryRaw`
       SELECT id FROM rental_contracts WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid FOR UPDATE`;
     const contract = await tx.rentalContract.findFirst({ where: { id, companyId } });
     if (!contract) throw new NotFoundException('계약을 찾을 수 없습니다');
+    return contract;
+  }
+
+  // 이 회사의 렌탈할 수 있는 자산인지 확인한다. 임대중·점검중 장비도 미리 담을 수 있다
+  // 나갈 수 있는 상태인지는 출고할 때 확인한다
+  async assertAssets(tx: Prisma.TransactionClient, companyId: string, assetIds: string[]) {
+    const assets = await tx.asset.findMany({
+      where: { id: { in: assetIds }, companyId },
+      select: { status: true, product: { select: { isRentable: true } } },
+    });
+    if (assets.length !== assetIds.length) throw new NotFoundException('자산을 찾을 수 없습니다');
+    if (assets.some((asset) => !asset.product.isRentable)) {
+      throw new BadRequestException('렌탈할 수 있는 품목의 장비만 담을 수 있습니다');
+    }
+    if (assets.some((asset) => asset.status === 'SOLD' || asset.status === 'DISPOSED')) {
+      throw new BadRequestException('판매하거나 폐기한 장비는 담을 수 없습니다');
+    }
+  }
+
+  // 계약 행을 잠그고 작성 중인지 확인한다. 수정과 취소가 겹쳐도 취소한 계약이 바뀌지 않는다
+  private async lockDraft(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<RentalContract> {
+    const contract = await this.lockOwn(tx, companyId, id);
     if (contract.status !== 'DRAFT') throw new BadRequestException('작성 중인 계약만 고치거나 취소할 수 있습니다');
     return contract;
   }
@@ -165,7 +191,6 @@ export class RentalContractsService {
     return partner;
   }
 
-  // 임대중·점검중 장비도 미리 담을 수 있다. 나갈 수 있는지는 출고할 때 확인한다
   private async assertItems(
     tx: Prisma.TransactionClient,
     companyId: string,
@@ -181,17 +206,11 @@ export class RentalContractsService {
       }
     }
 
-    const assets = await tx.asset.findMany({
-      where: { id: { in: items.map((item) => item.assetId) }, companyId },
-      select: { status: true, product: { select: { isRentable: true } } },
-    });
-    if (assets.length !== items.length) throw new NotFoundException('자산을 찾을 수 없습니다');
-    if (assets.some((asset) => !asset.product.isRentable)) {
-      throw new BadRequestException('렌탈할 수 있는 품목의 장비만 담을 수 있습니다');
-    }
-    if (assets.some((asset) => asset.status === 'SOLD' || asset.status === 'DISPOSED')) {
-      throw new BadRequestException('판매하거나 폐기한 장비는 담을 수 없습니다');
-    }
+    await this.assertAssets(
+      tx,
+      companyId,
+      items.map((item) => item.assetId),
+    );
 
     const siteIds = [...new Set(items.flatMap((item) => item.siteId ?? []))];
     const sites = await tx.partnerSite.count({ where: { id: { in: siteIds }, partnerId, isActive: true } });

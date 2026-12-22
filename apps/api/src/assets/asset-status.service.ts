@@ -9,7 +9,7 @@ import { AssetsService } from './assets.service.js';
 import { ChangeAssetStatusDto } from './dto/change-asset-status.dto.js';
 import { RevertAssetHistoryDto } from './dto/revert-asset-history.dto.js';
 
-// 화면에서 직접 하는 상태 변경과 그 정정. 바꿀 때마다 이력을 한 줄씩 쌓는다 (수정·삭제 없음)
+// 화면에서 직접 하는 상태 변경과 그 정정, 계약의 출고·반납으로 바뀌는 상태. 바꿀 때마다 이력을 한 줄씩 쌓는다 (수정·삭제 없음)
 // 자산 행을 잠그고 바꿔서, 동시에 바꿔도 자산 상태와 마지막 이력이 어긋나지 않는다
 @Injectable()
 export class AssetStatusService {
@@ -87,6 +87,41 @@ export class AssetStatusService {
     return this.assets.get(member.companyId, assetId);
   }
 
+  // 계약의 출고·반납으로 상태를 바꾼다. 지금 상태가 from이 아니면 error 문구로 400
+  async changeByContract(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    assetId: string,
+    change: { from: AssetStatus; to: AssetStatus; contractId: string; reason: string; error: string },
+  ) {
+    const current = await this.lockStatus(tx, member.companyId, assetId);
+    if (current !== change.from) throw new BadRequestException(change.error);
+    await this.record(tx, member, assetId, current, change.to, {
+      reason: change.reason,
+      contractId: change.contractId,
+    });
+  }
+
+  // 계약의 출고를 취소해 출고 전 상태로 되돌린다. 임대중에는 다른 변경이 없어서 마지막 이력이 그 출고다
+  async revertByContract(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    assetId: string,
+    { contractId, reason }: { contractId: string; reason: string },
+  ) {
+    const current = await this.lockStatus(tx, member.companyId, assetId);
+    const target = await tx.assetStatusHistory.findFirst({ where: { assetId }, orderBy: { createdAt: 'desc' } });
+    if (current !== 'RENTED' || !target?.fromStatus || target.sourceId !== contractId) {
+      throw new BadRequestException('이 계약으로 출고한 장비가 아닙니다');
+    }
+    await this.record(tx, member, assetId, current, target.fromStatus, { reason, contractId, revertsId: target.id });
+  }
+
+  // 여러 자산을 id 순으로 잠근다. 한 번에 두 대를 바꿀 때 먼저 부른다
+  async lock(tx: Prisma.TransactionClient, companyId: string, assetIds: string[]) {
+    for (const id of [...assetIds].sort()) await this.lockStatus(tx, companyId, id);
+  }
+
   // 자산 행을 잠그고 지금 상태를 읽는다. 다른 회사 자산이면 404
   private async lockStatus(tx: Prisma.TransactionClient, companyId: string, assetId: string): Promise<AssetStatus> {
     const [row] = await tx.$queryRaw<{ status: AssetStatus }[]>`
@@ -95,13 +130,14 @@ export class AssetStatusService {
     return row.status;
   }
 
+  // contractId가 있으면 계약에서, 없으면 화면에서 직접 바꾼 이력으로 남긴다
   private async record(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     assetId: string,
     fromStatus: AssetStatus,
     toStatus: AssetStatus,
-    extra: { reason?: string; revertsId?: string },
+    extra: { reason?: string; revertsId?: string; contractId?: string },
   ) {
     await tx.asset.update({ where: { id: assetId }, data: { status: toStatus } });
     await tx.assetStatusHistory.create({
@@ -110,7 +146,8 @@ export class AssetStatusService {
         companyId: member.companyId,
         fromStatus,
         toStatus,
-        sourceType: 'MANUAL',
+        sourceType: extra.contractId ? 'RENTAL_CONTRACT' : 'MANUAL',
+        sourceId: extra.contractId,
         reason: extra.reason || null,
         revertsId: extra.revertsId,
         actorMemberId: member.memberId,

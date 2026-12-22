@@ -11,7 +11,17 @@ model RentalContractItem {
   colorIncluded Int? @map("color_included")
   colorUnitFee  Int? @map("color_unit_fee")
 
-  // 화면에 보여 주는 순서
+  // 출고·반납한 날과 그때의 카운터. 출고 전이면 모두 null
+  // 카운터는 검침하는 장비(기본 매수가 있는 색)만 기록하고, 초과 요금 계산의 시작과 끝이 됨 (끝 >= 시작, raw SQL CHECK)
+  // 한 자산은 동시에 한 곳에만 나갈 수 있음 (출고했고 반납하지 않은 줄은 자산마다 하나, raw SQL 부분 UNIQUE)
+  dispatchedAt DateTime? @map("dispatched_at") @db.Date
+  monoStart    Int?      @map("mono_start")
+  colorStart   Int?      @map("color_start")
+  returnedAt   DateTime? @map("returned_at") @db.Date
+  monoEnd      Int?      @map("mono_end")
+  colorEnd     Int?      @map("color_end")
+
+  // 화면에 보여 주는 순서. 교체한 장비는 앞 장비와 같은 순서
   sortOrder Int      @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -27,6 +37,15 @@ model RentalContractItem {
   siteId     String?        @map("site_id") @db.Uuid
   site       PartnerSite?   @relation(fields: [siteId, partnerId], references: [id, partnerId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_site")
 
+  // 교체로 들어온 장비면 앞 장비의 줄
+  replacesId String?             @map("replaces_id") @db.Uuid
+  replaces   RentalContractItem? @relation("ItemReplacement", fields: [replacesId, contractId], references: [id, contractId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_replaces")
+  replacedBy RentalContractItem? @relation("ItemReplacement")
+
+  // 복합 FK 대상 (교체가 같은 계약의 줄만 가리키도록)
+  @@unique([id, contractId], map: "uk_rental_contract_items_id_contract")
+  // 한 줄은 한 번만 교체
+  @@unique([replacesId, contractId], map: "uk_rental_contract_items_replaces")
   @@index([contractId], map: "idx_rental_contract_items_contract")
   @@index([assetId], map: "idx_rental_contract_items_asset")
   @@index([siteId], map: "idx_rental_contract_items_site")
