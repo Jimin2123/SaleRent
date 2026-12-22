@@ -14,6 +14,32 @@ const RENTED_ITEMS = [
   { ...RENTAL_ITEM, asset: { ...RENTAL_ITEM.asset, serialNo: 'SN-1' } },
   { ...RENTAL_ITEM, id: 'item-2', asset: { ...RENTAL_ITEM.asset, id: 'asset-2', assetNo: 'AS-00002', serialNo: null } },
 ];
+// 상세의 장비. 흑백만 검침하고 카운터 1,000에서 나갔다
+const DETAIL_ITEM = {
+  ...RENTAL_ITEM,
+  monoIncluded: 3000,
+  colorIncluded: null,
+  dispatchedAt: '2026-01-10T00:00:00.000Z',
+  monoStart: 1000,
+  colorStart: null,
+  returnedAt: null as string | null,
+  monoEnd: null as number | null,
+  colorEnd: null,
+  terminatedAt: null as string | null,
+  replacedBy: null as Record<string, unknown> | null,
+};
+const RETURNED_ITEM = { ...DETAIL_ITEM, returnedAt: '2026-12-21T00:00:00.000Z', monoEnd: 4200 };
+const REPLACED_ITEM = {
+  ...RETURNED_ITEM,
+  replacedBy: {
+    ...DETAIL_ITEM,
+    id: 'item-9',
+    asset: { ...RENTAL_ITEM.asset, id: 'asset-9', assetNo: 'AS-00009' },
+    dispatchedAt: '2026-12-22T00:00:00.000Z',
+    monoStart: 7,
+  },
+};
+const SPARE = { ...RENTAL_ITEM.asset, id: 'asset-9', assetNo: 'AS-00009', serialNo: null, status: 'AVAILABLE' };
 const VISIT = {
   id: 'visit-1',
   visitedOn: '2026-12-21T00:00:00.000Z',
@@ -31,7 +57,7 @@ const REQUEST = {
   closedAt: null as string | null,
   partner: PARTNER,
   assigneeMember: { id: 'member-1', user: { name: '이직원' } } as { id: string; user: { name: string } } | null,
-  rentalItem: RENTAL_ITEM as typeof RENTAL_ITEM | null,
+  rentalItem: DETAIL_ITEM as typeof DETAIL_ITEM | null,
   actorMember: { id: 'member-2', user: { name: '홍길동' } },
   closedByMember: null as { id: string; user: { name: string } } | null,
   visits: [VISIT],
@@ -321,4 +347,118 @@ test('계약에서 넘어오면 그 장비가 골라져 있고, 그사이 회수
   await page.goto('/service-requests/new?partnerId=partner-1&rentalItemId=item-7');
   await page.getByRole('button', { name: '접수', exact: true }).click();
   await expect(page.getByText('고장 난 장비를 고르세요')).toBeVisible();
+});
+
+test('AS에서 대기 중인 장비를 찾아 교체한다', async ({ page }) => {
+  let item = DETAIL_ITEM;
+  let body: Record<string, unknown> | undefined;
+  let query: URLSearchParams | undefined;
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json({ ...REQUEST, rentalItem: item })(route),
+    'GET /assets': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return listOf([SPARE])(route);
+    },
+    'POST /service-requests/request-1/replace': (route: Route) => {
+      body = bodyOf(route);
+      item = REPLACED_ITEM;
+      return json({ ...REQUEST, rentalItem: item })(route);
+    },
+  });
+  await page.getByRole('button', { name: '교체', exact: true }).click();
+  const form = page.getByRole('form', { name: '교체' });
+  await form.getByRole('button', { name: '교체하기' }).click();
+  await expect(form).toContainText('새로 나갈 장비를 고르세요');
+  await form.getByLabel(/^새로 나가는 장비/).press('Enter');
+  await form.getByRole('button', { name: /^AS-00009/ }).click();
+  expect(query?.get('status')).toBe('AVAILABLE');
+  await form.getByLabel('AS-00001 흑백 카운터').fill('999');
+  await form.getByLabel('AS-00009 흑백 카운터').fill('7');
+  await form.getByRole('button', { name: '교체하기' }).click();
+  await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveAccessibleDescription(
+    '출고 때(1,000)보다 작을 수 없어요',
+  );
+  await form.getByLabel('AS-00001 흑백 카운터').fill('4200');
+  await form.getByRole('button', { name: '교체하기' }).click();
+
+  await expect(page.getByRole('link', { name: 'AS-00009' })).toHaveAttribute('href', '/assets/asset-9');
+  await expect(page.getByRole('main')).toContainText('흑백 4,200');
+  expect(body).toEqual({
+    date: '2026-12-22',
+    assetId: 'asset-9',
+    returned: { mono: 4200 },
+    dispatched: { mono: 7 },
+  });
+  // 이미 바꾼 장비는 다시 바꿀 수 없다
+  for (const name of ['교체', '회수만 하기', '대체 장비 출고']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+});
+
+test('장비만 먼저 회수하고, 나중에 대체 장비를 보낸다', async ({ page }) => {
+  let item = DETAIL_ITEM;
+  const bodies: Record<string, unknown>[] = [];
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json({ ...REQUEST, rentalItem: item })(route),
+    'GET /assets': listOf([SPARE]),
+    'POST /service-requests/request-1/return': (route: Route) => {
+      bodies.push(bodyOf(route));
+      item = RETURNED_ITEM;
+      return json({ ...REQUEST, rentalItem: item })(route);
+    },
+    'POST /service-requests/request-1/replace': (route: Route) => {
+      bodies.push(bodyOf(route));
+      item = REPLACED_ITEM;
+      return json({ ...REQUEST, rentalItem: item })(route);
+    },
+  });
+  await page.getByRole('button', { name: '회수만 하기' }).click();
+  const returnForm = page.getByRole('form', { name: '회수' });
+  await returnForm.getByLabel(/^회수일/).fill('2026-01-09');
+  await returnForm.getByRole('button', { name: '회수하기' }).click();
+  await expect(returnForm.getByLabel(/^회수일/)).toHaveAccessibleDescription('출고일보다 빠를 수 없어요');
+  await expect(returnForm.getByLabel('AS-00001 흑백 카운터')).toHaveAccessibleDescription('카운터를 입력하세요');
+  await returnForm.getByLabel(/^회수일/).fill('2026-12-21');
+  await returnForm.getByLabel('AS-00001 흑백 카운터').fill('4,200');
+  await returnForm.getByRole('button', { name: '회수하기' }).click();
+
+  await expect(page.getByRole('link', { name: '장비 상세' })).toHaveAttribute('href', '/assets/asset-1');
+  await page.getByRole('button', { name: '대체 장비 출고' }).click();
+  const form = page.getByRole('form', { name: '대체 장비 출고' });
+  // 이미 회수해서 앞 장비의 카운터는 받지 않는다
+  await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveCount(0);
+  await form.getByLabel(/^새로 나가는 장비/).press('Enter');
+  await form.getByRole('button', { name: /^AS-00009/ }).click();
+  await form.getByLabel('AS-00009 흑백 카운터').fill('7');
+  await form.getByLabel(/^출고일/).fill('2026-12-20');
+  await form.getByRole('button', { name: '출고하기' }).click();
+  await expect(form.getByLabel(/^출고일/)).toHaveAccessibleDescription('반납일보다 빠를 수 없어요');
+  await form.getByLabel(/^출고일/).fill('2026-12-22');
+  await form.getByRole('button', { name: '출고하기' }).click();
+
+  await expect(page.getByRole('link', { name: 'AS-00009' })).toBeVisible();
+  expect(bodies).toEqual([
+    { date: '2026-12-21', mono: 4200 },
+    { date: '2026-12-22', assetId: 'asset-9', dispatched: { mono: 7 } },
+  ]);
+});
+
+test('끝난 접수, 해지한 장비, 임대 장비가 아닌 접수에는 교체와 회수가 없다', async ({ page }) => {
+  let current: unknown = { ...DONE, rentalItem: RETURNED_ITEM };
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json(current)(route),
+  });
+  const buttons = page.getByRole('button', { name: /^(교체|회수만 하기|대체 장비 출고)$/ });
+  await expect(page.getByRole('main')).toContainText('흑백 4,200');
+  await expect(buttons).toHaveCount(0);
+
+  current = { ...REQUEST, rentalItem: { ...RETURNED_ITEM, terminatedAt: '2026-12-21T00:00:00.000Z' } };
+  await page.reload();
+  await expect(page.getByText('계약에서 해지한 장비예요')).toBeVisible();
+  await expect(buttons).toHaveCount(0);
+
+  current = { ...REQUEST, rentalItem: null };
+  await page.reload();
+  await expect(page.getByRole('button', { name: '완료' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '장비 교체·회수' })).toHaveCount(0);
 });

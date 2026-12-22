@@ -1,6 +1,7 @@
 // AS 접수·방문 기록 API 응답 타입과 화면에 쓰는 이름표
 
 import { productLabel } from '@/api/products';
+import type { MoveItem } from '@/api/rentalContracts';
 
 export type ServiceRequestStatus = 'OPEN' | 'DONE' | 'CANCELED';
 
@@ -58,10 +59,20 @@ export interface ServiceVisit {
   actorMember: ServiceMember;
 }
 
+// 상세의 고장 난 장비. 회수·교체에 필요한 값과 결과가 함께 온다
+export type ServiceDetailItem = ServiceRentalItem &
+  MoveItem & {
+    // 계약에서 빠진 날
+    terminatedAt: string | null;
+    // 대신 나간 장비. 아직 없으면 null
+    replacedBy: ({ id: string; asset: ServiceAsset } & Omit<MoveItem, 'monoIncluded' | 'colorIncluded'>) | null;
+  };
+
 // GET /service-requests/:id. 방문은 오래된 순
 export interface ServiceRequestDetail extends ServiceRequestItem {
   actorMember: ServiceMember;
   closedByMember: ServiceMember | null;
+  rentalItem: ServiceDetailItem | null;
   visits: ServiceVisit[];
 }
 

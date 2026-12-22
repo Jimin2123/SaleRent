@@ -22,7 +22,6 @@ import ExtendContractForm from '@/components/rental-contracts/ExtendContractForm
 import FeeHistoryTable from '@/components/rental-contracts/FeeHistoryTable';
 import MoveItemsForm from '@/components/rental-contracts/MoveItemsForm';
 import RentalContractStatusBadge from '@/components/rental-contracts/RentalContractStatusBadge';
-import ReplaceItemForm from '@/components/rental-contracts/ReplaceItemForm';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -40,10 +39,9 @@ type Panel =
   | { type: 'extend' }
   | { type: 'fees' }
   | { type: 'proration' }
-  | { type: 'replace'; item: RentalContractItem }
   | { type: 'cancelDispatch'; item: RentalContractItem };
 
-// 계약 상세: 조건과 장비별 요금, 장비 출고·교체, 해지·연장·재계약·요금 변경
+// 계약 상세: 조건과 장비별 요금, 장비 출고, 해지·연장·재계약·요금 변경
 // 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금과 계산 방식 변경은 매니저 이상만
 function ContractDetail({ id }: { id: string | undefined }) {
   const { contract, error, reload } = useRentalContract(id);
@@ -158,15 +156,6 @@ function ContractDetail({ id }: { id: string | undefined }) {
       {panel?.type === 'extend' && <ExtendContractForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'fees' && <ChangeFeesForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'proration' && <ChangeProrationForm contract={contract} onDone={done} onCancel={close} />}
-      {panel?.type === 'replace' && (
-        <ReplaceItemForm
-          key={panel.item.id}
-          contractId={contract.id}
-          item={panel.item}
-          onDone={done}
-          onCancel={close}
-        />
-      )}
       {panel?.type === 'cancelDispatch' && (
         <ReasonForm
           key={panel.item.id}
@@ -234,7 +223,7 @@ function ContractDetail({ id }: { id: string | undefined }) {
 
       <ContractItemsTable
         items={contract.items}
-        onReplace={isActive ? (item) => setPanel({ type: 'replace', item }) : undefined}
+        servicePartnerId={isActive ? contract.partner.id : undefined}
         onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
       />
       <FeeHistoryTable items={contract.items} />
