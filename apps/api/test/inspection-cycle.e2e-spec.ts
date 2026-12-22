@@ -63,13 +63,37 @@ describe('정기점검 주기 (e2e)', () => {
     expect(await settings()).toEqual({ inspectionMonths: null });
   });
 
-  it('1~60개월만 받고, 변경은 매니저 이상만', async () => {
+  it('작성 중이면 계약 수정으로, 진행 중이면 주기 변경으로 바꾼다', async () => {
     const s = await setup();
+    const contract = await s.newContract();
+    const change = (inspectionMonths: unknown, as = s.token) =>
+      s.send('post', `/rental-contracts/${contract.id}/inspection-cycle`, { inspectionMonths }, as);
+    await change(3).expect(400);
+    const patched = await s.send('patch', `/rental-contracts/${contract.id}`, { inspectionMonths: 2 }).expect(200);
+    expect(patched.body).toMatchObject({ inspectionMonths: 2 });
+    // 보내지 않으면 그대로 둔다
+    const kept = await s.send('patch', `/rental-contracts/${contract.id}`, { memo: '3층' }).expect(200);
+    expect(kept.body).toMatchObject({ inspectionMonths: 2 });
+    await t.prisma.rentalContract.update({ where: { id: contract.id }, data: { status: 'ACTIVE' } });
+    expect((await change(3).expect(201)).body).toMatchObject({ inspectionMonths: 3 });
+    expect((await change(null).expect(201)).body).toMatchObject({ inspectionMonths: null });
+  });
+
+  it('1~60개월만 받고, 변경은 매니저 이상만, 다른 회사 계약은 404', async () => {
+    const s = await setup();
+    const contract = await s.newContract();
+    await t.prisma.rentalContract.update({ where: { id: contract.id }, data: { status: 'ACTIVE' } });
+    const path = `/rental-contracts/${contract.id}/inspection-cycle`;
     for (const inspectionMonths of [0, 61, 1.5, '3', undefined]) {
       await s.send('patch', '/company/inspection-settings', { inspectionMonths }).expect(400);
+      await s.send('post', path, { inspectionMonths }).expect(400);
     }
     const staff = await t.newMember(s.companyId, 'STAFF');
     await s.send('patch', '/company/inspection-settings', { inspectionMonths: 3 }, staff).expect(403);
+    await s.send('post', path, { inspectionMonths: 3 }, staff).expect(403);
     await call('get', '/company/inspection-settings', staff, s.companyId).expect(200);
+
+    const other = await setup();
+    await other.send('post', path, { inspectionMonths: 3 }).expect(404);
   });
 });
