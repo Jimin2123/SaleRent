@@ -15,6 +15,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CompaniesModule } from './companies/companies.module.js';
 import { envValidationSchema } from './configs/env.config.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { InspectionsModule } from './inspections/inspections.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { MembersModule } from './members/members.module.js';
@@ -58,6 +59,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RentalInvoicesModule,
     PaymentsModule,
     ServiceRequestsModule,
+    InspectionsModule,
 
     // 요청 제한: 기본은 IP당 1분에 100회. 더 엄격한 경로는 @Throttle로 덮어쓴다
     // 카운트는 Redis에 둬서 서버가 여러 대여도 하나로 센다

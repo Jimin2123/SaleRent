@@ -76,9 +76,10 @@ export async function createCompanyApp() {
     return accessToken;
   }
 
-  // 참조 순서대로 지운다 (AS → 입금 → 청구서·검침 → 계약 → 이력 → 실물 → 품목 → 분류 → 회사)
+  // 참조 순서대로 지운다 (점검 → AS → 입금 → 청구서·검침 → 계약 → 이력 → 실물 → 품목 → 분류 → 회사)
   async function close() {
     const where = { companyId: { in: companyIds } };
+    await prisma.inspection.deleteMany({ where });
     await prisma.serviceVisit.deleteMany({ where });
     await prisma.serviceRequest.deleteMany({ where });
     await prisma.paymentAllocation.deleteMany({ where });
