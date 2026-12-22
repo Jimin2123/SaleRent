@@ -286,3 +286,31 @@ test('끝난 접수의 수정 주소로 들어가면 고칠 수 없다고 알려
   await expect(page.getByRole('alert')).toHaveText('끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
   await expect(page.getByRole('textbox', { name: '증상' })).toHaveCount(0);
 });
+
+test('장비 상세에서 그 장비의 지난 AS를 본다', async ({ page }) => {
+  let query: URLSearchParams | undefined;
+  await open(page, '/assets/asset-1', {
+    'GET /assets/asset-1': json({
+      ...RENTAL_ITEM.asset,
+      serialNo: 'SN-1',
+      status: 'RENTED',
+      purchasedAt: null,
+      purchasePrice: null,
+      purchasedFromPartner: null,
+      memo: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    }),
+    'GET /assets/asset-1/histories': json([]),
+    'GET /rental-contracts': listOf([]),
+    'GET /service-requests': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return listOf([DONE])(route);
+    },
+  });
+  await expect(page.getByRole('link', { name: '종이가 자꾸 걸려요' })).toHaveAttribute(
+    'href',
+    '/service-requests/request-1',
+  );
+  expect(query?.get('assetId')).toBe('asset-1');
+  expect(query?.has('status')).toBe(false);
+});
