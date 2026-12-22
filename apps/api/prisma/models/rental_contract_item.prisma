@@ -47,6 +47,7 @@ model RentalContractItem {
   replacedBy RentalContractItem? @relation("ItemReplacement")
 
   feeChanges RentalContractItemFee[]
+  readings   RentalMeterReading[]
 
   // 복합 FK 대상 (교체가 같은 계약의 줄만 가리키도록)
   @@unique([id, contractId], map: "uk_rental_contract_items_id_contract")

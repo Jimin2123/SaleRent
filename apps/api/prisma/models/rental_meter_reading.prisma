@@ -1,0 +1,29 @@
+// 계약 장비의 월 검침. 이번 달 사용 매수 = 이번 검침 - 앞 검침 (없으면 출고 카운터)
+// 달 중간에 반납한 장비는 반납 카운터가 마지막 값이라 그 달 검침이 없어도 됨
+model RentalMeterReading {
+  id String @id @default(uuid()) @db.Uuid
+
+  // 어느 달의 사용량인지. 그 달의 1일 (raw SQL CHECK)
+  month  DateTime @db.Date
+  // 실제로 카운터를 읽은 날. 다음 달에 늦게 읽을 수 있지만 그 달 1일보다 빠를 수 없음 (raw SQL CHECK)
+  readOn DateTime @map("read_on") @db.Date
+
+  // 검침하는 색만 있음 (계약 장비의 기본 매수 유무와 같음, 서비스에서 확인)
+  mono  Int?
+  color Int?
+
+  source    MeterReadingSource
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  itemId        String             @map("item_id") @db.Uuid
+  item          RentalContractItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  companyId     String             @map("company_id") @db.Uuid
+  // 마지막으로 입력한 직원. 직접 입력이면 필수 (raw SQL CHECK)
+  actorMemberId String?            @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember?     @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_meter_readings_actor")
+
+  @@unique([itemId, month], map: "uk_rental_meter_readings_item_month")
+  @@index([actorMemberId], map: "idx_rental_meter_readings_actor")
+  @@map("rental_meter_readings")
+}
