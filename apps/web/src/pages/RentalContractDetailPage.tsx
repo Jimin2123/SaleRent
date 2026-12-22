@@ -1,27 +1,38 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
-import { productLabel } from '@/api/products';
-import { ALLOWANCE_METHOD_LABEL, contractMonths } from '@/api/rentalContracts';
-import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
+import { ALLOWANCE_METHOD_LABEL, contractMonths, isOut, type RentalContractItem } from '@/api/rentalContracts';
+import ReasonForm from '@/components/assets/ReasonForm';
 import PageHeader from '@/components/layout/PageHeader';
+import ContractItemsTable from '@/components/rental-contracts/ContractItemsTable';
+import MoveItemsForm from '@/components/rental-contracts/MoveItemsForm';
 import RentalContractStatusBadge from '@/components/rental-contracts/RentalContractStatusBadge';
+import ReplaceItemForm from '@/components/rental-contracts/ReplaceItemForm';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import InfoList from '@/components/ui/InfoList';
+import useCurrentMember from '@/hooks/useCurrentMember';
 import useRentalContract from '@/hooks/useRentalContract';
 import { formatWon } from '@/utils/format';
 
-// 계약 상세: 조건과 장비별 요금. 작성 중일 때만 수정·취소할 수 있다
+// 제목 아래에 열려 있는 입력 창. 한 번에 하나만 연다
+type Panel =
+  | { type: 'cancel' }
+  | { type: 'dispatch' }
+  | { type: 'return' }
+  | { type: 'replace'; item: RentalContractItem }
+  | { type: 'cancelDispatch'; item: RentalContractItem };
+
+// 계약 상세: 조건과 장비별 요금, 장비 출고·반납·교체. 계약 수정·취소는 작성 중일 때만, 출고 취소는 매니저 이상만
 function RentalContractDetailPage() {
   const { id } = useParams();
   const { contract, error, reload } = useRentalContract(id);
-  // 취소는 되돌릴 수 없어서 한 번 더 묻는다
-  const [confirming, setConfirming] = useState(false);
+  const { isManager } = useCurrentMember();
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [canceling, setCanceling] = useState(false);
   const [cancelError, setCancelError] = useState('');
 
@@ -38,15 +49,27 @@ function RentalContractDetailPage() {
   const startDate = contract.startDate.slice(0, 10);
   const endDate = contract.endDate.slice(0, 10);
   const months = contractMonths(startDate, endDate);
-  const monthlyFeeTotal = contract.items.reduce((sum, item) => sum + item.monthlyFee, 0);
+  // 반납한 장비의 임대료는 더 받지 않는다 (목록과 같은 기준)
+  const monthlyFeeTotal = contract.items
+    .filter((item) => !item.returnedAt)
+    .reduce((sum, item) => sum + item.monthlyFee, 0);
+
+  const canDispatch = isDraft || contract.status === 'ACTIVE';
+  const waiting = canDispatch ? contract.items.filter((item) => !item.dispatchedAt) : [];
+  const out = contract.items.filter(isOut);
+
+  const close = () => setPanel(null);
+  const done = () => {
+    close();
+    reload();
+  };
 
   const cancel = async () => {
     setCancelError('');
     setCanceling(true);
     try {
       await api.post(`/rental-contracts/${contract.id}/cancel`);
-      setConfirming(false);
-      reload();
+      done();
     } catch (err) {
       setCancelError(apiErrorMessage(err, '취소하지 못했습니다. 화면을 새로 고친 뒤 다시 시도하세요'));
     } finally {
@@ -66,7 +89,7 @@ function RentalContractDetailPage() {
             </span>
             {isDraft && (
               <>
-                <Button variant="outline" onClick={() => setConfirming(true)}>
+                <Button variant="outline" onClick={() => setPanel({ type: 'cancel' })}>
                   계약 취소
                 </Button>
                 <ButtonLink to={`/rental-contracts/${contract.id}/edit`} variant="outline">
@@ -74,11 +97,54 @@ function RentalContractDetailPage() {
                 </ButtonLink>
               </>
             )}
+            {out.length > 0 && (
+              <Button variant="outline" onClick={() => setPanel({ type: 'return' })}>
+                반납
+              </Button>
+            )}
+            {waiting.length > 0 && <Button onClick={() => setPanel({ type: 'dispatch' })}>출고</Button>}
           </>
         }
       />
 
-      {isDraft && confirming && (
+      {panel?.type === 'dispatch' && (
+        <MoveItemsForm
+          key="dispatch"
+          contractId={contract.id}
+          kind="start"
+          items={waiting}
+          onDone={done}
+          onCancel={close}
+        />
+      )}
+      {panel?.type === 'return' && (
+        <MoveItemsForm key="return" contractId={contract.id} kind="end" items={out} onDone={done} onCancel={close} />
+      )}
+      {panel?.type === 'replace' && (
+        <ReplaceItemForm
+          key={panel.item.id}
+          contractId={contract.id}
+          item={panel.item}
+          onDone={done}
+          onCancel={close}
+        />
+      )}
+      {panel?.type === 'cancelDispatch' && (
+        <ReasonForm
+          key={panel.item.id}
+          title={`${panel.item.asset.assetNo} 출고를 취소하고 출고 전으로 되돌려요`}
+          confirmLabel="출고 취소"
+          placeholder="사유 (선택, 예: 다른 장비를 잘못 고름)"
+          maxLength={200}
+          onCancel={close}
+          onSubmit={async (reason) => {
+            await api.post(`/rental-contracts/${contract.id}/items/${panel.item.id}/cancel-dispatch`, { reason });
+            done();
+          }}
+        />
+      )}
+      {/* 취소는 되돌릴 수 없어서 한 번 더 묻는다 */}
+      {isDraft && panel?.type === 'cancel' && (
         <div className="space-y-2 rounded-lg bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-slate-950">이 계약을 취소할까요? 취소하면 되돌릴 수 없어요</p>
@@ -86,7 +152,7 @@ function RentalContractDetailPage() {
               <Button disabled={canceling} onClick={() => void cancel()}>
                 취소하기
               </Button>
-              <Button variant="outline" onClick={() => setConfirming(false)}>
+              <Button variant="outline" onClick={close}>
                 닫기
               </Button>
             </div>
@@ -114,50 +180,13 @@ function RentalContractDetailPage() {
         />
       </Card>
 
-      <Card title={`장비 ${contract.items.length}대`} flush>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-4 py-3">관리번호</th>
-                <th className="px-4 py-3">품목</th>
-                <th className="px-4 py-3">설치 장소</th>
-                <th className="px-4 py-3 text-right">기본 임대료</th>
-                <th className="px-4 py-3 text-right">흑백 기본 / 초과</th>
-                <th className="px-4 py-3 text-right">컬러 기본 / 초과</th>
-                <th className="px-4 py-3">장비 상태</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contract.items.map((item) => (
-                <tr key={item.id} className="border-b border-slate-100 text-slate-950 last:border-0">
-                  <td className="px-4 py-3 font-medium">
-                    <Link to={`/assets/${item.asset.id}`} className="hover:underline">
-                      {item.asset.assetNo}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">{productLabel(item.asset.product)}</td>
-                  <td className="px-4 py-3 text-slate-500">{item.site?.name ?? '거래처 주소'}</td>
-                  <td className="px-4 py-3 text-right">{formatWon(item.monthlyFee)}</td>
-                  <td className="px-4 py-3 text-right">{counterText(item.monoIncluded, item.monoUnitFee)}</td>
-                  <td className="px-4 py-3 text-right">{counterText(item.colorIncluded, item.colorUnitFee)}</td>
-                  <td className="px-4 py-3">
-                    <AssetStatusBadge status={item.asset.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <ContractItemsTable
+        items={contract.items}
+        onReplace={(item) => setPanel({ type: 'replace', item })}
+        onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
+      />
     </div>
   );
-}
-
-// 예: 3,000장 / 10원. 검침하지 않는 카운터는 —
-function counterText(included: number | null, unitFee: number | null) {
-  if (included === null || unitFee === null) return '—';
-  return `${included.toLocaleString('ko-KR')}장 / ${formatWon(unitFee)}`;
 }
 
 export default RentalContractDetailPage;
