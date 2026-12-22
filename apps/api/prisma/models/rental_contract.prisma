@@ -32,11 +32,12 @@ model RentalContract {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  companyId String               @map("company_id") @db.Uuid
-  company   Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  partnerId String               @map("partner_id") @db.Uuid
-  partner   Partner              @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contracts_partner")
-  items     RentalContractItem[]
+  companyId   String               @map("company_id") @db.Uuid
+  company     Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId   String               @map("partner_id") @db.Uuid
+  partner     Partner              @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contracts_partner")
+  items       RentalContractItem[]
+  inspections Inspection[]
 
   // 재계약이면 이전 계약. 취소하지 않은 재계약은 계약마다 하나 (서비스에서 확인)
   renewedFromId String?          @map("renewed_from_id") @db.Uuid
@@ -45,6 +46,8 @@ model RentalContract {
 
   // 복합 FK 대상 (계약 장비가 같은 사업자·거래처의 계약만 가리키도록)
   @@unique([id, companyId, partnerId], map: "uk_rental_contracts_id_company_partner")
+  // 복합 FK 대상 (점검 기록이 같은 사업자의 계약만 가리키도록)
+  @@unique([id, companyId], map: "uk_rental_contracts_id_company")
   @@unique([companyId, contractNo], map: "uk_rental_contracts_company_contract_no")
   @@index([companyId, status], map: "idx_rental_contracts_company_status")
   @@index([partnerId], map: "idx_rental_contracts_partner")
