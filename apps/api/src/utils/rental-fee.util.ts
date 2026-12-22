@@ -6,6 +6,13 @@ export function monthStart(month: string): Date {
   return new Date(`${month}-01T00:00:00Z`);
 }
 
+// 다음 달 1일. 그 달에 들어가는 날짜는 이 날보다 앞이다
+export function nextMonthStart(month: string): Date {
+  const date = monthStart(month);
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  return date;
+}
+
 // 한국 시간으로 이번 달 (YYYY-MM)
 export function currentMonth(): string {
   return todayInKorea().slice(0, 7);

@@ -162,3 +162,11 @@ enum AllowanceMethod {
 
   @@map("allowance_method")
 }
+
+// 검침값을 어떻게 받았는지
+enum MeterReadingSource {
+  MANUAL // 직원이 직접 입력
+  AUTO // 자동 수집 (아직 쓰지 않음)
+
+  @@map("meter_reading_source")
+}

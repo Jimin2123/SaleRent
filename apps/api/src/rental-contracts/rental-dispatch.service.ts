@@ -5,6 +5,7 @@ import type { Prisma, RentalContract, RentalContractItem } from '../generated/pr
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertCounters, isCounterBelow } from '../utils/counter.util.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { feeAt, monthStart, toFee } from '../utils/rental-fee.util.js';
 import { CancelDispatchDto } from './dto/cancel-dispatch.dto.js';
@@ -84,7 +85,7 @@ export class RentalDispatchService {
         if (item.dispatchedAt && !item.returnedAt) {
           await this.takeBack(tx, member, contract, item, dto.date, counters, reason);
         } else {
-          this.assertCounters({ monoIncluded: null, colorIncluded: null }, counters);
+          assertCounters({ monoIncluded: null, colorIncluded: null }, counters);
           if (item.returnedAt && new Date(dto.date) < item.returnedAt) {
             throw new BadRequestException('해지일은 반납일보다 빠를 수 없습니다');
           }
@@ -168,6 +169,9 @@ export class RentalDispatchService {
       if (item.replacesId) {
         throw new BadRequestException('교체로 나간 장비는 출고를 취소할 수 없습니다. 다시 교체하세요');
       }
+      if ((await tx.rentalMeterReading.count({ where: { itemId: item.id } })) > 0) {
+        throw new BadRequestException('검침한 장비는 출고를 취소할 수 없습니다. 검침을 먼저 지우세요');
+      }
       await this.assetStatus.revertByContract(tx, member, item.assetId, {
         contractId: contract.id,
         reason: dto.reason ? `출고 취소: ${dto.reason}` : '출고 취소',
@@ -223,7 +227,7 @@ export class RentalDispatchService {
     date: string,
     counters: CountersDto,
   ) {
-    this.assertCounters(
+    assertCounters(
       {
         monoIncluded: old.monoIncluded ?? item.monoIncluded,
         colorIncluded: old.colorIncluded ?? item.colorIncluded,
@@ -247,9 +251,16 @@ export class RentalDispatchService {
     if (item.dispatchedAt && new Date(date) < item.dispatchedAt) {
       throw new BadRequestException('반납일은 출고일보다 빠를 수 없습니다');
     }
-    this.assertCounters(item, counters);
-    if ((counters.mono ?? 0) < (item.monoStart ?? 0) || (counters.color ?? 0) < (item.colorStart ?? 0)) {
+    assertCounters(item, counters);
+    if (isCounterBelow(counters, { mono: item.monoStart, color: item.colorStart })) {
       throw new BadRequestException('반납 카운터는 출고 카운터보다 작을 수 없습니다');
+    }
+    const reading = await tx.rentalMeterReading.findFirst({ where: { itemId: item.id }, orderBy: { month: 'desc' } });
+    if (reading && new Date(date) < reading.readOn) {
+      throw new BadRequestException('반납일은 마지막 검침일보다 빠를 수 없습니다');
+    }
+    if (reading && isCounterBelow(counters, reading)) {
+      throw new BadRequestException('반납 카운터는 마지막 검침 카운터보다 작을 수 없습니다');
     }
     await tx.rentalContractItem.update({
       where: { id: item.id },
@@ -311,18 +322,8 @@ export class RentalDispatchService {
   }
 
   private startCounters(item: RentalContractItem, counters: CountersDto) {
-    this.assertCounters(item, counters);
+    assertCounters(item, counters);
     return { monoStart: counters.mono, colorStart: counters.color };
-  }
-
-  // 검침하는 색의 카운터가 빠지면 초과 요금을 계산할 수 없다
-  private assertCounters(item: Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded'>, counters: CountersDto) {
-    if (
-      (item.monoIncluded === null) !== (counters.mono == null) ||
-      (item.colorIncluded === null) !== (counters.color == null)
-    ) {
-      throw new BadRequestException('검침하는 색의 카운터만 빠짐없이 넣어야 합니다');
-    }
   }
 
   private assertOut(item: RentalContractItem) {
