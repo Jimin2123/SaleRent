@@ -19,10 +19,11 @@ import type { ServiceRequestDetail, ServiceRequestList } from '../interfaces/ser
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
 import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
+import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 import { ServiceRequestsService } from './service-requests.service.js';
 
-// AS 접수와 방문 기록. 회사 멤버 누구나
+// AS 접수와 방문 기록, 고장 난 장비의 회수. 회사 멤버 누구나
 @UseGuards(CompanyGuard)
 @Controller('service-requests')
 export class ServiceRequestsController {
@@ -78,6 +79,17 @@ export class ServiceRequestsController {
     @Body() dto: CreateServiceVisitDto,
   ): Promise<ServiceRequestDetail> {
     return this.requests.addVisit(member, id, dto);
+  }
+
+  // 고장 난 장비만 회수한다. 계약은 진행 중으로 남는다
+  @Post(':id/return')
+  @HttpCode(200)
+  return(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReturnServiceItemDto,
+  ): Promise<ServiceRequestDetail> {
+    return this.requests.return(member, id, dto);
   }
 
   // 잘못 적은 방문 기록은 지우고 다시 적는다
