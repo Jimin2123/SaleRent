@@ -11,11 +11,19 @@ interface WorkRecordFormProps {
   // 날짜 칸 이름. 예: 간 날
   dateLabel: string;
   workPlaceholder: string;
+  // 저장하지 못했을 때 보여 줄 문구
+  errorText?: string;
   onSubmit: (date: string, work: string) => Promise<void>;
 }
 
 // 다녀온 날과 한 일을 적는다 (AS 방문, 정기점검). 날짜는 오늘까지
-function WorkRecordForm({ title, dateLabel, workPlaceholder, onSubmit }: WorkRecordFormProps) {
+function WorkRecordForm({
+  title,
+  dateLabel,
+  workPlaceholder,
+  errorText = '저장하지 못했습니다. 다시 시도하세요',
+  onSubmit,
+}: WorkRecordFormProps) {
   const [errors, setErrors] = useState<{ date?: string; work?: string }>({});
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -39,7 +47,7 @@ function WorkRecordForm({ title, dateLabel, workPlaceholder, onSubmit }: WorkRec
       await onSubmit(date, work);
       formElement.reset();
     } catch (err) {
-      setRequestError(apiErrorMessage(err, '저장하지 못했습니다. 다시 시도하세요'));
+      setRequestError(apiErrorMessage(err, errorText));
     } finally {
       setSubmitting(false);
     }

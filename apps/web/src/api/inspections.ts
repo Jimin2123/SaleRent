@@ -17,3 +17,29 @@ export function parseInspectionMonths(text: string) {
   if (!text.trim()) return null;
   return /^([1-9]|[1-5]\d|60)$/.test(text.trim()) ? Number(text) : NaN;
 }
+
+interface InspectionMember {
+  id: string;
+  user: { name: string };
+}
+
+// 점검하러 갈 계약. 날짜는 YYYY-MM-DDT00:00:00.000Z (날짜만 의미 있음)
+export interface DueInspection {
+  id: string;
+  contractNo: string;
+  inspectionMonths: number;
+  partner: { id: string; name: string; managerMember: InspectionMember | null };
+  // 지금 나가 있는 장비 수
+  itemCount: number;
+  // 재계약이면 이전 계약의 점검도 본다. 점검한 적이 없으면 null
+  lastInspectedOn: string | null;
+  nextInspectionOn: string;
+}
+
+// GET /inspections/due. 다음 점검일이 빠른 순
+export interface DueInspectionList {
+  items: DueInspection[];
+  total: number;
+  page: number;
+  size: number;
+}
