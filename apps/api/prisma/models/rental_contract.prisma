@@ -21,6 +21,9 @@ model RentalContract {
   // 기본 매수 계산 방식. POOLED면 장비들의 초과 단가가 같아야 함 (서비스에서 확인)
   allowanceMethod AllowanceMethod @default(PER_ASSET) @map("allowance_method")
 
+  // 달 중간에 시작하거나 끝난 장비를 계산하는 방식. 등록할 때 회사 기본값을 복사
+  prorationMethod ProrationMethod @default(DAILY) @map("proration_method")
+
   deposit   Int      @default(0) // 보증금 (원 단위)
   memo      String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

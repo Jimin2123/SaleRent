@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 
+import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { Roles } from '../decorators/roles.decorator.js';
 import { CompanyGuard } from '../guards/company.guard.js';
@@ -19,7 +20,7 @@ import { RentalDispatchService } from './rental-dispatch.service.js';
 import { RentalTermsService } from './rental-terms.service.js';
 
 // 조회·등록, 작성 중인 계약의 수정·취소, 출고·반납·교체는 회사 멤버 누구나
-// 출고 취소, 해지, 연장, 요금 변경은 매니저 이상. 재계약은 이전 계약을 적어 새로 등록한다
+// 출고 취소, 해지, 연장, 요금과 계산 방식 변경은 매니저 이상. 재계약은 이전 계약을 적어 새로 등록한다
 @UseGuards(CompanyGuard)
 @Controller('rental-contracts')
 export class RentalContractsController {
@@ -104,6 +105,16 @@ export class RentalContractsController {
     @Body() dto: ChangeFeesDto,
   ): Promise<RentalContractDetail> {
     return this.terms.changeFees(member, id, dto);
+  }
+
+  @Roles('MANAGER')
+  @Post(':id/proration-method')
+  changeProration(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ProrationMethodDto,
+  ): Promise<RentalContractDetail> {
+    return this.terms.changeProration(member.companyId, id, dto);
   }
 
   @Post(':id/items/:itemId/replace')

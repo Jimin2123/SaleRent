@@ -18,6 +18,9 @@ model Company {
   roadAddress   String? @map("road_address") @db.VarChar(255) // 도로명 주소
   buildingName  String? @map("building_name") @db.VarChar(100) // 건물명
 
+  // 새 계약에 복사하는 기본값. 청구는 계약 값만 봄
+  prorationMethod ProrationMethod @default(DAILY) @map("proration_method")
+
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   // 국세청 조회 등으로 사업자 인증된 시각. 인증된 번호만 중복 금지 (raw SQL 부분 UNIQUE)
@@ -30,6 +33,7 @@ model Company {
   assets             Asset[]
   partners           Partner[]
   rentalContracts    RentalContract[]
+  rentalInvoices     RentalInvoice[]
 
   @@index([name], map: "idx_companies_name")
   @@index([businessRegistrationNo], map: "idx_companies_biz_reg_no")

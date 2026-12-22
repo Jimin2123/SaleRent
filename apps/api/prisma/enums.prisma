@@ -163,6 +163,14 @@ enum AllowanceMethod {
   @@map("allowance_method")
 }
 
+// 달 중간에 시작하거나 끝난 장비의 기본 임대료와 기본 매수. 업체마다 달라 회사가 기본값을 정하고 계약에서 바꾼다
+enum ProrationMethod {
+  DAILY // 쓴 날짜만큼 나눔
+  FULL_MONTH // 하루만 써도 한 달 치
+
+  @@map("proration_method")
+}
+
 // 검침값을 어떻게 받았는지
 enum MeterReadingSource {
   MANUAL // 직원이 직접 입력

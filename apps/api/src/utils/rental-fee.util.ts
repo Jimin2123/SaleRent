@@ -8,9 +8,12 @@ export function monthStart(month: string): Date {
 
 // 다음 달 1일. 그 달에 들어가는 날짜는 이 날보다 앞이다
 export function nextMonthStart(month: string): Date {
-  const date = monthStart(month);
-  date.setUTCMonth(date.getUTCMonth() + 1);
-  return date;
+  return shiftMonth(monthStart(month), 1);
+}
+
+// 달의 1일을 앞뒤로 count달 옮긴다
+export function shiftMonth(month: Date, count: number): Date {
+  return new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + count, 1));
 }
 
 // 한국 시간으로 이번 달 (YYYY-MM)

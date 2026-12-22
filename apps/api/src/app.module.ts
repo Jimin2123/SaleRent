@@ -12,6 +12,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AssetsModule } from './assets/assets.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CompaniesModule } from './companies/companies.module.js';
 import { envValidationSchema } from './configs/env.config.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
@@ -24,6 +25,7 @@ import { ProductsModule } from './products/products.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RedisService } from './redis/redis.service.js';
 import { RentalContractsModule } from './rental-contracts/rental-contracts.module.js';
+import { RentalInvoicesModule } from './rental-invoices/rental-invoices.module.js';
 import { StocksModule } from './stocks/stocks.module.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +44,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RedisModule,
     MailModule,
     AuthModule,
+    CompaniesModule,
     InvitationsModule,
     MembersModule,
     PartnersModule,
@@ -50,6 +53,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     StocksModule,
     RentalContractsModule,
     MeterReadingsModule,
+    RentalInvoicesModule,
 
     // 요청 제한: 기본은 IP당 1분에 100회. 더 엄격한 경로는 @Throttle로 덮어쓴다
     // 카운트는 Redis에 둬서 서버가 여러 대여도 하나로 센다

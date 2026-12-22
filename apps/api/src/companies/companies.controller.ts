@@ -1,0 +1,30 @@
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+
+import { CurrentMember } from '../decorators/current-member.decorator.js';
+import { Roles } from '../decorators/roles.decorator.js';
+import { CompanyGuard } from '../guards/company.guard.js';
+import type { AuthMember } from '../interfaces/auth.interface.js';
+import type { BillingSettings } from '../interfaces/rental-invoice.interface.js';
+import { CompaniesService } from './companies.service.js';
+import { ProrationMethodDto } from './dto/proration-method.dto.js';
+
+// 지금 회사(X-Company-Id)의 설정. 조회는 회사 멤버 누구나, 변경은 매니저 이상
+@UseGuards(CompanyGuard)
+@Controller('company')
+export class CompaniesController {
+  constructor(private readonly companies: CompaniesService) {}
+
+  @Get('billing-settings')
+  getBillingSettings(@CurrentMember() member: AuthMember): Promise<BillingSettings> {
+    return this.companies.getBillingSettings(member.companyId);
+  }
+
+  @Roles('MANAGER')
+  @Patch('billing-settings')
+  updateBillingSettings(
+    @CurrentMember() member: AuthMember,
+    @Body() dto: ProrationMethodDto,
+  ): Promise<BillingSettings> {
+    return this.companies.updateBillingSettings(member.companyId, dto);
+  }
+}

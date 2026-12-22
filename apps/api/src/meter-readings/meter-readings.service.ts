@@ -6,7 +6,8 @@ import type { Counters, MeterReadingList } from '../interfaces/meter-reading.int
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCounters, isCounterBelow } from '../utils/counter.util.js';
 import { todayInKorea } from '../utils/date.util.js';
-import { currentMonth, monthStart, nextMonthStart } from '../utils/rental-fee.util.js';
+import { currentMonth, monthStart, nextMonthStart, shiftMonth } from '../utils/rental-fee.util.js';
+import { assertNotInvoiced } from '../utils/rental-invoice.util.js';
 import { ListMeterReadingsDto } from './dto/list-meter-readings.dto.js';
 import { SaveMeterReadingsDto } from './dto/save-meter-readings.dto.js';
 
@@ -110,6 +111,7 @@ export class MeterReadingsService {
       const byId = new Map(rows.map((row) => [row.id, row]));
       for (const { itemId, mono, color } of dto.items) {
         const item = byId.get(itemId)!;
+        await this.assertEditable(tx, item.partnerId, month);
         this.assertTarget(item, dto.month);
         assertCounters(item, { mono, color });
         this.assertInOrder(item, month, readOn, { mono, color });
@@ -124,11 +126,21 @@ export class MeterReadingsService {
   }
 
   async remove(companyId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.rentalMeterReading.deleteMany({ where: { id, companyId } });
-    if (count === 0) throw new NotFoundException('검침을 찾을 수 없습니다');
+    await this.prisma.$transaction(async (tx) => {
+      const reading = await tx.rentalMeterReading.findFirst({ where: { id, companyId }, include: { item: true } });
+      if (!reading) throw new NotFoundException('검침을 찾을 수 없습니다');
+      await this.lockContracts(tx, companyId, [reading.itemId]);
+      await this.assertEditable(tx, reading.item.partnerId, reading.month);
+      await tx.rentalMeterReading.deleteMany({ where: { id } });
+    });
   }
 
-  // 검침과 반납이 겹쳐 카운터 순서가 어긋나지 않게 계약을 잠근다
+  // 이 달 검침은 이 달의 끝이자 다음 달의 시작이라, 둘 중 하나라도 청구를 확정했으면 바꿀 수 없다
+  private async assertEditable(tx: Prisma.TransactionClient, partnerId: string, month: Date) {
+    await assertNotInvoiced(tx, partnerId, month, shiftMonth(month, 1));
+  }
+
+  // 검침과 반납·청구 확정이 겹쳐 카운터 순서가 어긋나지 않게 계약을 잠근다
   // 출고가 새 계약 → 이전 계약 순으로 잠그므로 여기서도 나중 계약번호부터 잠근다
   private async lockContracts(tx: Prisma.TransactionClient, companyId: string, itemIds: string[]) {
     await tx.$queryRaw`

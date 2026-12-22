@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { currentMonth, monthStart } from '../utils/rental-fee.util.js';
+import { assertNotInvoiced } from '../utils/rental-invoice.util.js';
 import { ChangeFeesDto } from './dto/change-fees.dto.js';
 import { ExtendContractDto } from './dto/extend-contract.dto.js';
 import { RentalContractsService } from './rental-contracts.service.js';
@@ -26,6 +28,15 @@ export class RentalTermsService {
     return this.contracts.get(companyId, contractId);
   }
 
+  // 아직 확정하지 않은 청구서부터 새 방식으로 계산한다
+  async changeProration(companyId: string, contractId: string, dto: ProrationMethodDto): Promise<RentalContractDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.contracts.lockActive(tx, companyId, contractId);
+      await tx.rentalContract.update({ where: { id: contractId }, data: { prorationMethod: dto.prorationMethod } });
+    });
+    return this.contracts.get(companyId, contractId);
+  }
+
   // 지난달까지의 요금은 청구한 근거라 바꾸지 않고, 적용 월과 함께 새로 쌓는다
   async changeFees(member: AuthMember, contractId: string, dto: ChangeFeesDto): Promise<RentalContractDetail> {
     if (dto.effectiveMonth < currentMonth()) throw new BadRequestException('지난달 요금은 바꿀 수 없습니다');
@@ -33,6 +44,7 @@ export class RentalTermsService {
     const effectiveMonth = monthStart(dto.effectiveMonth);
     await this.prisma.$transaction(async (tx) => {
       const contract = await this.contracts.lockActive(tx, member.companyId, contractId);
+      await assertNotInvoiced(tx, contract.partnerId, effectiveMonth);
       const items = await tx.rentalContractItem.findMany({
         where: { ...RentalContractsService.OPEN_ITEM, contractId, id: { in: dto.items.map((item) => item.itemId) } },
       });
