@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Payment, Prisma } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { Allocation, OpenInvoice, PaymentItem, PaymentList } from '../interfaces/payment.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -83,6 +83,17 @@ export class PaymentsService {
     return { items: payments.map(this.toItem), total, page: query.page, size: query.size };
   }
 
+  // 청구서에 쓴 돈을 모두 되돌린다. 입금 기록은 취소한 때와 직원을 남기고 지우지 않는다
+  async cancel(member: AuthMember, id: string): Promise<PaymentItem> {
+    const { companyId, memberId: canceledByMemberId } = member;
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockPayment(tx, companyId, id);
+      await tx.paymentAllocation.deleteMany({ where: { paymentId: id } });
+      await tx.payment.update({ where: { id }, data: { canceledAt: new Date(), canceledByMemberId } });
+    });
+    return this.get(companyId, id);
+  }
+
   private async get(companyId: string, id: string): Promise<PaymentItem> {
     return this.toItem(
       await this.prisma.payment.findFirstOrThrow({ where: { id, companyId }, select: PaymentsService.PAYMENT_SELECT }),
@@ -103,6 +114,16 @@ export class PaymentsService {
     const account = await this.prisma.companyBankAccount.findFirst({ where: { id, companyId } });
     if (!account) throw new NotFoundException('계좌를 찾을 수 없습니다');
     if (!account.isActive) throw new ConflictException('사용 중지한 계좌입니다');
+  }
+
+  // 취소하지 않은 입금을 잠근다. 청구서도 잠글 때는 입금을 먼저 잠근다
+  private async lockPayment(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<Payment> {
+    await tx.$queryRaw`
+      SELECT id FROM payments WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid FOR UPDATE`;
+    const payment = await tx.payment.findFirst({ where: { id, companyId } });
+    if (!payment) throw new NotFoundException('입금 기록을 찾을 수 없습니다');
+    if (payment.canceledAt) throw new ConflictException('이미 취소한 입금입니다');
+    return payment;
   }
 
   // 거래처의 다 받지 못한 청구서를 오래된 순으로. 동시에 채우거나 확정을 취소하지 못하게 청구서를 잠근다

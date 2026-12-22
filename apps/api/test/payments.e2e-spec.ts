@@ -123,6 +123,31 @@ describe('입금 (e2e)', () => {
     expect((res.body as Body).message).toBe('입금이 기록된 청구서입니다. 입금을 먼저 취소하세요');
   });
 
+  it('입금을 취소하면 청구서에 쓴 돈이 되돌아오고, 취소한 기록은 남는다', async () => {
+    const s = await setup();
+    const partnerId = await s.newPartner('가나상사');
+    const invoiceId = await s.newInvoice(partnerId, '2026-11', 100000);
+    const payment = await s.paid(partnerId, 120000);
+    const path = `/payments/${payment.id}/cancel`;
+    const staff = await t.newMember(s.companyId, 'STAFF');
+    await s.send('post', path, {}, staff).expect(403);
+    const other = await t.newCompany();
+    await call('post', path, other.token, other.companyId).expect(404);
+
+    const canceled = (await s.send('post', path, {}).expect(200)).body as PaymentItem;
+    expect(canceled).toMatchObject({
+      amount: 120000,
+      allocations: [],
+      unusedAmount: 0,
+      canceledByMember: { user: { name: '김대표' } },
+    });
+    expect(canceled.canceledAt).not.toBeNull();
+    await s.send('post', path, {}).expect(409);
+    expect((await s.list()).total).toBe(1);
+    // 같은 청구서를 다시 채울 수 있다
+    expect(used(await s.paid(partnerId, 100000))).toEqual([[invoiceId, 100000]]);
+  });
+
   it('받은 계좌를 남기고, 사용 중지한 계좌는 고를 수 없다', async () => {
     const s = await setup();
     const partnerId = await s.newPartner('가나상사');
