@@ -2,11 +2,12 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 
 import { dateOnly } from '@/api/assets';
 import { apiErrorMessage } from '@/api/error';
+import type { PartnerContact } from '@/api/partners';
 import type { RentedItem, ServiceRequestDetail, ServiceRequestInput } from '@/api/serviceRequests';
 import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
-import PhoneField from '@/components/form/PhoneField';
 import TextField from '@/components/form/TextField';
+import ContactPersonFields from '@/components/service-requests/ContactPersonFields';
 import RentedItemPicker from '@/components/service-requests/RentedItemPicker';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
@@ -18,6 +19,8 @@ interface ServiceRequestFormProps {
   partnerId: string;
   // 거래처 이름 줄
   partner: ReactNode;
+  // 연락할 사람으로 고를 거래처 담당자
+  contacts: PartnerContact[];
   // 주면 수정, 없으면 접수
   initial?: ServiceRequestDetail;
   // 접수할 때 미리 고를 장비
@@ -29,7 +32,7 @@ interface ServiceRequestFormProps {
 
 // AS 접수·수정 폼. 필수는 장비와 증상뿐이고, 담당과 방문 예정일은 나중에 정해도 된다
 function ServiceRequestForm(props: ServiceRequestFormProps) {
-  const { partnerId, partner, initial, defaultItemId, submitLabel, cancelTo, onSubmit } = props;
+  const { partnerId, partner, contacts, initial, defaultItemId, submitLabel, cancelTo, onSubmit } = props;
   const { data: rentedItems, error: loadError } = useFetch<RentedItem[]>(
     '/service-requests/rented-items',
     { partnerId },
@@ -119,10 +122,11 @@ function ServiceRequestForm(props: ServiceRequestFormProps) {
         </FormSection>
 
         <FormSection title="연락할 사람" description="방문 전에 전화할 거래처 직원 (선택)">
-          <div className="grid gap-4 md:grid-cols-2">
-            <TextField label="이름" name="contactName" defaultValue={initial?.contactName ?? ''} maxLength={50} />
-            <PhoneField label="전화번호" name="contactPhone" defaultValue={initial?.contactPhone ?? ''} />
-          </div>
+          <ContactPersonFields
+            contacts={contacts}
+            defaultName={initial?.contactName ?? ''}
+            defaultPhone={initial?.contactPhone ?? ''}
+          />
         </FormSection>
 
         <FormSection title="방문 계획" description="아직 정하지 않았으면 비워 두세요">

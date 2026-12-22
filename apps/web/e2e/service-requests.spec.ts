@@ -68,6 +68,23 @@ const DONE = {
   closedAt: '2026-12-22T02:00:00.000Z',
   closedByMember: { id: 'member-1', user: { name: '이직원' } },
 };
+const contact = (id: string, name: string, phone: string | null, more = {}) => ({
+  id,
+  name,
+  phone,
+  title: null,
+  department: null,
+  email: null,
+  isPrimary: false,
+  isActive: true,
+  memo: null,
+  ...more,
+});
+const CONTACTS = [
+  contact('contact-1', '김실장', '010-1234-5678', { title: '실장', department: '행정실', isPrimary: true }),
+  contact('contact-2', '최원장', null),
+  contact('contact-3', '옛담당', '010-0000-0000', { isActive: false }),
+];
 const member = (id: string, name: string, status = 'ACTIVE') => ({ id, name, status, role: 'STAFF' });
 
 const listOf = (items: unknown[]) => json({ items, total: items.length, page: 1, size: 20 });
@@ -461,4 +478,51 @@ test('끝난 접수, 해지한 장비, 임대 장비가 아닌 접수에는 교�
   await page.reload();
   await expect(page.getByRole('button', { name: '완료' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '장비 교체·회수' })).toHaveCount(0);
+});
+
+test('연락할 사람을 거래처 담당자에서 고르거나 직접 쓴다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  await open(page, '/service-requests/new?partnerId=partner-1&rentalItemId=item-1', {
+    'GET /partners/partner-1': json({ ...PARTNER, contacts: CONTACTS, sites: [] }),
+    'POST /service-requests': (route: Route) => {
+      body = bodyOf(route);
+      return json(REQUEST, 201)(route);
+    },
+  });
+  const picker = page.getByRole('combobox', { name: '거래처 담당자' });
+  const name = page.getByRole('textbox', { name: '이름' });
+  const phone = page.getByRole('textbox', { name: '전화번호' });
+  // 쓰지 않는 담당자는 고를 수 없다
+  await expect(picker.getByRole('option')).toHaveText([
+    '직접 입력',
+    '김실장 · 행정실 · 실장 · 010-1234-5678',
+    '최원장',
+  ]);
+  await expect(picker).toHaveValue('');
+
+  await picker.selectOption('contact-1');
+  await expect(name).toHaveValue('김실장');
+  await expect(phone).toHaveValue('010-1234-5678');
+  // 전화번호가 없는 담당자면 앞사람의 번호를 남기지 않고, 번호를 쓰면 직접 입력이 된다
+  await picker.selectOption('contact-2');
+  await expect(phone).toHaveValue('');
+  await phone.fill('01099998888');
+  await expect(picker).toHaveValue('');
+  await expect(name).toHaveValue('최원장');
+
+  await page.getByRole('textbox', { name: '증상' }).fill('종이 걸림');
+  await page.getByRole('button', { name: '접수', exact: true }).click();
+  await expect(page).toHaveURL('/service-requests/request-1');
+  expect(body).toMatchObject({ contactName: '최원장', contactPhone: '010-9999-8888' });
+});
+
+test('접수를 고칠 때 저장된 담당자면 골라져 있고, 직접 입력으로 바꾸면 비운다', async ({ page }) => {
+  await open(page, '/service-requests/request-1/edit', {
+    'GET /partners/partner-1': json({ ...PARTNER, contacts: CONTACTS, sites: [] }),
+  });
+  const picker = page.getByRole('combobox', { name: '거래처 담당자' });
+  await expect(picker).toHaveValue('contact-1');
+  await picker.selectOption('직접 입력');
+  await expect(page.getByRole('textbox', { name: '이름' })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: '전화번호' })).toHaveValue('');
 });

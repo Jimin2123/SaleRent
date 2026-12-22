@@ -3,12 +3,15 @@ import { useNavigate, useParams } from 'react-router';
 import { api } from '@/api/client';
 import PageHeader from '@/components/layout/PageHeader';
 import ServiceRequestForm from '@/components/service-requests/ServiceRequestForm';
+import usePartner from '@/hooks/usePartner';
 import useServiceRequest from '@/hooks/useServiceRequest';
 
 // 진행 중인 접수만 고친다 (API도 막는다). 거래처를 잘못 골랐으면 취소하고 다시 접수한다
 function ServiceRequestEditPage() {
   const { id = '' } = useParams();
   const { request, error } = useServiceRequest(id);
+  // 담당자를 못 불러와도 직접 써서 고칠 수 있다
+  const { partner } = usePartner(request?.partner.id);
   const navigate = useNavigate();
   const message = error || (request && request.status !== 'OPEN' && '끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
 
@@ -29,6 +32,7 @@ function ServiceRequestEditPage() {
                 <span className="font-semibold">{request.partner.name}</span>
               </p>
             }
+            contacts={partner?.contacts ?? []}
             initial={request}
             submitLabel="저장"
             cancelTo={`/service-requests/${request.id}`}

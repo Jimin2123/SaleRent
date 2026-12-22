@@ -72,6 +72,7 @@ function PartnerServiceRequest({ partnerId, rentalItemId, onChangePartner }: Par
           </TextButton>
         </p>
       }
+      contacts={partner.contacts}
       defaultItemId={rentalItemId}
       submitLabel="접수"
       cancelTo="/service-requests"
