@@ -41,6 +41,7 @@ const loggedIn = {
   'GET /products': listOf([PRODUCT]),
   'GET /partners': listOf([{ id: 'partner-1', name: '한빛사무기' }]),
   'GET /rental-contracts': listOf([]),
+  'GET /service-requests': listOf([]),
 };
 
 const staff = { 'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }) };

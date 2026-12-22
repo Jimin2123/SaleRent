@@ -15,9 +15,10 @@ import {
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
+import type { RentedItem, ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
 import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
+import { ListRentedItemsDto } from './dto/list-rented-items.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
 import { ReplaceServiceItemDto } from './dto/replace-service-item.dto.js';
 import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
@@ -38,6 +39,12 @@ export class ServiceRequestsController {
   @Get()
   list(@CurrentMember() member: AuthMember, @Query() query: ListServiceRequestsDto): Promise<ServiceRequestList> {
     return this.requests.list(member.companyId, query);
+  }
+
+  // 접수할 때 고를 장비. ':id'보다 먼저 두어야 한다
+  @Get('rented-items')
+  rentedItems(@CurrentMember() member: AuthMember, @Query() query: ListRentedItemsDto): Promise<RentedItem[]> {
+    return this.requests.rentedItems(member.companyId, query.partnerId);
   }
 
   @Get(':id')

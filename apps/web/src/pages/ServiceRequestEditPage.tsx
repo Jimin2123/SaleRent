@@ -1,0 +1,46 @@
+import { useNavigate, useParams } from 'react-router';
+
+import { api } from '@/api/client';
+import PageHeader from '@/components/layout/PageHeader';
+import ServiceRequestForm from '@/components/service-requests/ServiceRequestForm';
+import useServiceRequest from '@/hooks/useServiceRequest';
+
+// 진행 중인 접수만 고친다 (API도 막는다). 거래처를 잘못 골랐으면 취소하고 다시 접수한다
+function ServiceRequestEditPage() {
+  const { id = '' } = useParams();
+  const { request, error } = useServiceRequest(id);
+  const navigate = useNavigate();
+  const message = error || (request && request.status !== 'OPEN' && '끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <PageHeader title="AS 접수 수정" />
+      {message ? (
+        <p role="alert" className="text-sm text-red-500">
+          {message}
+        </p>
+      ) : (
+        request && (
+          <ServiceRequestForm
+            partnerId={request.partner.id}
+            partner={
+              <p className="flex items-center gap-3 text-sm text-slate-950">
+                <span className="text-slate-500">거래처</span>
+                <span className="font-semibold">{request.partner.name}</span>
+              </p>
+            }
+            initial={request}
+            submitLabel="저장"
+            cancelTo={`/service-requests/${request.id}`}
+            onSubmit={async (input) => {
+              await api.patch(`/service-requests/${request.id}`, input);
+              navigate(`/service-requests/${request.id}`);
+            }}
+          />
+        )
+      )}
+    </div>
+  );
+}
+
+export default ServiceRequestEditPage;
