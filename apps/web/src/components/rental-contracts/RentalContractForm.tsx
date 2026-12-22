@@ -14,8 +14,10 @@ import {
   toItemDraft,
   validateItems,
   type AllowanceMethod,
+  type BillingSettings,
   type ContractPartner,
   type ItemDraft,
+  type ProrationMethod,
   type RentalContractDetail,
   type RentalContractInput,
 } from '@/api/rentalContracts';
@@ -24,10 +26,12 @@ import FormSection from '@/components/form/FormSection';
 import SearchPicker from '@/components/form/SearchPicker';
 import TextField from '@/components/form/TextField';
 import ContractItemsEditor from '@/components/rental-contracts/ContractItemsEditor';
+import ProrationMethodField from '@/components/rental-contracts/ProrationMethodField';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
+import useFetch from '@/hooks/useFetch';
 import usePartner from '@/hooks/usePartner';
 
 interface RentalContractFormProps {
@@ -50,6 +54,10 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
   const [paymentMethod, setPaymentMethod] = useState<string>(initial?.paymentMethod ?? '');
   const [paymentDay, setPaymentDay] = useState(String(initial?.paymentDay ?? ''));
   const [method, setMethod] = useState<AllowanceMethod>(initial?.allowanceMethod ?? 'PER_ASSET');
+  // 새 계약은 회사 기본값이 처음 값이다. 못 불러왔으면 보내지 않고 api가 채우게 한다
+  const [pickedProration, setPickedProration] = useState<ProrationMethod | undefined>(initial?.prorationMethod);
+  const { data: settings } = useFetch<BillingSettings>('/company/billing-settings', {}, '');
+  const prorationMethod = pickedProration ?? settings?.prorationMethod;
   const [items, setItems] = useState<ItemDraft[]>(initial?.items.map(toItemDraft) ?? []);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -111,6 +119,7 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
         paymentMethod: paymentMethod || null,
         paymentDay: paymentDay ? Number(paymentDay) : null,
         allowanceMethod: method,
+        prorationMethod,
         deposit: deposit ?? 0,
         memo: field('memo') || null,
         items: items.map((item) => ({
@@ -257,6 +266,7 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
                 : '장비마다 자기 기본 매수를 넘긴 만큼만 초과로 계산해요'}
             </p>
           </fieldset>
+          <ProrationMethodField value={prorationMethod} onChange={setPickedProration} />
           <ContractItemsEditor
             items={items}
             sites={sites}

@@ -75,12 +75,6 @@ export function defaultReadOn(month: string) {
   return lastDay < today() ? lastDay : today();
 }
 
-// 앞뒤로 옮긴 달 (YYYY-MM)
-export function shiftMonth(month: string, count: number) {
-  const [year, monthNo] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, monthNo - 1 + count, 1)).toISOString().slice(0, 7);
-}
-
 // 저장할 장비들의 오류를 칸 이름별로 모은다 (API와 같은 규칙). 검침일 오류는 readOn
 export function validateReadings(lines: MeterReadingLine[], drafts: CounterDrafts, month: string, readOn: string) {
   const errors: Record<string, string> = {};
