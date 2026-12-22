@@ -330,7 +330,7 @@ describe('렌탈 계약 (e2e)', () => {
     });
   });
 
-  describe('출고·반납·교체', () => {
+  describe('출고 이후', () => {
     // 1번 장비는 흑백·컬러를 검침하고, 2번 장비는 검침하지 않는 계약
     async function setupContract() {
       const s = await setup();
@@ -501,9 +501,15 @@ describe('렌탈 계약 (e2e)', () => {
       await s.send(path, { ...body, date: '2026-12-09' }).expect(400);
       // 점검 중인 장비는 아직 나갈 수 없다
       await s.send(path, { ...body, assetId: s.asset1.id }).expect(400);
-      await t.prisma.rentalContract.update({ where: { id: s.contract.id }, data: { status: 'ENDED' } });
+      await t.prisma.rentalContract.update({
+        where: { id: s.contract.id },
+        data: { status: 'ENDED', endedAt: new Date() },
+      });
       await s.send(path, body).expect(400);
-      await t.prisma.rentalContract.update({ where: { id: s.contract.id }, data: { status: 'ACTIVE' } });
+      await t.prisma.rentalContract.update({
+        where: { id: s.contract.id },
+        data: { status: 'ACTIVE', endedAt: null },
+      });
 
       const res = await s.send(path, body).expect(201);
       expect((res.body as { items: Created[] }).items).toMatchObject([
@@ -581,6 +587,282 @@ describe('렌탈 계약 (e2e)', () => {
       await other(`/items/${b.item1.id}/cancel-dispatch`, {});
       await b.send(`/items/${b.item1.id}/replace`, { ...replace, assetId: a.asset2.id }).expect(404);
       expect(await b.status(b.asset1.id)).toBe('RENTED');
+    });
+
+    describe('해지', () => {
+      it('일부만 해지하면 계약이 계속되고, 모두 해지하면 회수하면서 종료된다', async () => {
+        const s = await setupContract();
+        const item1 = { itemId: s.item1.id, mono: 500, color: 30 };
+        await s.send('/terminate', { date: '2026-12-10', items: [item1] }).expect(400); // 작성 중
+        await s.send('/dispatch', s.out).expect(201);
+        // 출고하지 않은 장비는 카운터 없이 뺀다
+        await s.send('/terminate', { date: '2026-12-10', items: [{ itemId: s.item2.id, mono: 1 }] }).expect(400);
+        const part = await s.send('/terminate', { date: '2026-12-10', items: [{ itemId: s.item2.id }] }).expect(201);
+        expect(part.body).toMatchObject({
+          status: 'ACTIVE',
+          endedAt: null,
+          items: [{ terminatedAt: null }, { terminatedAt: '2026-12-10T00:00:00.000Z', returnedAt: null }],
+        });
+        await s.send('/dispatch', { date: '2026-12-11', items: [{ itemId: s.item2.id }] }).expect(400);
+        const list = await call('get', '/rental-contracts', s.token, s.companyId).expect(200);
+        expect(list.body).toMatchObject({ items: [{ itemCount: 1, monthlyFeeTotal: 80000 }] });
+
+        await s.send('/terminate', { date: '2026-12-20', items: [{ itemId: s.item1.id, mono: 500 }] }).expect(400);
+        const all = await s.send('/terminate', { date: '2026-12-20', items: [item1], reason: '폐업' }).expect(201);
+        expect(all.body).toMatchObject({
+          status: 'ENDED',
+          endedAt: '2026-12-20T00:00:00.000Z',
+          endReason: '폐업',
+          items: [
+            {
+              returnedAt: '2026-12-20T00:00:00.000Z',
+              terminatedAt: '2026-12-20T00:00:00.000Z',
+              monoEnd: 500,
+              asset: { status: 'INSPECTING' },
+            },
+            {},
+          ],
+        });
+        await s.send('/terminate', { date: '2026-12-20', items: [item1] }).expect(400);
+      });
+
+      it('먼저 회수한 장비도 해지할 수 있고, 해지한 장비는 대신할 수 없다', async () => {
+        const s = await setupContract();
+        await s.send('/dispatch', { ...s.out, items: [...s.out.items, { itemId: s.item2.id }] }).expect(201);
+        await s
+          .send('/return', { date: '2026-12-10', items: [{ itemId: s.item1.id, mono: 500, color: 30 }] })
+          .expect(201);
+        const terminate = (date: string) => s.send('/terminate', { date, items: [{ itemId: s.item1.id }] });
+        await terminate('2026-12-09').expect(400);
+        const res = await terminate('2026-12-12').expect(201);
+        expect(res.body).toMatchObject({
+          status: 'ACTIVE',
+          items: [{ returnedAt: '2026-12-10T00:00:00.000Z', terminatedAt: '2026-12-12T00:00:00.000Z' }, {}],
+        });
+        const asset3 = await s.make('/assets', { productId: s.product.id });
+        await s
+          .send(`/items/${s.item1.id}/replace`, {
+            date: '2026-12-13',
+            assetId: asset3.id,
+            dispatched: { mono: 0, color: 0 },
+          })
+          .expect(400);
+      });
+    });
+
+    describe('연장', () => {
+      it('진행 중인 계약의 만기일만 뒤로 미룬다', async () => {
+        const s = await setupContract();
+        await s.send('/extend', { endDate: '2030-12-31' }).expect(400); // 작성 중
+        await s.send('/dispatch', s.out).expect(201);
+        await s.send('/extend', { endDate: '2029-12-31' }).expect(400);
+        const res = await s.send('/extend', { endDate: '2030-12-31' }).expect(201);
+        expect(res.body).toMatchObject({ status: 'ACTIVE', endDate: '2030-12-31T00:00:00.000Z' });
+      });
+    });
+
+    describe('재계약', () => {
+      const renewFee = { monthlyFee: 70000, monoIncluded: 2000, monoUnitFee: 12 };
+
+      it('계속 쓰는 장비는 반납 없이 넘어오고, 이전 계약에 남은 장비가 없으면 종료된다', async () => {
+        const s = await setupContract();
+        await s.send('/dispatch', { ...s.out, items: [...s.out.items, { itemId: s.item2.id }] }).expect(201);
+        // 1번 장비는 컬러 검침을 빼고 계속 쓰고, 2번 장비 대신 3번 장비를 쓴다
+        const asset3 = await s.make('/assets', { productId: s.product.id });
+        const renewal = await s.make('/rental-contracts', {
+          ...s.body,
+          renewedFromId: s.contract.id,
+          items: [
+            { assetId: s.asset1.id, ...renewFee },
+            { assetId: asset3.id, monthlyFee: 40000 },
+          ],
+        });
+        const [kept, added] = renewal.items as Created[];
+        expect(renewal).toMatchObject({
+          status: 'DRAFT',
+          renewedFrom: { id: s.contract.id, contractNo: 'RC-000001' },
+          items: [{ carryOver: { monoStart: 100, colorStart: 20 } }, { carryOver: null }],
+        });
+
+        const dispatch = (items: Body[]) =>
+          call('post', `/rental-contracts/${renewal.id}/dispatch`, s.token, s.companyId).send({
+            date: '2026-12-20',
+            items,
+          });
+        // 이전 계약에서 검침하던 색도 끝 카운터가 있어야 한다
+        await dispatch([{ itemId: kept.id, mono: 900 }]).expect(400);
+        await dispatch([{ itemId: kept.id, mono: 99, color: 50 }]).expect(400);
+        const res = await dispatch([{ itemId: kept.id, mono: 900, color: 50 }, { itemId: added.id }]).expect(201);
+        expect(res.body).toMatchObject({
+          status: 'ACTIVE',
+          items: [
+            { monoStart: 900, colorStart: null, returnedAt: null, carryOver: null, asset: { status: 'RENTED' } },
+            { asset: { status: 'RENTED' } },
+          ],
+        });
+        // 2번 장비가 남아 있어 이전 계약은 아직 진행 중이다
+        const old = await call('get', `/rental-contracts/${s.contract.id}`, s.token, s.companyId).expect(200);
+        expect(old.body).toMatchObject({
+          status: 'ACTIVE',
+          renewedTo: { id: renewal.id, contractNo: 'RC-000002' },
+          items: [{ monoEnd: 900, colorEnd: 50, terminatedAt: '2026-12-20T00:00:00.000Z' }, { returnedAt: null }],
+        });
+        const ended = await s.send('/terminate', { date: '2026-12-20', items: [{ itemId: s.item2.id }] }).expect(201);
+        expect(ended.body).toMatchObject({ status: 'ENDED' });
+        // 넘어온 장비는 이 계약에서 출고한 것이 아니라 출고를 취소할 수 없다
+        await call('post', `/rental-contracts/${renewal.id}/items/${kept.id}/cancel-dispatch`, s.token, s.companyId)
+          .send({})
+          .expect(400);
+      });
+
+      it('장비를 모두 넘기면 이전 계약이 재계약으로 종료된다', async () => {
+        const s = await setupContract();
+        await s.send('/dispatch', s.out).expect(201);
+        const renewal = await s.make('/rental-contracts', {
+          ...s.body,
+          renewedFromId: s.contract.id,
+          items: [{ assetId: s.asset1.id, ...renewFee }],
+        });
+        const [item] = renewal.items as Created[];
+        await call('post', `/rental-contracts/${renewal.id}/dispatch`, s.token, s.companyId)
+          .send({ date: '2026-12-20', items: [{ itemId: item.id, mono: 900, color: 50 }] })
+          .expect(201);
+        const old = await call('get', `/rental-contracts/${s.contract.id}`, s.token, s.companyId).expect(200);
+        expect(old.body).toMatchObject({
+          status: 'ENDED',
+          endedAt: '2026-12-20T00:00:00.000Z',
+          endReason: '재계약',
+        });
+      });
+
+      it('작성 중인 계약, 다른 거래처, 두 번째 재계약은 안 되고, 재계약을 취소하면 다시 할 수 있다', async () => {
+        const s = await setupContract();
+        const renew = (body: Body = {}) =>
+          call('post', '/rental-contracts', s.token, s.companyId).send({
+            ...s.body,
+            renewedFromId: s.contract.id,
+            ...body,
+          });
+        await renew().expect(400);
+        await s.send('/dispatch', s.out).expect(201);
+        const other = await s.make('/partners', { partyType: 'BUSINESS', name: '동해물산' });
+        const items = [{ assetId: s.asset1.id, monthlyFee: 1000 }];
+        await renew({ partnerId: other.id, items }).expect(400);
+        const results = await Promise.all([renew(), renew()]);
+        expect(results.map((res) => res.status).sort()).toEqual([201, 400]);
+        const id = (results.find((res) => res.status === 201)?.body as Created | undefined)?.id;
+        await call('patch', `/rental-contracts/${id}`, s.token, s.companyId)
+          .send({ partnerId: other.id, items })
+          .expect(400);
+        await call('post', `/rental-contracts/${id}/cancel`, s.token, s.companyId).expect(201);
+        await renew().expect(201);
+      });
+    });
+
+    describe('요금 변경', () => {
+      // 이번 달에서 n달 뒤 (YYYY-MM, 한국 시간)
+      const month = (n: number) => {
+        const [y, m] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+      };
+      const fee = { monthlyFee: 90000, monoIncluded: 2000, monoUnitFee: 11, colorIncluded: 400, colorUnitFee: 90 };
+
+      it('적용 월부터 바뀌고 이전 요금이 남으며, 교체한 장비도 이어받는다', async () => {
+        const s = await setupContract();
+        const change = (effectiveMonth: string, body: Body = {}) =>
+          s.send('/fees', { effectiveMonth, items: [{ itemId: s.item1.id, ...fee, ...body }] });
+        await change(month(0)).expect(400); // 작성 중
+        await s.send('/dispatch', s.out).expect(201);
+        await change(month(-1)).expect(400);
+        await change('2027-13').expect(400);
+        await change(month(1), { monoUnitFee: null }).expect(400);
+        // 검침하는 색은 바꿀 수 없다
+        await change(month(1), { colorIncluded: null, colorUnitFee: null }).expect(400);
+
+        const next = await change(month(1)).expect(201);
+        expect(next.body).toMatchObject({ items: [{ monthlyFee: 80000 }, { monthlyFee: 50000 }] });
+        // 같은 달을 다시 정하면 덮어쓴다
+        await change(month(1), { monthlyFee: 95000 }).expect(201);
+        const now = await change(month(0)).expect(201);
+        expect(now.body).toMatchObject({
+          items: [
+            {
+              monthlyFee: 90000,
+              monoIncluded: 2000,
+              fees: [
+                { effectiveMonth: null, monthlyFee: 80000, monoIncluded: 3000 },
+                { effectiveMonth: `${month(0)}-01T00:00:00.000Z`, monthlyFee: 90000 },
+                { effectiveMonth: `${month(1)}-01T00:00:00.000Z`, monthlyFee: 95000 },
+              ],
+            },
+            { monthlyFee: 50000 },
+          ],
+        });
+        const list = await call('get', '/rental-contracts', s.token, s.companyId).expect(200);
+        expect(list.body).toMatchObject({ items: [{ monthlyFeeTotal: 140000 }] });
+
+        const asset3 = await s.make('/assets', { productId: s.product.id });
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+        const replaced = await s
+          .send(`/items/${s.item1.id}/replace`, {
+            date: today,
+            assetId: asset3.id,
+            returned: { mono: 500, color: 30 },
+            dispatched: { mono: 0, color: 0 },
+          })
+          .expect(201);
+        expect((replaced.body as { items: Body[] }).items[1]).toMatchObject({
+          monthlyFee: 90000,
+          fees: [{ effectiveMonth: null, monthlyFee: 90000 }, { monthlyFee: 95000 }],
+        });
+        // 이미 교체한 줄의 요금은 바꿀 수 없다
+        await change(month(1)).expect(404);
+      });
+
+      it('합산 계약은 바뀌는 달마다 초과 단가가 모두 같아야 한다', async () => {
+        const s = await setup();
+        const base = { monthlyFee: 50000, monoIncluded: 1000, monoUnitFee: 10 };
+        const contract = await s.make('/rental-contracts', {
+          ...s.body,
+          allowanceMethod: 'POOLED',
+          items: [
+            { ...base, assetId: s.asset1.id },
+            { ...base, assetId: s.asset2.id },
+          ],
+        });
+        const [item1, item2] = contract.items as Created[];
+        const send = (path: string, body: Body) =>
+          call('post', `/rental-contracts/${contract.id}${path}`, s.token, s.companyId).send(body);
+        await send('/dispatch', { date: '2026-12-01', items: [{ itemId: item1.id, mono: 0 }] }).expect(201);
+        const change = (n: number, items: Body[]) => send('/fees', { effectiveMonth: month(n), items });
+        const raised = { ...base, monoUnitFee: 12 };
+        await change(1, [{ itemId: item1.id, ...raised }]).expect(400);
+        await change(1, [
+          { itemId: item1.id, ...raised },
+          { itemId: item2.id, ...raised },
+        ]).expect(201);
+        // 다음 달에 바뀔 단가와도 맞아야 한다
+        await change(2, [{ itemId: item1.id, ...base }]).expect(400);
+      });
+    });
+
+    it('해지·연장·요금 변경은 매니저부터이고, 다른 회사 계약은 404', async () => {
+      const a = await setupContract();
+      const b = await setupContract();
+      await b.send('/dispatch', b.out).expect(201);
+      const staff = await t.newMember(b.companyId, 'STAFF');
+      const requests: [string, Body][] = [
+        ['/terminate', { date: '2026-12-20', items: [{ itemId: b.item1.id, mono: 500, color: 30 }] }],
+        ['/extend', { endDate: '2031-12-31' }],
+        ['/fees', { effectiveMonth: '2999-01', items: [{ itemId: b.item2.id, monthlyFee: 1 }] }],
+      ];
+      for (const [path, body] of requests) {
+        await b.send(path, body, staff).expect(403);
+        await call('post', `/rental-contracts/${b.contract.id}${path}`, a.token, a.companyId).send(body).expect(404);
+      }
+      await call('post', '/rental-contracts', a.token, a.companyId)
+        .send({ ...a.body, renewedFromId: b.contract.id })
+        .expect(404);
     });
   });
 });

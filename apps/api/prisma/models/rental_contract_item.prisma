@@ -2,6 +2,7 @@
 model RentalContractItem {
   id String @id @default(uuid()) @db.Uuid
 
+  // 처음 정한 요금. 나중에 바꾼 요금은 feeChanges에 적용 월과 함께 쌓임
   monthlyFee Int @map("monthly_fee") // 기본 임대료
 
   // 기본 매수와 초과 단가(장당). 흑백·컬러마다 둘 다 있거나 둘 다 null (raw SQL CHECK)
@@ -20,6 +21,9 @@ model RentalContractItem {
   returnedAt   DateTime? @map("returned_at") @db.Date
   monoEnd      Int?      @map("mono_end")
   colorEnd     Int?      @map("color_end")
+
+  // 계약에서 빠진 날 (해지하거나 재계약으로 넘김). 나가 있는 장비면 함께 반납됨 (raw SQL CHECK)
+  terminatedAt DateTime? @map("terminated_at") @db.Date
 
   // 화면에 보여 주는 순서. 교체한 장비는 앞 장비와 같은 순서
   sortOrder Int      @map("sort_order")
@@ -41,6 +45,8 @@ model RentalContractItem {
   replacesId String?             @map("replaces_id") @db.Uuid
   replaces   RentalContractItem? @relation("ItemReplacement", fields: [replacesId, contractId], references: [id, contractId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_replaces")
   replacedBy RentalContractItem? @relation("ItemReplacement")
+
+  feeChanges RentalContractItemFee[]
 
   // 복합 FK 대상 (교체가 같은 계약의 줄만 가리키도록)
   @@unique([id, contractId], map: "uk_rental_contract_items_id_contract")

@@ -6,21 +6,27 @@ import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail, RentalContractList } from '../interfaces/rental-contract.interface.js';
 import { CancelDispatchDto } from './dto/cancel-dispatch.dto.js';
+import { ChangeFeesDto } from './dto/change-fees.dto.js';
 import { CreateRentalContractDto } from './dto/create-rental-contract.dto.js';
+import { ExtendContractDto } from './dto/extend-contract.dto.js';
 import { ListRentalContractsDto } from './dto/list-rental-contracts.dto.js';
 import { MoveItemsDto } from './dto/move-items.dto.js';
 import { ReplaceItemDto } from './dto/replace-item.dto.js';
+import { TerminateContractDto } from './dto/terminate-contract.dto.js';
 import { UpdateRentalContractDto } from './dto/update-rental-contract.dto.js';
 import { RentalContractsService } from './rental-contracts.service.js';
 import { RentalDispatchService } from './rental-dispatch.service.js';
+import { RentalTermsService } from './rental-terms.service.js';
 
-// 조회·등록, 작성 중인 계약의 수정·취소, 출고·반납·교체는 회사 멤버 누구나. 출고 취소는 매니저 이상
+// 조회·등록, 작성 중인 계약의 수정·취소, 출고·반납·교체는 회사 멤버 누구나
+// 출고 취소, 해지, 연장, 요금 변경은 매니저 이상. 재계약은 이전 계약을 적어 새로 등록한다
 @UseGuards(CompanyGuard)
 @Controller('rental-contracts')
 export class RentalContractsController {
   constructor(
     private readonly contracts: RentalContractsService,
     private readonly dispatches: RentalDispatchService,
+    private readonly terms: RentalTermsService,
   ) {}
 
   @Post()
@@ -68,6 +74,36 @@ export class RentalContractsController {
     @Body() dto: MoveItemsDto,
   ): Promise<RentalContractDetail> {
     return this.dispatches.return(member, id, dto);
+  }
+
+  @Roles('MANAGER')
+  @Post(':id/terminate')
+  terminate(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TerminateContractDto,
+  ): Promise<RentalContractDetail> {
+    return this.dispatches.terminate(member, id, dto);
+  }
+
+  @Roles('MANAGER')
+  @Post(':id/extend')
+  extend(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ExtendContractDto,
+  ): Promise<RentalContractDetail> {
+    return this.terms.extend(member.companyId, id, dto);
+  }
+
+  @Roles('MANAGER')
+  @Post(':id/fees')
+  changeFees(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ChangeFeesDto,
+  ): Promise<RentalContractDetail> {
+    return this.terms.changeFees(member, id, dto);
   }
 
   @Post(':id/items/:itemId/replace')

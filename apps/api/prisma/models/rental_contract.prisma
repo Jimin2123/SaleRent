@@ -10,6 +10,10 @@ model RentalContract {
   // 만기일. 지나도 상태를 자동으로 바꾸지 않음. 시작일보다 빠를 수 없음 (raw SQL CHECK)
   endDate   DateTime @map("end_date") @db.Date
 
+  // 종료한 날과 사유. 종료(ENDED)일 때만 있음 (raw SQL CHECK)
+  endedAt   DateTime? @map("ended_at") @db.Date
+  endReason String?   @map("end_reason") @db.VarChar(255)
+
   // 결제 조건. 등록할 때 거래처 기본값을 복사하고, 청구는 이 값만 봄
   paymentMethod PaymentMethod? @map("payment_method")
   paymentDay    Int?           @map("payment_day") @db.SmallInt // 1~31, 말일보다 크면 말일
@@ -28,10 +32,16 @@ model RentalContract {
   partner   Partner              @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contracts_partner")
   items     RentalContractItem[]
 
+  // 재계약이면 이전 계약. 취소하지 않은 재계약은 계약마다 하나 (서비스에서 확인)
+  renewedFromId String?          @map("renewed_from_id") @db.Uuid
+  renewedFrom   RentalContract?  @relation("ContractRenewal", fields: [renewedFromId, companyId, partnerId], references: [id, companyId, partnerId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contracts_renewed_from")
+  renewals      RentalContract[] @relation("ContractRenewal")
+
   // 복합 FK 대상 (계약 장비가 같은 사업자·거래처의 계약만 가리키도록)
   @@unique([id, companyId, partnerId], map: "uk_rental_contracts_id_company_partner")
   @@unique([companyId, contractNo], map: "uk_rental_contracts_company_contract_no")
   @@index([companyId, status], map: "idx_rental_contracts_company_status")
   @@index([partnerId], map: "idx_rental_contracts_partner")
+  @@index([renewedFromId], map: "idx_rental_contracts_renewed_from")
   @@map("rental_contracts")
 }

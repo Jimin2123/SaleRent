@@ -25,6 +25,11 @@ export class CreateRentalContractDto {
   @IsUUID()
   partnerId: string;
 
+  // 재계약이면 이전 계약. 거래처가 같아야 한다 (서비스에서 확인)
+  @IsOptional()
+  @IsUUID()
+  renewedFromId?: string;
+
   // YYYY-MM-DD
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'startDate는 YYYY-MM-DD 형식이어야 합니다' })
   @IsDateString({ strict: true })
