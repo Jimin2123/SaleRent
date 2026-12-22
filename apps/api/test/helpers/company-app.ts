@@ -96,6 +96,7 @@ export async function createCompanyApp() {
     await prisma.productCategory.deleteMany({ where });
     await prisma.partnerSite.deleteMany({ where });
     await prisma.partner.deleteMany({ where });
+    await prisma.companyBankAccount.deleteMany({ where });
     await prisma.companyMember.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.company.deleteMany({ where: { id: { in: companyIds } } });
     await prisma.account.deleteMany({ where: { userId: { in: userIds } } });
