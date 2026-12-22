@@ -236,6 +236,8 @@ test('거래처 상세의 계약 탭에서 그 거래처의 계약을 본다', a
     },
   });
   await page.goto('/partners/partner-1');
+  // 탭을 열기 전에도 계약 수가 보인다
+  await expect(page.getByRole('tab', { name: '계약 1', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: '계약' }).click();
   await expect(page.getByRole('row', { name: /RC-000001/ })).toContainText('80,000원');
   await expect(page.getByRole('link', { name: 'RC-000001' })).toHaveAttribute('href', '/rental-contracts/contract-1');
