@@ -1,0 +1,34 @@
+// 계약에 담은 장비 한 대와 그 장비의 요금 조건. 금액은 원 단위, 부가세 별도
+model RentalContractItem {
+  id String @id @default(uuid()) @db.Uuid
+
+  monthlyFee Int @map("monthly_fee") // 월 기본료
+
+  // 기본 매수와 초과 단가(장당). 흑백·컬러마다 둘 다 있거나 둘 다 null (raw SQL CHECK)
+  // null이면 그 카운터를 검침하지 않는 장비
+  monoIncluded  Int? @map("mono_included")
+  monoUnitFee   Int? @map("mono_unit_fee")
+  colorIncluded Int? @map("color_included")
+  colorUnitFee  Int? @map("color_unit_fee")
+
+  // 화면에 보여 주는 순서
+  sortOrder Int      @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  companyId  String         @map("company_id") @db.Uuid
+  // 설치 장소가 계약 거래처의 장소인지 FK로 보장하려고 계약의 거래처를 함께 둠
+  partnerId  String         @map("partner_id") @db.Uuid
+  contractId String         @map("contract_id") @db.Uuid
+  contract   RentalContract @relation(fields: [contractId, companyId, partnerId], references: [id, companyId, partnerId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_contract")
+  assetId    String         @map("asset_id") @db.Uuid
+  asset      Asset          @relation(fields: [assetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_asset")
+  // 설치 장소. null이면 거래처 주소
+  siteId     String?        @map("site_id") @db.Uuid
+  site       PartnerSite?   @relation(fields: [siteId, partnerId], references: [id, partnerId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_items_site")
+
+  @@index([contractId], map: "idx_rental_contract_items_contract")
+  @@index([assetId], map: "idx_rental_contract_items_asset")
+  @@index([siteId], map: "idx_rental_contract_items_site")
+  @@map("rental_contract_items")
+}
