@@ -66,6 +66,7 @@ export interface RentalContractDetail extends RentalContractBase {
   paymentMethod: PaymentMethod | null;
   paymentDay: number | null;
   allowanceMethod: AllowanceMethod;
+  prorationMethod: ProrationMethod;
   deposit: number;
   memo: string | null;
   createdAt: string;

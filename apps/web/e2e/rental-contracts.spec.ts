@@ -22,6 +22,7 @@ const CONTRACT = {
   paymentMethod: 'CMS',
   paymentDay: 25,
   allowanceMethod: 'PER_ASSET',
+  prorationMethod: 'DAILY',
   deposit: 300000,
   memo: null,
   createdAt: '2026-12-22T01:00:00.000Z',
@@ -68,6 +69,7 @@ const loggedIn = {
   'GET /partners': listOf([PARTNER]),
   'GET /partners/partner-1': json({ ...PARTNER, sites: SITES, contacts: [] }),
   'GET /assets': listOf([ASSET_1, ASSET_2]),
+  'GET /company/billing-settings': json({ prorationMethod: 'FULL_MONTH' }),
 };
 
 const bodyOf = (route: Route) => route.request().postDataJSON() as Record<string, unknown>;
@@ -163,6 +165,8 @@ test('거래처와 장비를 찾아 골라 등록하면 상세로 간다', async
     paymentMethod: 'CMS',
     paymentDay: 25,
     allowanceMethod: 'PER_ASSET',
+    // 회사 기본값
+    prorationMethod: 'FULL_MONTH',
     deposit: 300000,
     memo: null,
     items: [
@@ -754,4 +758,26 @@ test('출고 취소는 매니저 이상에게만, 교체로 나간 장비가 아
   await page.locator('form').getByRole('button', { name: '출고 취소' }).click();
   await expect(page.getByRole('row', { name: /AS-00001/ })).toContainText('대기');
   expect(body).toEqual({ reason: '잘못 고름' });
+});
+
+test('진행 중인 계약의 달 중간 계산 방식을 바꾼다', async ({ page }) => {
+  let contract: unknown = ACTIVE;
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': (route: Route) => route.fulfill({ json: contract }),
+    'POST /rental-contracts/contract-1/proration-method': (route: Route) => {
+      body = bodyOf(route);
+      contract = { ...ACTIVE, ...body };
+      return route.fulfill({ status: 201, json: contract });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '계산 방식 변경' }).click();
+  await page.getByText('한 달 치 받기', { exact: true }).click();
+  await page.getByRole('button', { name: '바꾸기' }).click();
+  await expect(page.getByRole('form', { name: '계산 방식 변경' })).toHaveCount(0);
+  await expect(page.getByText('한 달 치 받기')).toBeVisible();
+  expect(body).toEqual({ prorationMethod: 'FULL_MONTH' });
 });
