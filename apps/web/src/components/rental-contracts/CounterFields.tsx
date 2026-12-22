@@ -1,4 +1,10 @@
-import { counterFieldName, meteredCounters, type CounterKind, type RentalContractItem } from '@/api/rentalContracts';
+import {
+  counterFieldName,
+  meteredCounters,
+  previousCounter,
+  type CounterKind,
+  type RentalContractItem,
+} from '@/api/rentalContracts';
 import TextField from '@/components/form/TextField';
 
 interface CounterFieldsProps {
@@ -19,6 +25,7 @@ function CounterFields({ item, assetNo, kind, errors }: CounterFieldsProps) {
     <div className="grid grid-cols-2 gap-3">
       {counters.map(({ color, label, start }) => {
         const name = counterFieldName(item.id, kind, color);
+        const previous = previousCounter(item, kind, start);
         return (
           <TextField
             key={name}
@@ -27,7 +34,7 @@ function CounterFields({ item, assetNo, kind, errors }: CounterFieldsProps) {
             aria-label={`${assetNo} ${label} 카운터`}
             required
             inputMode="numeric"
-            placeholder={kind === 'end' ? `출고 때 ${item[start]?.toLocaleString('ko-KR')}` : '장비에 표시된 숫자'}
+            placeholder={previous === null ? '장비에 표시된 숫자' : `출고 때 ${previous.toLocaleString('ko-KR')}`}
             error={errors[name]}
           />
         );

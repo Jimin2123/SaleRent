@@ -9,14 +9,18 @@ import PartnerContactsPanel from '@/components/partners/PartnerContactsPanel';
 import PartnerInfo from '@/components/partners/PartnerInfo';
 import PartnerSitesPanel from '@/components/partners/PartnerSitesPanel';
 import PartnerStatusBadge from '@/components/partners/PartnerStatusBadge';
+import RelatedContracts from '@/components/rental-contracts/RelatedContracts';
 import ButtonLink from '@/components/ui/ButtonLink';
 import usePartner from '@/hooks/usePartner';
+import useRentalContracts from '@/hooks/useRentalContracts';
 import { useAuthStore } from '@/stores/authStore';
 
 // 거래처 상세. 탭은 주소(?tab=)에 둬서 새로고침해도 유지된다
 function PartnerDetailPage() {
   const { id } = useParams();
   const { partner, error, reload } = usePartner(id);
+  // 탭에 보여 줄 계약 수만 쓴다. 목록은 계약 탭에서 따로 불러온다
+  const { list: contracts } = useRentalContracts({ partnerId: id, page: 1, size: 1 });
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'info';
   // 거래 상태 변경은 매니저 이상만 할 수 있다 (API도 막는다)
@@ -97,6 +101,7 @@ function PartnerDetailPage() {
             {t.label}
             {t.value === 'contacts' && ` ${partner.contacts.length}`}
             {t.value === 'sites' && ` ${partner.sites.length}`}
+            {t.value === 'contracts' && contracts && ` ${contracts.total}`}
           </button>
         ))}
       </div>
@@ -107,6 +112,7 @@ function PartnerDetailPage() {
           <PartnerContactsPanel partnerId={partner.id} contacts={partner.contacts} onChanged={reload} />
         )}
         {tab === 'sites' && <PartnerSitesPanel partnerId={partner.id} sites={partner.sites} onChanged={reload} />}
+        {tab === 'contracts' && <RelatedContracts partnerId={partner.id} />}
       </div>
     </div>
   );
@@ -116,6 +122,7 @@ const TABS = [
   { value: 'info', label: '기본 정보' },
   { value: 'contacts', label: '담당자' },
   { value: 'sites', label: '장소' },
+  { value: 'contracts', label: '계약' },
 ];
 
 const MANAGER_ROLES = ['OWNER', 'MANAGER'];

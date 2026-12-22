@@ -257,6 +257,7 @@ describe('렌탈 계약 (e2e)', () => {
       expect(await ids('q=AS-00002')).toEqual([second.id, first.id]);
       expect(await ids('status=CANCELED')).toEqual([second.id]);
       expect(await ids(`partnerId=${s.partner.id}`)).toEqual([first.id]);
+      expect(await ids(`assetId=${s.asset1.id}`)).toEqual([first.id]);
 
       const res = await call('get', '/rental-contracts?q=sn-100', s.token, s.companyId).expect(200);
       expect(res.body).toMatchObject({
@@ -681,7 +682,10 @@ describe('렌탈 계약 (e2e)', () => {
         expect(renewal).toMatchObject({
           status: 'DRAFT',
           renewedFrom: { id: s.contract.id, contractNo: 'RC-000001' },
-          items: [{ carryOver: { monoStart: 100, colorStart: 20 } }, { carryOver: null }],
+          items: [
+            { carryOver: { dispatchedAt: expect.any(String), monoStart: 100, colorStart: 20 }, carriedIn: false },
+            { carryOver: null },
+          ],
         });
 
         const dispatch = (items: Body[]) =>
@@ -696,8 +700,15 @@ describe('렌탈 계약 (e2e)', () => {
         expect(res.body).toMatchObject({
           status: 'ACTIVE',
           items: [
-            { monoStart: 900, colorStart: null, returnedAt: null, carryOver: null, asset: { status: 'RENTED' } },
-            { asset: { status: 'RENTED' } },
+            {
+              monoStart: 900,
+              colorStart: null,
+              returnedAt: null,
+              carryOver: null,
+              carriedIn: true,
+              asset: { status: 'RENTED' },
+            },
+            { carriedIn: false, asset: { status: 'RENTED' } },
           ],
         });
         // 2번 장비가 남아 있어 이전 계약은 아직 진행 중이다
@@ -705,7 +716,10 @@ describe('렌탈 계약 (e2e)', () => {
         expect(old.body).toMatchObject({
           status: 'ACTIVE',
           renewedTo: { id: renewal.id, contractNo: 'RC-000002' },
-          items: [{ monoEnd: 900, colorEnd: 50, terminatedAt: '2026-12-20T00:00:00.000Z' }, { returnedAt: null }],
+          items: [
+            { monoEnd: 900, colorEnd: 50, terminatedAt: '2026-12-20T00:00:00.000Z', carriedOut: true },
+            { returnedAt: null, carriedOut: false },
+          ],
         });
         const ended = await s.send('/terminate', { date: '2026-12-20', items: [{ itemId: s.item2.id }] }).expect(201);
         expect(ended.body).toMatchObject({ status: 'ENDED' });

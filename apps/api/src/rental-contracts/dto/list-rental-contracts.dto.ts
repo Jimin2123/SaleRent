@@ -20,6 +20,11 @@ export class ListRentalContractsDto {
   @IsUUID()
   partnerId?: string;
 
+  // 이 장비를 담은 적이 있는 계약. 반납하거나 해지한 계약도 나온다
+  @IsOptional()
+  @IsUUID()
+  assetId?: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)

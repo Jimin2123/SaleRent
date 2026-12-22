@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import type { Partner, Prisma, RentalContract } from '../generated/prisma/client.js';
+import type { Partner, Prisma, RentalContract, RentalContractItem } from '../generated/prisma/client.js';
 import type { AllowanceMethod } from '../generated/prisma/enums.js';
 import type { RentalContractDetail, RentalContractList } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -83,6 +83,7 @@ export class RentalContractsService {
       companyId,
       status: query.status,
       partnerId: query.partnerId,
+      ...(query.assetId && { items: { some: { assetId: query.assetId } } }),
       ...(query.q && {
         OR: [
           { contractNo: contains },
@@ -120,19 +121,29 @@ export class RentalContractsService {
     });
     if (!contract) throw new NotFoundException('계약을 찾을 수 없습니다');
     const { renewals, items, ...rest } = contract;
-    // 재계약한 장비 중 이전 계약에서 아직 나가 있는 것
-    const carried = contract.renewedFromId
-      ? await this.prisma.rentalContractItem.findMany({
-          where: { contractId: contract.renewedFromId, dispatchedAt: { not: null }, returnedAt: null },
-          select: { assetId: true, monoStart: true, colorStart: true },
-        })
-      : [];
+    const renewedTo = renewals[0] ?? null;
+    // 재계약으로 이어진 앞뒤 계약에서 나간 적이 있는 장비
+    const linked = await this.prisma.rentalContractItem.findMany({
+      where: {
+        contractId: { in: [contract.renewedFromId, renewedTo?.id].filter((x) => x != null) },
+        dispatchedAt: { not: null },
+      },
+    });
+    const previousLines = linked.filter((line) => line.contractId === contract.renewedFromId);
+    const nextLines = linked.filter((line) => line.contractId === renewedTo?.id);
+    // 넘길 때 앞 줄의 해지일과 뒷줄의 출고일을 같은 날로 적는다
+    const isCarried = (old: RentalContractItem, next: RentalContractItem) =>
+      old.assetId === next.assetId &&
+      old.terminatedAt !== null &&
+      old.terminatedAt.getTime() === next.dispatchedAt?.getTime();
     const month = monthStart(currentMonth());
     return {
       ...rest,
-      renewedTo: renewals[0] ?? null,
+      renewedTo,
       items: items.map(({ feeChanges, ...item }) => {
-        const previous = item.dispatchedAt ? undefined : carried.find((line) => line.assetId === item.assetId);
+        const previous = item.dispatchedAt
+          ? undefined
+          : previousLines.find((line) => line.assetId === item.assetId && !line.returnedAt);
         return {
           ...item,
           ...feeAt({ ...item, feeChanges }, month),
@@ -140,7 +151,11 @@ export class RentalContractsService {
             { effectiveMonth: null, ...toFee(item) },
             ...feeChanges.map((change) => ({ effectiveMonth: change.effectiveMonth, ...toFee(change) })),
           ],
-          carryOver: previous ? { monoStart: previous.monoStart, colorStart: previous.colorStart } : null,
+          carryOver: previous
+            ? { dispatchedAt: previous.dispatchedAt, monoStart: previous.monoStart, colorStart: previous.colorStart }
+            : null,
+          carriedIn: previousLines.some((line) => isCarried(line, item)),
+          carriedOut: nextLines.some((line) => isCarried(item, line)),
         };
       }),
     };

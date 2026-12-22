@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 
 import { productLabel } from '@/api/products';
-import { COUNTERS, isOut, type CounterKind, type RentalContractItem } from '@/api/rentalContracts';
+import { COUNTERS, isBilled, isOut, openItems, type CounterKind, type RentalContractItem } from '@/api/rentalContracts';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
 import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
-import { formatWon } from '@/utils/format';
+import { feeText, formatWon } from '@/utils/format';
 
 interface ContractItemsTableProps {
   items: RentalContractItem[];
@@ -15,10 +15,10 @@ interface ContractItemsTableProps {
   onCancelDispatch?: (item: RentalContractItem) => void;
 }
 
-// 계약 장비 표. 장비마다 요금과 출고·반납 기록을 보여 준다. 반납한 장비도 기록으로 남는다
+// 계약 장비 표. 장비마다 요금과 출고·반납 기록을 보여 준다. 반납하거나 해지한 장비도 기록으로 남는다
 function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItemsTableProps) {
   return (
-    <Card title={`장비 ${items.filter((item) => !item.returnedAt).length}대`} flush>
+    <Card title={`장비 ${items.filter(isBilled).length}대`} flush>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm whitespace-nowrap">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
@@ -56,23 +56,26 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
                   <MoveRecord item={item} date={item.returnedAt} kind="end" />
                 </td>
                 <td className="px-4 py-3">
-                  {/* 반납한 장비의 지금 상태는 이 계약과 상관없다 */}
-                  {item.returnedAt ? (
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
-                      반납함
-                    </span>
-                  ) : (
+                  {/* 계약에서 빠진 장비의 지금 상태는 이 계약과 상관없다 */}
+                  {isBilled(item) ? (
                     <AssetStatusBadge status={item.asset.status} />
+                  ) : (
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
+                      {item.carriedOut ? '재계약으로 넘김' : item.terminatedAt ? '해지함' : '반납함'}
+                    </span>
+                  )}
+                  {(item.carryOver || item.carriedIn) && (
+                    <p className="mt-1 text-xs text-slate-500">이전 계약에서 이어 써요</p>
                   )}
                 </td>
                 <td className="space-x-3 px-4 py-3 text-right">
                   {onReplace && isOut(item) && <TextButton onClick={() => onReplace(item)}>교체</TextButton>}
-                  {/* 이미 다른 장비가 대신한 줄에는 없다 */}
-                  {onReplace && item.returnedAt && !items.some((other) => other.replacesId === item.id) && (
+                  {/* 해지했거나 이미 다른 장비가 대신한 줄에는 없다 */}
+                  {onReplace && item.returnedAt && openItems(items).includes(item) && (
                     <TextButton onClick={() => onReplace(item)}>대체 장비 출고</TextButton>
                   )}
-                  {/* 교체로 나간 장비는 출고를 취소할 수 없다 (다시 교체) */}
-                  {isOut(item) && !item.replacesId && onCancelDispatch && (
+                  {/* 교체로 나갔거나 이전 계약에서 넘어온 장비는 출고를 취소할 수 없다 */}
+                  {isOut(item) && !item.replacesId && !item.carriedIn && onCancelDispatch && (
                     <TextButton onClick={() => onCancelDispatch(item)}>출고 취소</TextButton>
                   )}
                 </td>
@@ -98,12 +101,6 @@ function MoveRecord({ item, date, kind }: { item: RentalContractItem; date: stri
       {counters.length > 0 && <p className="text-xs text-slate-500">{counters.join(' · ')}</p>}
     </>
   );
-}
-
-// 예: 3,000장 / 10원. 검침하지 않는 카운터는 —
-function feeText(included: number | null, unitFee: number | null) {
-  if (included === null || unitFee === null) return '—';
-  return `${included.toLocaleString('ko-KR')}장 / ${formatWon(unitFee)}`;
 }
 
 export default ContractItemsTable;

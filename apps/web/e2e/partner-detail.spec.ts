@@ -213,3 +213,33 @@ test('장소를 주소 검색으로 추가한다', async ({ page }) => {
       },
     ]);
 });
+
+const CONTRACT = {
+  id: 'contract-1',
+  contractNo: 'RC-000001',
+  status: 'ACTIVE',
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: '2999-12-31T00:00:00.000Z',
+  partner: { id: 'partner-1', name: '한빛학원' },
+  itemCount: 1,
+  monthlyFeeTotal: 80000,
+};
+
+test('거래처 상세의 계약 탭에서 그 거래처의 계약을 본다', async ({ page }) => {
+  let query: URLSearchParams | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /partners/partner-1': json(PARTNER),
+    'GET /rental-contracts': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return json({ items: [CONTRACT], total: 1, page: 1, size: 10 })(route);
+    },
+  });
+  await page.goto('/partners/partner-1');
+  // 탭을 열기 전에도 계약 수가 보인다
+  await expect(page.getByRole('tab', { name: '계약 1', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: '계약' }).click();
+  await expect(page.getByRole('row', { name: /RC-000001/ })).toContainText('80,000원');
+  await expect(page.getByRole('link', { name: 'RC-000001' })).toHaveAttribute('href', '/rental-contracts/contract-1');
+  expect(query?.get('partnerId')).toBe('partner-1');
+});

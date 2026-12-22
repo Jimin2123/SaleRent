@@ -14,6 +14,7 @@ import { productLabel } from '@/api/products';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
 import ReasonForm from '@/components/assets/ReasonForm';
 import PageHeader from '@/components/layout/PageHeader';
+import RelatedContracts from '@/components/rental-contracts/RelatedContracts';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -107,6 +108,8 @@ function AssetDetailPage() {
           ]}
         />
       </Card>
+
+      <RelatedContracts assetId={asset.id} />
 
       <Card title="상태 이력" flush>
         {pendingRevert && (

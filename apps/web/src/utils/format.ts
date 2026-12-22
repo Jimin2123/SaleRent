@@ -26,3 +26,9 @@ function splitDigits(digits: string, sizes: number[]) {
 export function formatWon(amount: number) {
   return `${amount.toLocaleString('ko-KR')}원`;
 }
+
+// 기본 매수와 초과 단가 (예: 3,000장 / 10원). 검침하지 않는 카운터는 —
+export function feeText(included: number | null, unitFee: number | null) {
+  if (included === null || unitFee === null) return '—';
+  return `${included.toLocaleString('ko-KR')}장 / ${formatWon(unitFee)}`;
+}
