@@ -2,15 +2,23 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { InspectionItem, InspectionList } from '../interfaces/inspection.interface.js';
+import type {
+  DueInspectionList,
+  InspectionDates,
+  InspectionItem,
+  InspectionList,
+} from '../interfaces/inspection.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { CreateInspectionDto } from './dto/create-inspection.dto.js';
+import { ListDueInspectionsDto } from './dto/list-due-inspections.dto.js';
 import { ListInspectionsDto } from './dto/list-inspections.dto.js';
 
-// 정기점검 기록. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 것은 404
+// 정기점검할 곳과 점검 기록. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 것은 404
 @Injectable()
 export class InspectionsService {
+  // 지금 나가 있는 장비
+  private static readonly OUT = { dispatchedAt: { not: null }, returnedAt: null };
   private static readonly MEMBER_SELECT = { select: { id: true, user: { select: { name: true } } } } as const;
   private static readonly ITEM_SELECT = {
     id: true,
@@ -70,8 +78,69 @@ export class InspectionsService {
     return { items, total, page: query.page, size: query.size };
   }
 
+  // 장비가 나가 있고 점검 주기가 있는 계약. 다음 점검일이 빠른 순
+  async listDue(companyId: string, query: ListDueInspectionsDto): Promise<DueInspectionList> {
+    const contains = { contains: query.q, mode: 'insensitive' as const };
+    const contracts = await this.prisma.rentalContract.findMany({
+      where: {
+        companyId,
+        id: query.contractId,
+        partnerId: query.partnerId,
+        status: 'ACTIVE',
+        inspectionMonths: { not: null },
+        items: { some: InspectionsService.OUT },
+        ...(query.managerMemberId && { partner: { managerMemberId: query.managerMemberId } }),
+        ...(query.q && { OR: [{ contractNo: contains }, { partner: { name: contains } }] }),
+      },
+      select: {
+        id: true,
+        contractNo: true,
+        inspectionMonths: true,
+        partner: { select: { id: true, name: true, managerMember: InspectionsService.MEMBER_SELECT } },
+        _count: { select: { items: { where: InspectionsService.OUT } } },
+      },
+    });
+    const dates = await this.findDates(contracts.map((contract) => contract.id));
+    const all = contracts
+      .map(({ _count, inspectionMonths, ...contract }) => ({
+        ...contract,
+        inspectionMonths: inspectionMonths!,
+        itemCount: _count.items,
+        ...dates.get(contract.id)!,
+      }))
+      .sort(
+        (a, b) =>
+          a.nextInspectionOn.getTime() - b.nextInspectionOn.getTime() ||
+          a.partner.name.localeCompare(b.partner.name, 'ko') ||
+          a.contractNo.localeCompare(b.contractNo),
+      );
+    const start = (query.page - 1) * query.size;
+    return { items: all.slice(start, start + query.size), total: all.length, page: query.page, size: query.size };
+  }
+
   async remove(companyId: string, id: string): Promise<void> {
     const { count } = await this.prisma.inspection.deleteMany({ where: { id, companyId } });
     if (count === 0) throw new NotFoundException('점검 기록을 찾을 수 없습니다');
+  }
+
+  // 마지막 점검일(없으면 처음 출고한 날)에서 주기만큼 뒤. 그 달에 없는 날이면 말일
+  // 재계약하면 장비가 그대로 있으므로 이전 계약들의 점검과 출고도 함께 본다
+  private async findDates(contractIds: string[]): Promise<Map<string, InspectionDates>> {
+    const rows = await this.prisma.$queryRaw<(InspectionDates & { id: string })[]>`
+      WITH RECURSIVE chain AS (
+        SELECT id AS root_id, id, renewed_from_id FROM rental_contracts WHERE id = ANY(${contractIds}::uuid[])
+        UNION ALL
+        SELECT chain.root_id, c.id, c.renewed_from_id
+        FROM chain JOIN rental_contracts c ON c.id = chain.renewed_from_id
+      ), dates AS (
+        SELECT chain.root_id,
+          MAX((SELECT MAX(inspected_on) FROM inspections WHERE contract_id = chain.id)) AS last_on,
+          MIN((SELECT MIN(dispatched_at) FROM rental_contract_items WHERE contract_id = chain.id)) AS first_on
+        FROM chain GROUP BY chain.root_id
+      )
+      SELECT c.id, d.last_on AS "lastInspectedOn",
+        (COALESCE(d.last_on, d.first_on) + make_interval(months => c.inspection_months))::date AS "nextInspectionOn"
+      FROM dates d JOIN rental_contracts c ON c.id = d.root_id`;
+    return new Map(rows.map(({ id, ...dates }) => [id, dates]));
   }
 }
