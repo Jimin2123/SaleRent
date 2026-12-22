@@ -350,6 +350,22 @@ describe('AS 접수 (e2e)', () => {
       expect(await s.ids()).toEqual([early.id, none.id, late.id]);
     });
 
+    it('접수할 때 고를 장비로 그 거래처에 나가 있는 것만 보여 준다', async () => {
+      const s = await setup();
+      const other = await setup();
+      const rented = (partnerId: string, companyId = s.companyId, token = s.token) =>
+        call('get', `/service-requests/rented-items?partnerId=${partnerId}`, token, companyId);
+      const res = await rented(s.partner.id).expect(200);
+      expect(res.body).toMatchObject([
+        { id: s.item1.id, asset: { id: s.asset1.id, serialNo: 'SN-1' }, site: { name: '접수처' } },
+      ]);
+      expect(res.body).toHaveLength(1);
+      expect((await rented(s.partner.id, other.companyId, other.token).expect(200)).body).toEqual([]);
+      await s.move('/return', { date: '2026-10-20', items: [{ itemId: s.item1.id }] }).expect(201);
+      expect((await rented(s.partner.id).expect(200)).body).toEqual([]);
+      await rented('x').expect(400);
+    });
+
     it('장비를 반납한 뒤에도 지난 접수가 남는다', async () => {
       const s = await setup();
       const { id } = await s.received({ rentalItemId: s.item1.id });

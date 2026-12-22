@@ -30,6 +30,9 @@ export type ServiceRequestItem = Pick<
   rentalItem: ServiceRentalItem | null;
 };
 
+// 접수할 때 고를 수 있는, 거래처에 나가 있는 장비
+export type RentedItem = Omit<ServiceRentalItem, 'asset'> & { asset: ServiceAsset & { serialNo: string | null } };
+
 export interface ServiceRequestList {
   items: ServiceRequestItem[];
   total: number;
