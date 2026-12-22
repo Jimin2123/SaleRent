@@ -26,7 +26,7 @@ export async function createCompanyApp() {
   // 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
   const randomIp = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
 
-  function call(method: 'get' | 'post' | 'patch' | 'delete', path: string, token: string, companyId: string) {
+  function call(method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, token: string, companyId: string) {
     return request(app.getHttpServer() as App)
       [method](`/api/v1${path}`)
       .set('X-Forwarded-For', randomIp())
@@ -76,9 +76,11 @@ export async function createCompanyApp() {
     return accessToken;
   }
 
-  // 참조 순서대로 지운다 (청구서·검침 → 계약 → 이력 → 실물 → 품목 → 분류 → 회사)
+  // 참조 순서대로 지운다 (입금 → 청구서·검침 → 계약 → 이력 → 실물 → 품목 → 분류 → 회사)
   async function close() {
     const where = { companyId: { in: companyIds } };
+    await prisma.paymentAllocation.deleteMany({ where });
+    await prisma.payment.deleteMany({ where });
     await prisma.rentalInvoice.deleteMany({ where });
     await prisma.rentalMeterReading.deleteMany({ where });
     // 교체로 들어온 줄은 앞 장비의 줄을, 재계약은 이전 계약을 가리키므로 먼저 연결을 끊는다

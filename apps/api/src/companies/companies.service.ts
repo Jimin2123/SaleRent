@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 
 import type { BillingSettings } from '../interfaces/rental-invoice.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { ProrationMethodDto } from './dto/proration-method.dto.js';
+import { UpdateBillingSettingsDto } from './dto/update-billing-settings.dto.js';
 
 @Injectable()
 export class CompaniesService {
-  private static readonly BILLING_SELECT = { prorationMethod: true };
+  private static readonly BILLING_SELECT = { prorationMethod: true, paymentDueMonth: true };
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -17,11 +17,11 @@ export class CompaniesService {
     });
   }
 
-  // 새로 등록하는 계약부터 쓴다. 이미 있는 계약은 바뀌지 않는다
-  updateBillingSettings(companyId: string, dto: ProrationMethodDto): Promise<BillingSettings> {
+  // 계산 방식은 새로 등록하는 계약부터, 결제 기한은 새로 확정하는 청구서부터 쓴다
+  updateBillingSettings(companyId: string, dto: UpdateBillingSettingsDto): Promise<BillingSettings> {
     return this.prisma.company.update({
       where: { id: companyId },
-      data: { prorationMethod: dto.prorationMethod },
+      data: dto,
       select: CompaniesService.BILLING_SELECT,
     });
   }

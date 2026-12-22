@@ -13,16 +13,22 @@ model RentalInvoice {
   // 확정할 때의 계약·장비별 요금, 카운터, 금액 (RentalInvoiceContract[]). 나중에 계약이 바뀌어도 그대로 보여 주려고 통째로 남김
   contracts Json
 
+  // 결제 기한. 확정할 때 계약의 결제일과 회사 설정으로 정함. 청구하는 달 1일보다 빠를 수 없음 (raw SQL CHECK)
+  dueDate DateTime @map("due_date") @db.Date
+
   confirmedAt DateTime @default(now()) @map("confirmed_at") @db.Timestamptz(6)
 
-  companyId     String        @map("company_id") @db.Uuid
-  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  partnerId     String        @map("partner_id") @db.Uuid
-  partner       Partner       @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_partner")
+  companyId     String              @map("company_id") @db.Uuid
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId     String              @map("partner_id") @db.Uuid
+  partner       Partner             @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_partner")
   // 확정한 직원
-  actorMemberId String        @map("actor_member_id") @db.Uuid
-  actorMember   CompanyMember @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_actor")
+  actorMemberId String              @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember       @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_actor")
+  allocations   PaymentAllocation[]
 
+  // 복합 FK 대상 (입금을 같은 거래처의 청구서에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_rental_invoices_id_company_partner")
   @@unique([partnerId, month], map: "uk_rental_invoices_partner_month")
   @@index([companyId, month], map: "idx_rental_invoices_company_month")
   @@index([actorMemberId], map: "idx_rental_invoices_actor")

@@ -1,0 +1,37 @@
+// 거래처에게 받은 돈 한 번. 금액은 원 단위
+// 지우거나 금액을 고치지 않고, 잘못 기록했으면 취소한 뒤 새로 기록함
+model Payment {
+  id String @id @default(uuid()) @db.Uuid
+
+  receivedOn DateTime      @map("received_on") @db.Date // 돈을 받은 날
+  amount     Int // 0보다 큼 (raw SQL CHECK)
+  method     PaymentMethod
+  memo       String?       @db.VarChar(255)
+
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // 취소한 때와 직원. 둘 다 있거나 둘 다 없음 (raw SQL CHECK). 취소하면 allocations는 지움
+  canceledAt DateTime? @map("canceled_at") @db.Timestamptz(6)
+
+  companyId          String              @map("company_id") @db.Uuid
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId          String              @map("partner_id") @db.Uuid
+  partner            Partner             @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_payments_partner")
+  // 돈이 들어온 우리 계좌. 현금처럼 계좌가 없을 수 있음
+  bankAccountId      String?             @map("bank_account_id") @db.Uuid
+  bankAccount        CompanyBankAccount? @relation(fields: [bankAccountId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_payments_bank_account")
+  // 기록한 직원
+  actorMemberId      String              @map("actor_member_id") @db.Uuid
+  actorMember        CompanyMember       @relation("PaymentActor", fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_payments_actor")
+  canceledByMemberId String?             @map("canceled_by_member_id") @db.Uuid
+  canceledByMember   CompanyMember?      @relation("PaymentCanceler", fields: [canceledByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_payments_canceled_by")
+  allocations        PaymentAllocation[]
+
+  // 복합 FK 대상 (같은 거래처의 청구서에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_payments_id_company_partner")
+  @@index([companyId, receivedOn], map: "idx_payments_company_received_on")
+  @@index([partnerId], map: "idx_payments_partner")
+  @@index([bankAccountId], map: "idx_payments_bank_account")
+  @@index([actorMemberId], map: "idx_payments_actor")
+  @@index([canceledByMemberId], map: "idx_payments_canceled_by")
+  @@map("payments")
+}

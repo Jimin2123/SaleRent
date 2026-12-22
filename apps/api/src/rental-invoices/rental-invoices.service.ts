@@ -9,7 +9,7 @@ import type {
 } from '../interfaces/rental-invoice.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { currentMonth, monthStart, nextMonthStart, shiftMonth } from '../utils/rental-fee.util.js';
-import { calculateInvoice, groupBy } from '../utils/rental-invoice.util.js';
+import { calculateInvoice, groupBy, invoiceDueDate } from '../utils/rental-invoice.util.js';
 import { ConfirmInvoicesDto } from './dto/confirm-invoices.dto.js';
 import { ListRentalInvoicesDto } from './dto/list-rental-invoices.dto.js';
 
@@ -68,11 +68,12 @@ export class RentalInvoicesService {
         }
       }
       await tx.rentalInvoice.createMany({
-        data: invoices.map(({ partner, contracts, supplyAmount, vatAmount, totalAmount }) => ({
+        data: invoices.map(({ partner, contracts, dueDate, supplyAmount, vatAmount, totalAmount }) => ({
           companyId,
           actorMemberId,
           partnerId: partner.id,
           month: monthStart(dto.month),
+          dueDate,
           supplyAmount,
           vatAmount,
           totalAmount,
@@ -83,10 +84,17 @@ export class RentalInvoicesService {
   }
 
   async cancel(companyId: string, partnerId: string, month: string): Promise<void> {
-    const { count } = await this.prisma.rentalInvoice.deleteMany({
-      where: { companyId, partnerId, month: monthStart(month) },
+    await this.prisma.$transaction(async (tx) => {
+      // 확인하는 동안 입금이 기록되지 않게 청구서를 잠근다
+      const [invoice] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rental_invoices
+        WHERE company_id = ${companyId}::uuid AND partner_id = ${partnerId}::uuid AND month = ${monthStart(month)}::date
+        FOR UPDATE`;
+      if (!invoice) throw new NotFoundException('확정한 청구서가 없습니다');
+      const paid = await tx.paymentAllocation.findFirst({ where: { invoiceId: invoice.id }, select: { id: true } });
+      if (paid) throw new ConflictException('입금이 기록된 청구서입니다. 입금을 먼저 취소하세요');
+      await tx.rentalInvoice.delete({ where: { id: invoice.id } });
     });
-    if (count === 0) throw new NotFoundException('확정한 청구서가 없습니다');
   }
 
   // 그 달의 거래처별 청구서를 거래처 이름순으로. 확정한 거래처는 저장한 값, 나머지는 계산한 값
@@ -101,7 +109,7 @@ export class RentalInvoicesService {
     const partnerSelect = { select: { id: true, name: true } };
     const saved = await db.rentalInvoice.findMany({
       where: { companyId, month: start, partner },
-      include: { partner: partnerSelect },
+      include: { partner: partnerSelect, allocations: { select: { amount: true } } },
     });
     const items = await db.rentalContractItem.findMany({
       where: {
@@ -119,18 +127,29 @@ export class RentalInvoicesService {
         feeChanges: { where: { effectiveMonth: { lte: start } } },
       },
     });
-    const drafts = groupBy(items, (item) => item.partnerId).map((lines) => ({
-      month,
-      partner: lines[0].contract.partner,
-      status: 'DRAFT' as const,
-      confirmedAt: null,
-      ...calculateInvoice(month, lines),
-    }));
+    const { paymentDueMonth } = await db.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { paymentDueMonth: true },
+    });
+    const drafts = groupBy(items, (item) => item.partnerId).map((lines) => {
+      const calculated = calculateInvoice(month, lines);
+      return {
+        month,
+        partner: lines[0].contract.partner,
+        status: 'DRAFT' as const,
+        confirmedAt: null,
+        paidAmount: 0,
+        dueDate: invoiceDueDate(month, calculated.contracts, paymentDueMonth),
+        ...calculated,
+      };
+    });
     const confirmed = saved.map((invoice) => ({
       month,
       partner: invoice.partner,
       status: 'CONFIRMED' as const,
       confirmedAt: invoice.confirmedAt,
+      paidAmount: invoice.allocations.reduce((sum, allocation) => sum + allocation.amount, 0),
+      dueDate: invoice.dueDate,
       supplyAmount: invoice.supplyAmount,
       vatAmount: invoice.vatAmount,
       totalAmount: invoice.totalAmount,

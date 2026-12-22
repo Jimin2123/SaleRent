@@ -1,9 +1,10 @@
 import type { RentalContract, RentalContractItem, RentalMeterReading } from '../generated/prisma/client.js';
-import type { AllowanceMethod, PaymentMethod, ProrationMethod } from '../generated/prisma/enums.js';
+import type { AllowanceMethod, PaymentDueMonth, PaymentMethod, ProrationMethod } from '../generated/prisma/enums.js';
 import type { RentalFeeChange } from './rental-contract.interface.js';
 
 export interface BillingSettings {
   prorationMethod: ProrationMethod;
+  paymentDueMonth: PaymentDueMonth;
 }
 
 // 청구 금액을 계산할 때 읽는 계약 장비 줄
@@ -90,6 +91,10 @@ type InvoiceHead = InvoiceAmounts & {
   // DRAFT는 저장된 청구서가 아니라 지금 계약과 검침으로 계산한 값
   status: 'DRAFT' | 'CONFIRMED';
   confirmedAt: Date | null;
+  // 확정한 청구서에 받은 돈. 확정하기 전에는 0
+  paidAmount: number;
+  // 결제 기한. 확정하기 전에는 지금의 계약과 회사 설정으로 계산한 값
+  dueDate: Date;
 };
 
 export type RentalInvoiceDetail = InvoiceHead & {

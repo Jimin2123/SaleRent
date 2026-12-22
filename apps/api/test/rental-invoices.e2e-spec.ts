@@ -82,6 +82,8 @@ describe('월 청구서 (e2e)', () => {
         partner: { id: a.partner.id, name: '가나상사' },
         status: 'DRAFT',
         confirmedAt: null,
+        paidAmount: 0,
+        dueDate: '2026-11-30T00:00:00.000Z',
         deviceCount: 1,
         missingCount: 0,
         supplyAmount: 49000,
@@ -164,6 +166,13 @@ describe('월 청구서 (e2e)', () => {
     });
     expect((await s.get(partner.id, '2026-11')).supplyAmount).toBe(94000);
 
+    const payment = { partnerId: partner.id, amount: 3400, receivedOn: '2026-12-01', method: 'CASH' };
+    const { id: paymentId } = await s.make('/payments', payment);
+    expect(await s.get(partner.id, '2026-11')).toMatchObject({ totalAmount: 103400, paidAmount: 3400 });
+    expect((await s.list('month=2026-11')).items[0].paidAmount).toBe(3400);
+    await s.cancel('2026-11', partner.id).expect(409);
+    await s.send('post', `/payments/${paymentId}/cancel`, {}).expect(200);
+
     await s.cancel('2026-11', partner.id).expect(204);
     await s.cancel('2026-11', partner.id).expect(404);
     await s.read('2026-11', '2026-11-30', item.id, 5100).expect(204);
@@ -184,6 +193,7 @@ describe('월 청구서 (e2e)', () => {
     await t.prisma.rentalInvoice.create({
       data: {
         month: new Date(`${month}-01`),
+        dueDate: new Date(),
         supplyAmount: 0,
         vatAmount: 0,
         totalAmount: 0,
@@ -216,11 +226,11 @@ describe('월 청구서 (e2e)', () => {
     const s = await setup();
     const settings = async () =>
       (await call('get', '/company/billing-settings', s.token, s.companyId).expect(200)).body as Body;
-    expect(await settings()).toEqual({ prorationMethod: 'DAILY' });
+    expect(await settings()).toEqual({ prorationMethod: 'DAILY', paymentDueMonth: 'NEXT_MONTH' });
     const before = await s.newContract('가나상사');
     await s.send('patch', '/company/billing-settings', { prorationMethod: 'FULL_MONTH' }).expect(200);
     await s.send('patch', '/company/billing-settings', { prorationMethod: null }).expect(400);
-    expect(await settings()).toEqual({ prorationMethod: 'FULL_MONTH' });
+    expect(await settings()).toEqual({ prorationMethod: 'FULL_MONTH', paymentDueMonth: 'NEXT_MONTH' });
     const after = await s.newContract('다라학원');
     const chosen = await s.newContract('마바의원', { prorationMethod: 'DAILY' });
     expect([before, after, chosen].map(({ contract }) => contract.prorationMethod)).toEqual([
@@ -240,6 +250,22 @@ describe('월 청구서 (e2e)', () => {
     await s.send('patch', '/company/billing-settings', { prorationMethod: 'DAILY' }, staff).expect(403);
     await change().expect(201);
     expect(await baseAmount(after.partner.id)).toBe(48000);
+  });
+
+  it('결제 기한은 회사 설정을 따르고, 확정한 청구서는 설정을 바꿔도 그대로다', async () => {
+    const s = await setup();
+    const { partner, item } = await s.newContract('가나상사', { paymentDay: 10 });
+    await s.read('2026-10', '2026-10-31', item.id, 1800).expect(204);
+    const dueDate = async () => (await s.get(partner.id, '2026-10')).dueDate;
+    expect(await dueDate()).toBe('2026-11-10T00:00:00.000Z');
+    await s.confirm('2026-10', [partner.id]).expect(204);
+
+    await s.send('patch', '/company/billing-settings', { paymentDueMonth: null }).expect(400);
+    const res = await s.send('patch', '/company/billing-settings', { paymentDueMonth: 'SAME_MONTH' }).expect(200);
+    expect(res.body).toEqual({ prorationMethod: 'DAILY', paymentDueMonth: 'SAME_MONTH' });
+    expect(await dueDate()).toBe('2026-11-10T00:00:00.000Z');
+    await s.cancel('2026-10', partner.id).expect(204);
+    expect(await dueDate()).toBe('2026-10-10T00:00:00.000Z');
   });
 
   it('직원은 볼 수만 있고, 다른 회사의 청구서는 보거나 확정할 수 없다', async () => {

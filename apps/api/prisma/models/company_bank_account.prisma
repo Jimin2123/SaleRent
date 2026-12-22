@@ -15,9 +15,12 @@ model CompanyBankAccount {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  companyId String  @map("company_id") @db.Uuid
-  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  companyId String    @map("company_id") @db.Uuid
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payments  Payment[]
 
+  // 복합 FK 대상 (입금 기록이 같은 회사의 계좌만 가리키도록)
+  @@unique([id, companyId], map: "uk_company_bank_accounts_id_company")
   @@index([companyId], map: "idx_company_bank_accounts_company")
   @@map("company_bank_accounts")
 }

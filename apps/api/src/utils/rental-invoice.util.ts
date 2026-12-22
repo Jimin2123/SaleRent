@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 
 import type { Prisma } from '../generated/prisma/client.js';
+import type { PaymentDueMonth } from '../generated/prisma/enums.js';
 import type {
   BillableItem,
   CalculatedInvoice,
@@ -24,6 +25,18 @@ export function calculateInvoice(month: string, items: BillableItem[]): Calculat
   const supplyAmount = sum(contracts.map((contract) => contract.amount));
   const vatAmount = Math.floor(supplyAmount / 10);
   return { contracts, missing, supplyAmount, vatAmount, totalAmount: supplyAmount + vatAmount };
+}
+
+// 결제 기한. 계약마다 결제일이 다르면 가장 빠른 날, 결제일이 없거나 그 달 말일보다 크면 말일
+export function invoiceDueDate(
+  month: string,
+  contracts: Pick<RentalInvoiceContract, 'paymentDay'>[],
+  dueMonth: PaymentDueMonth,
+): Date {
+  const start = shiftMonth(monthStart(month), dueMonth === 'NEXT_MONTH' ? 1 : 0);
+  const lastDay = (shiftMonth(start, 1).getTime() - start.getTime()) / DAY;
+  const day = Math.min(lastDay, ...contracts.map((contract) => contract.paymentDay ?? lastDay));
+  return new Date(start.getTime() + (day - 1) * DAY);
 }
 
 // 확정한 청구서의 근거를 바꾸지 못하게 한다. from월부터(until이 있으면 그 달까지) 확정한 청구서가 있으면 409

@@ -1,5 +1,5 @@
 import type { BillableItem } from '../interfaces/rental-invoice.interface.js';
-import { calculateInvoice } from './rental-invoice.util.js';
+import { calculateInvoice, invoiceDueDate } from './rental-invoice.util.js';
 
 // 2026년 11월은 30일이다
 describe('calculateInvoice', () => {
@@ -212,5 +212,19 @@ describe('calculateInvoice', () => {
     ]);
     expect(invoice.contracts[0].lines[1].mono).toMatchObject({ used: null, excess: 0, amount: 0 });
     expect(invoice.supplyAmount).toBe(270000);
+  });
+});
+
+describe('invoiceDueDate', () => {
+  it.each([
+    ['다음 달 결제일', '2026-11', [10], 'NEXT_MONTH', '2026-12-10'],
+    ['그 달 결제일', '2026-11', [10], 'SAME_MONTH', '2026-11-10'],
+    ['해를 넘김', '2026-12', [25], 'NEXT_MONTH', '2027-01-25'],
+    ['말일보다 큰 결제일은 말일', '2027-01', [31], 'NEXT_MONTH', '2027-02-28'],
+    ['결제일이 없으면 말일', '2026-11', [null], 'NEXT_MONTH', '2026-12-31'],
+    ['계약마다 다르면 가장 빠른 날', '2026-11', [25, null, 5], 'NEXT_MONTH', '2026-12-05'],
+  ] as const)('%s', (_name, month, days, dueMonth, expected) => {
+    const contracts = days.map((paymentDay) => ({ paymentDay }));
+    expect(invoiceDueDate(month, contracts, dueMonth).toISOString().slice(0, 10)).toBe(expected);
   });
 });

@@ -171,6 +171,14 @@ enum ProrationMethod {
   @@map("proration_method")
 }
 
+// 결제일이 어느 달의 날짜인지. 업체마다 달라 회사가 정한다
+enum PaymentDueMonth {
+  SAME_MONTH // 청구하는 달 (11월 청구서, 10일이면 11월 10일)
+  NEXT_MONTH // 다음 달 (12월 10일)
+
+  @@map("payment_due_month")
+}
+
 // 검침값을 어떻게 받았는지
 enum MeterReadingSource {
   MANUAL // 직원이 직접 입력
