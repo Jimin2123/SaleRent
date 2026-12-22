@@ -48,9 +48,12 @@ model RentalContractItem {
 
   feeChanges RentalContractItemFee[]
   readings   RentalMeterReading[]
+  services   ServiceRequest[]
 
   // 복합 FK 대상 (교체가 같은 계약의 줄만 가리키도록)
   @@unique([id, contractId], map: "uk_rental_contract_items_id_contract")
+  // 복합 FK 대상 (AS가 접수한 거래처의 장비만 가리키도록)
+  @@unique([id, companyId, partnerId], map: "uk_rental_contract_items_id_company_partner")
   // 한 줄은 한 번만 교체
   @@unique([replacesId, contractId], map: "uk_rental_contract_items_replaces")
   @@index([contractId], map: "idx_rental_contract_items_contract")

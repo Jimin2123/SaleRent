@@ -186,3 +186,11 @@ enum MeterReadingSource {
 
   @@map("meter_reading_source")
 }
+
+enum ServiceRequestStatus {
+  OPEN // 접수: 아직 끝나지 않음
+  DONE // 완료
+  CANCELED // 취소 (잘못 접수했거나 고객이 취소)
+
+  @@map("service_request_status")
+}
