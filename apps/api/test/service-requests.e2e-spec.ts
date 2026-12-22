@@ -1,0 +1,216 @@
+import type { ServiceRequestDetail, ServiceRequestList } from './../src/interfaces/service-request.interface.js';
+import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
+
+describe('AS 접수 (e2e)', () => {
+  let t: CompanyApp;
+  let call: CompanyApp['call'];
+
+  type Body = Record<string, unknown>;
+  type Created = { id: string } & Body;
+
+  beforeAll(async () => {
+    t = await createCompanyApp();
+    ({ call } = t);
+  });
+
+  afterAll(() => t.close());
+
+  // 서윤치과에 한 대(item1)가 나가 있고, 한 대(item2)는 아직 출고 전이다
+  async function setup() {
+    const company = await t.newCompany();
+    const { token, companyId } = company;
+    const send = (method: 'post' | 'patch', path: string, body: Body = {}, as = token) =>
+      call(method, path, as, companyId).send(body);
+    const make = async (path: string, body: Body) => (await send('post', path, body).expect(201)).body as Created;
+    const category = await make('/product-categories', { name: '복합기' });
+    const product = await make('/products', {
+      name: '컬러 복합기',
+      categoryId: category.id,
+      productType: 'EQUIPMENT',
+      trackingType: 'SERIAL',
+      unit: 'DEVICE',
+      isRentable: true,
+    });
+    const partner = await make('/partners', { partyType: 'BUSINESS', name: '서윤치과' });
+    const site = await make(`/partners/${partner.id}/sites`, { name: '접수처' });
+    const asset1 = await make('/assets', { productId: product.id, serialNo: 'SN-1' });
+    const asset2 = await make('/assets', { productId: product.id, serialNo: 'SN-2' });
+    const contract = await make('/rental-contracts', {
+      partnerId: partner.id,
+      startDate: '2026-10-01',
+      endDate: '2029-09-30',
+      items: [
+        { assetId: asset1.id, siteId: site.id, monthlyFee: 80000 },
+        { assetId: asset2.id, monthlyFee: 50000 },
+      ],
+    });
+    const [item1, item2] = contract.items as Created[];
+    const move = (path: string, body: Body) => send('post', `/rental-contracts/${contract.id}${path}`, body);
+    await move('/dispatch', { date: '2026-10-05', items: [{ itemId: item1.id }] }).expect(201);
+
+    const receive = (body: Body = {}, as = token) =>
+      send('post', '/service-requests', { partnerId: partner.id, symptom: '종이 걸림', ...body }, as);
+    const received = async (body: Body = {}, as = token) =>
+      (await receive(body, as).expect(201)).body as ServiceRequestDetail;
+    const get = async (id: string) =>
+      (await call('get', `/service-requests/${id}`, token, companyId).expect(200)).body as ServiceRequestDetail;
+    const ids = async (query = '') =>
+      (
+        (await call('get', `/service-requests?${query}`, token, companyId).expect(200)).body as ServiceRequestList
+      ).items.map((item) => item.id);
+    return { ...company, send, make, partner, asset1, item1, item2, move, receive, received, get, ids };
+  }
+
+  describe('접수', () => {
+    it('나가 있는 장비를 골라 담당과 방문 예정일을 정해 접수한다', async () => {
+      const s = await setup();
+      const request = await s.received({
+        rentalItemId: s.item1.id,
+        symptom: '  종이 걸림  ',
+        contactName: '김실장',
+        contactPhone: '010-1234-5678',
+        assigneeMemberId: s.memberId,
+        visitDueOn: '2026-12-24',
+      });
+      expect(request).toMatchObject({
+        status: 'OPEN',
+        symptom: '종이 걸림',
+        contactName: '김실장',
+        contactPhone: '010-1234-5678',
+        visitDueOn: '2026-12-24T00:00:00.000Z',
+        partner: { id: s.partner.id, name: '서윤치과' },
+        assigneeMember: { id: s.memberId, user: { name: '김대표' } },
+        actorMember: { id: s.memberId },
+        rentalItem: { id: s.item1.id, asset: { id: s.asset1.id }, site: { name: '접수처' } },
+        closedAt: null,
+        closedByMember: null,
+      });
+    });
+
+    it('임대 장비가 아니어도 직원이 접수할 수 있다', async () => {
+      const s = await setup();
+      const staff = await t.newMember(s.companyId, 'STAFF');
+      expect(await s.received({ symptom: '판매한 프린터 연결 안 됨' }, staff)).toMatchObject({
+        rentalItem: null,
+        assigneeMember: null,
+        visitDueOn: null,
+        actorMember: { user: { name: '이직원' } },
+      });
+    });
+
+    it('증상이 비었거나, 나가 있지 않은 장비나 다른 거래처의 장비면 400', async () => {
+      const s = await setup();
+      await s.receive({ symptom: ' ' }).expect(400);
+      await s.receive({ visitDueOn: '2026-13-01' }).expect(400);
+      await s.receive({ rentalItemId: s.item2.id }).expect(400);
+      const other = await s.make('/partners', { partyType: 'BUSINESS', name: '한빛상사' });
+      await s.receive({ partnerId: other.id, rentalItemId: s.item1.id }).expect(400);
+    });
+
+    it('퇴사한 직원은 담당으로 정할 수 없다', async () => {
+      const s = await setup();
+      await t.newMember(s.companyId, 'STAFF');
+      const staff = await t.prisma.companyMember.findFirstOrThrow({ where: { companyId: s.companyId, role: 'STAFF' } });
+      const request = await s.received({ assigneeMemberId: staff.id });
+      await t.prisma.companyMember.update({ where: { id: staff.id }, data: { status: 'LEFT', leftAt: new Date() } });
+      await s.receive({ assigneeMemberId: staff.id }).expect(400);
+      // 이미 정해 둔 담당은 다른 항목을 고칠 때 그대로 둘 수 있다
+      await s
+        .send('patch', `/service-requests/${request.id}`, { assigneeMemberId: staff.id, symptom: '줄 생김' })
+        .expect(200);
+    });
+  });
+
+  describe('처리', () => {
+    it('보낸 항목만 바꾸고 null로 비운다', async () => {
+      const s = await setup();
+      const { id } = await s.received({
+        assigneeMemberId: s.memberId,
+        visitDueOn: '2026-12-24',
+        contactName: '김실장',
+      });
+      const res = await s
+        .send('patch', `/service-requests/${id}`, {
+          rentalItemId: s.item1.id,
+          visitDueOn: '2026-12-26',
+          contactName: null,
+        })
+        .expect(200);
+      expect(res.body).toMatchObject({
+        symptom: '종이 걸림',
+        contactName: null,
+        visitDueOn: '2026-12-26T00:00:00.000Z',
+        assigneeMember: { id: s.memberId },
+        rentalItem: { id: s.item1.id },
+      });
+      await s.send('patch', `/service-requests/${id}`, { symptom: null }).expect(400);
+      await s.send('patch', `/service-requests/${id}`, { rentalItemId: s.item2.id }).expect(400);
+    });
+
+    it.each([
+      ['complete', 'DONE'],
+      ['cancel', 'CANCELED'],
+    ])('%s하면 고칠 수 없고, 다시 열면 고칠 수 있다', async (action, status) => {
+      const s = await setup();
+      const { id } = await s.received();
+      const path = `/service-requests/${id}`;
+      await s.send('post', `${path}/reopen`).expect(409);
+
+      const closed = (await s.send('post', `${path}/${action}`).expect(200)).body as ServiceRequestDetail;
+      expect(closed).toMatchObject({ status, closedByMember: { id: s.memberId } });
+      expect(closed.closedAt).not.toBeNull();
+      await s.send('post', `${path}/complete`).expect(409);
+      await s.send('post', `${path}/cancel`).expect(409);
+      await s.send('patch', path, { symptom: '줄 생김' }).expect(409);
+
+      const opened = await s.send('post', `${path}/reopen`).expect(200);
+      expect(opened.body).toMatchObject({ status: 'OPEN', closedAt: null, closedByMember: null });
+      await s.send('patch', path, { symptom: '줄 생김' }).expect(200);
+    });
+  });
+
+  describe('조회', () => {
+    it('최근에 접수한 순으로 보여 주고 상태, 담당, 거래처, 장비, 검색어로 찾는다', async () => {
+      const s = await setup();
+      const other = await s.make('/partners', { partyType: 'BUSINESS', name: '한빛상사' });
+      const first = await s.received({ rentalItemId: s.item1.id, assigneeMemberId: s.memberId });
+      const second = await s.received({ partnerId: other.id, symptom: '토너 교체' });
+      await s.send('post', `/service-requests/${second.id}/complete`).expect(200);
+
+      expect(await s.ids()).toEqual([second.id, first.id]);
+      expect(await s.ids('size=1&page=2')).toEqual([first.id]);
+      expect(await s.ids('status=OPEN')).toEqual([first.id]);
+      expect(await s.ids('status=DONE')).toEqual([second.id]);
+      expect(await s.ids(`assigneeMemberId=${s.memberId}`)).toEqual([first.id]);
+      expect(await s.ids(`partnerId=${other.id}`)).toEqual([second.id]);
+      expect(await s.ids(`assetId=${s.asset1.id}`)).toEqual([first.id]);
+      expect(await s.ids(`q=${encodeURIComponent('한빛')}`)).toEqual([second.id]);
+      expect(await s.ids(`q=${encodeURIComponent('종이')}`)).toEqual([first.id]);
+      expect(await s.ids('q=sn-1')).toEqual([first.id]);
+    });
+
+    it('장비를 반납한 뒤에도 지난 접수가 남는다', async () => {
+      const s = await setup();
+      const { id } = await s.received({ rentalItemId: s.item1.id });
+      await s.move('/return', { date: '2026-10-20', items: [{ itemId: s.item1.id }] }).expect(201);
+      expect(await s.ids(`assetId=${s.asset1.id}`)).toEqual([id]);
+      await s.send('patch', `/service-requests/${id}`, { rentalItemId: s.item1.id, symptom: '회수함' }).expect(200);
+    });
+  });
+
+  it('다른 회사의 거래처와 직원으로 접수할 수 없고, 다른 회사의 접수는 404', async () => {
+    const a = await setup();
+    const b = await setup();
+    await b.receive({ partnerId: a.partner.id }).expect(404);
+    await b.receive({ rentalItemId: a.item1.id }).expect(400);
+    await b.receive({ assigneeMemberId: a.memberId }).expect(400);
+
+    const { id } = await a.received();
+    expect(await b.ids()).toEqual([]);
+    await call('get', `/service-requests/${id}`, b.token, b.companyId).expect(404);
+    await b.send('patch', `/service-requests/${id}`, { symptom: '줄 생김' }).expect(404);
+    await b.send('post', `/service-requests/${id}/complete`).expect(404);
+    await a.send('post', `/service-requests/${id}/complete`).expect(200);
+    await b.send('post', `/service-requests/${id}/reopen`).expect(404);
+  });
+});
