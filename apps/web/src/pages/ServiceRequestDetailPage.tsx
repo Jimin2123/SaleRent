@@ -4,17 +4,17 @@ import { Link, useParams } from 'react-router';
 import { dateOnly } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { rentalItemLabel, SERVICE_REQUEST_STATUS_LABEL, type ServiceVisit } from '@/api/serviceRequests';
+import { rentalItemLabel, SERVICE_REQUEST_STATUS_LABEL } from '@/api/serviceRequests';
+import WorkRecordForm from '@/components/form/WorkRecordForm';
 import PageHeader from '@/components/layout/PageHeader';
 import ServiceItemCard from '@/components/service-requests/ServiceItemCard';
 import ServiceRequestStatusBadge from '@/components/service-requests/ServiceRequestStatusBadge';
-import VisitDue from '@/components/service-requests/VisitDue';
-import VisitForm from '@/components/service-requests/VisitForm';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
+import DueDate from '@/components/ui/DueDate';
 import InfoList from '@/components/ui/InfoList';
-import TextButton from '@/components/ui/TextButton';
+import WorkRecordList from '@/components/ui/WorkRecordList';
 import useServiceRequest from '@/hooks/useServiceRequest';
 
 // AS 상세: 접수 내용과 방문 기록, 고장 난 장비의 교체·회수, 완료·취소·다시 열기
@@ -52,10 +52,6 @@ function ServiceRequestDetailPage() {
   };
   const act = (action: 'complete' | 'cancel' | 'reopen') =>
     void run(() => api.post(`/service-requests/${request.id}/${action}`));
-  const removeVisit = (visit: ServiceVisit) => {
-    if (!window.confirm(`${dateOnly(visit.visitedOn)} 방문 기록을 지울까요? 지운 기록은 되살릴 수 없어요`)) return;
-    void run(() => api.delete(`/service-requests/${request.id}/visits/${visit.id}`));
-  };
 
   return (
     <div className="space-y-4">
@@ -114,7 +110,7 @@ function ServiceRequestDetailPage() {
               ],
               ['연락할 사람', [request.contactName, request.contactPhone].filter(Boolean).join(' · ')],
               ['담당 직원', request.assigneeMember?.user.name ?? '미정'],
-              ['방문 예정일', <VisitDue key="due" request={request} />],
+              ['방문 예정일', <DueDate key="due" date={dateOnly(request.visitDueOn)} active={isOpen} />],
               ['접수', `${new Date(request.createdAt).toLocaleString('ko-KR')} · ${request.actorMember.user.name}`],
               ...(request.closedAt
                 ? [
@@ -134,31 +130,30 @@ function ServiceRequestDetailPage() {
       {rentalItem && <ServiceItemCard requestId={request.id} item={rentalItem} isOpen={isOpen} onChanged={reload} />}
 
       <Card title="방문 기록" flush>
-        {request.visits.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">아직 방문 기록이 없습니다</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {request.visits.map((visit) => (
-              <li key={visit.id} className="flex items-start gap-4 px-5 py-3">
-                <span className="flex-none text-slate-500">{dateOnly(visit.visitedOn)}</span>
-                <span className="min-w-0 flex-1 break-words whitespace-pre-line text-slate-950">{visit.work}</span>
-                <span className="flex-none text-slate-500">{visit.actorMember.user.name}</span>
-                {isOpen && (
-                  <TextButton
-                    disabled={submitting}
-                    onClick={() => removeVisit(visit)}
-                    aria-label={`${dateOnly(visit.visitedOn)} 방문 기록 지우기`}
-                  >
-                    지우기
-                  </TextButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        <WorkRecordList
+          records={request.visits.map(({ id, visitedOn, work, actorMember }) => ({
+            id,
+            date: visitedOn.slice(0, 10),
+            work,
+            memberName: actorMember.user.name,
+          }))}
+          title="방문 기록"
+          disabled={submitting}
+          onRemove={
+            isOpen ? ({ id }) => void run(() => api.delete(`/service-requests/${request.id}/visits/${id}`)) : undefined
+          }
+        />
         {isOpen && (
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-4">
-            <VisitForm requestId={request.id} onDone={reload} />
+            <WorkRecordForm
+              title="방문 기록"
+              dateLabel="간 날"
+              workPlaceholder="한 일, 예: 정착기 교환"
+              onSubmit={async (visitedOn, work) => {
+                await api.post(`/service-requests/${request.id}/visits`, { visitedOn, work });
+                reload();
+              }}
+            />
           </div>
         )}
       </Card>
