@@ -29,6 +29,54 @@ const LATER_DUE = {
   nextInspectionOn: '2026-12-23T00:00:00.000Z',
 };
 
+const FEE = { monthlyFee: 80000, monoIncluded: null, monoUnitFee: null, colorIncluded: null, colorUnitFee: null };
+const CONTRACT = {
+  id: 'contract-1',
+  contractNo: 'RC-000001',
+  status: 'ACTIVE',
+  startDate: '2026-06-01T00:00:00.000Z',
+  endDate: '2029-05-31T00:00:00.000Z',
+  paymentMethod: 'CMS',
+  paymentDay: 25,
+  allowanceMethod: 'PER_ASSET',
+  prorationMethod: 'DAILY',
+  inspectionMonths: 3,
+  deposit: 0,
+  memo: null,
+  createdAt: '2026-06-01T01:00:00.000Z',
+  endedAt: null,
+  endReason: null,
+  renewedFrom: null,
+  renewedTo: null,
+  partner: { id: 'partner-1', name: '서윤치과' },
+  items: [
+    {
+      id: 'item-1',
+      ...FEE,
+      fees: [{ effectiveMonth: null, ...FEE }],
+      asset: {
+        id: 'asset-1',
+        assetNo: 'AS-00001',
+        serialNo: null,
+        status: 'RENTED',
+        product: { id: 'product-1', name: '컬러 복합기', spec: 'A3' },
+      },
+      site: null,
+      dispatchedAt: '2026-06-21T00:00:00.000Z' as string | null,
+      monoStart: null,
+      colorStart: null,
+      returnedAt: null,
+      monoEnd: null,
+      colorEnd: null,
+      replacesId: null,
+      terminatedAt: null,
+      carryOver: null,
+      carriedIn: false,
+      carriedOut: false,
+    },
+  ],
+};
+
 const listOf = (items: unknown[], total = items.length) => json({ items, total, page: 1, size: 20 });
 const bodyOf = (route: Route) => route.request().postDataJSON() as Record<string, unknown>;
 
@@ -129,4 +177,70 @@ test('기록하지 못하면 이유를 보여 주고 입력한 값이 남는다'
 test('점검할 곳이 없으면 주기를 정하라고 알려 준다', async ({ page }) => {
   await open(page, '/inspections', { 'GET /inspections/due': listOf([]) });
   await expect(page.getByText('점검할 곳이 없습니다. 계약에서 점검 주기를 정하면 여기에 보여요')).toBeVisible();
+});
+
+test('계약 상세에서 다음 점검일과 기록을 보고, 기록을 더하고 지운다', async ({ page }) => {
+  const record = (id: string, date: string, work: string) => ({
+    id,
+    inspectedOn: `${date}T00:00:00.000Z`,
+    work,
+    actorMember: MANAGER,
+  });
+  let records = [record('inspection-1', '2026-09-21', '토너 교환')];
+  let next = '2026-12-21';
+  const bodies: unknown[] = [];
+  const queries: URLSearchParams[] = [];
+  await open(page, '/rental-contracts/contract-1', {
+    'GET /rental-contracts/contract-1': json(CONTRACT),
+    'GET /inspections/due': (route: Route) => {
+      queries.push(new URL(route.request().url()).searchParams);
+      return listOf([{ ...DUE, nextInspectionOn: `${next}T00:00:00.000Z` }])(route);
+    },
+    'GET /inspections': (route: Route) => {
+      queries.push(new URL(route.request().url()).searchParams);
+      return listOf(records)(route);
+    },
+    'POST /inspections': (route: Route) => {
+      bodies.push(bodyOf(route));
+      records = [record('inspection-2', '2026-12-22', '롤러 청소'), ...records];
+      next = '2027-03-22';
+      return json({}, 201)(route);
+    },
+    'DELETE /inspections/inspection-2': (route: Route) => {
+      records = records.slice(1);
+      next = '2026-12-21';
+      return route.fulfill({ status: 204 });
+    },
+  });
+  await expect(page.getByText('토너 교환')).toBeVisible();
+  await expect(page.getByText('지남', { exact: true })).toBeVisible();
+  expect(queries.every((query) => query.get('contractId') === 'contract-1')).toBe(true);
+
+  const form = page.getByRole('form', { name: '점검 기록' });
+  await form.getByLabel('한 일').fill('롤러 청소');
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  await expect(page.getByText('2027-03-22')).toBeVisible();
+  await expect(form.getByLabel('한 일')).toHaveValue('');
+  expect(bodies).toEqual([{ contractId: 'contract-1', inspectedOn: '2026-12-22', work: '롤러 청소' }]);
+
+  const remove = page.getByRole('button', { name: '2026-12-22 점검 기록 지우기' });
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByText('2026-12-21')).toBeVisible();
+});
+
+test('출고한 적이 없는 계약에는 점검 기록이 없다', async ({ page }) => {
+  await open(page, '/rental-contracts/contract-1', {
+    'GET /rental-contracts/contract-1': json({
+      ...CONTRACT,
+      status: 'DRAFT',
+      items: [{ ...CONTRACT.items[0], dispatchedAt: null }],
+    }),
+  });
+  await expect(page.getByRole('heading', { name: 'RC-000001' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '정기점검 기록' })).toHaveCount(0);
 });

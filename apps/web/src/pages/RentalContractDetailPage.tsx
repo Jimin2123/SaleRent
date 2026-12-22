@@ -9,12 +9,14 @@ import {
   ALLOWANCE_METHOD_LABEL,
   contractMonths,
   isBilled,
+  isOut,
   openItems,
   PRORATION_METHOD_LABEL,
   type RentalContractDetail,
   type RentalContractItem,
 } from '@/api/rentalContracts';
 import ReasonForm from '@/components/assets/ReasonForm';
+import ContractInspections from '@/components/inspections/ContractInspections';
 import PageHeader from '@/components/layout/PageHeader';
 import ChangeFeesForm from '@/components/rental-contracts/ChangeFeesForm';
 import ChangeInspectionForm from '@/components/rental-contracts/ChangeInspectionForm';
@@ -242,6 +244,13 @@ function ContractDetail({ id }: { id: string | undefined }) {
         onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
       />
       <FeeHistoryTable items={contract.items} />
+      {/* 출고한 적이 있는 계약만. 주기나 나가 있는 장비가 바뀌면 다음 점검일을 다시 불러온다 */}
+      {contract.items.some((item) => item.dispatchedAt) && (
+        <ContractInspections
+          key={`${contract.inspectionMonths} ${contract.items.filter(isOut).length}`}
+          contractId={contract.id}
+        />
+      )}
     </div>
   );
 }

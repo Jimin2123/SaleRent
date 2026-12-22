@@ -43,3 +43,11 @@ export interface DueInspectionList {
   page: number;
   size: number;
 }
+
+// GET /inspections. 최근에 점검한 순
+export interface InspectionList {
+  items: { id: string; inspectedOn: string; work: string; actorMember: InspectionMember }[];
+  total: number;
+  page: number;
+  size: number;
+}
