@@ -1,8 +1,9 @@
 import { Link, useNavigate } from 'react-router';
 
+import { dateOnly } from '@/api/assets';
 import type { ServiceRequestList } from '@/api/serviceRequests';
 import ServiceRequestStatusBadge from '@/components/service-requests/ServiceRequestStatusBadge';
-import VisitDue from '@/components/service-requests/VisitDue';
+import DueDate from '@/components/ui/DueDate';
 import EmptyRow from '@/components/ui/EmptyRow';
 
 interface ServiceRequestsTableProps {
@@ -56,7 +57,7 @@ function ServiceRequestsTable({ list, emptyText }: ServiceRequestsTableProps) {
                   {request.assigneeMember?.user.name ?? <span className="text-slate-500">미정</span>}
                 </td>
                 <td className="px-4 py-3">
-                  <VisitDue request={request} />
+                  <DueDate date={dateOnly(request.visitDueOn)} active={request.status === 'OPEN'} />
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap text-slate-500">
                   {new Date(request.createdAt).toLocaleDateString('ko-KR')}

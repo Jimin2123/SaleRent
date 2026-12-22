@@ -1,0 +1,19 @@
+// 계약의 장비를 정기점검한 기록 한 번. 다음 점검일은 저장하지 않고 마지막 기록에서 계산한다
+model Inspection {
+  id String @id @default(uuid()) @db.Uuid
+
+  inspectedOn DateTime @map("inspected_on") @db.Date // 점검한 날
+  work        String   @db.VarChar(1000) // 한 일 (예: 롤러 청소, 토너 교환)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  companyId     String         @map("company_id") @db.Uuid
+  contractId    String         @map("contract_id") @db.Uuid
+  contract      RentalContract @relation(fields: [contractId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_contract")
+  // 기록한 직원
+  actorMemberId String         @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember  @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_actor")
+
+  @@index([contractId, inspectedOn], map: "idx_inspections_contract_inspected")
+  @@index([actorMemberId], map: "idx_inspections_actor")
+  @@map("inspections")
+}

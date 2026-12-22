@@ -1,6 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 
-import { InspectionCycleDto } from '../companies/dto/inspection-cycle.dto.js';
 import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { Roles } from '../decorators/roles.decorator.js';
@@ -9,6 +8,7 @@ import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail, RentalContractList } from '../interfaces/rental-contract.interface.js';
 import { CancelDispatchDto } from './dto/cancel-dispatch.dto.js';
 import { ChangeFeesDto } from './dto/change-fees.dto.js';
+import { ChangeInspectionDto } from './dto/change-inspection.dto.js';
 import { CreateRentalContractDto } from './dto/create-rental-contract.dto.js';
 import { ExtendContractDto } from './dto/extend-contract.dto.js';
 import { ListRentalContractsDto } from './dto/list-rental-contracts.dto.js';
@@ -123,7 +123,7 @@ export class RentalContractsController {
   changeInspectionCycle(
     @CurrentMember() member: AuthMember,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: InspectionCycleDto,
+    @Body() dto: ChangeInspectionDto,
   ): Promise<RentalContractDetail> {
     return this.terms.changeInspectionCycle(member.companyId, id, dto);
   }

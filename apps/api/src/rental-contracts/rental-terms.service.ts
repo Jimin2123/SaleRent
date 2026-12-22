@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { InspectionCycleDto } from '../companies/dto/inspection-cycle.dto.js';
 import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail } from '../interfaces/rental-contract.interface.js';
@@ -8,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { currentMonth, monthStart } from '../utils/rental-fee.util.js';
 import { assertNotInvoiced } from '../utils/rental-invoice.util.js';
 import { ChangeFeesDto } from './dto/change-fees.dto.js';
+import { ChangeInspectionDto } from './dto/change-inspection.dto.js';
 import { ExtendContractDto } from './dto/extend-contract.dto.js';
 import { RentalContractsService } from './rental-contracts.service.js';
 
@@ -38,14 +38,17 @@ export class RentalTermsService {
     return this.contracts.get(companyId, contractId);
   }
 
+  // 점검할 날은 보내지 않으면 그대로 두고, 점검하지 않으면 비운다
   async changeInspectionCycle(
     companyId: string,
     contractId: string,
-    dto: InspectionCycleDto,
+    dto: ChangeInspectionDto,
   ): Promise<RentalContractDetail> {
     await this.prisma.$transaction(async (tx) => {
       await this.contracts.lockActive(tx, companyId, contractId);
-      await tx.rentalContract.update({ where: { id: contractId }, data: { inspectionMonths: dto.inspectionMonths } });
+      const { inspectionMonths } = dto;
+      const inspectionDay = inspectionMonths === null ? null : dto.inspectionDay;
+      await tx.rentalContract.update({ where: { id: contractId }, data: { inspectionMonths, inspectionDay } });
     });
     return this.contracts.get(companyId, contractId);
   }

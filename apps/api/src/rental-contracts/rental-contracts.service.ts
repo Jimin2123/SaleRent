@@ -63,13 +63,15 @@ export class RentalContractsService {
         where: { id: companyId },
         select: { prorationMethod: true, inspectionMonths: true },
       });
+      const inspectionMonths = dto.inspectionMonths === undefined ? company.inspectionMonths : dto.inspectionMonths;
       const contract = await tx.rentalContract.create({
         data: {
           ...rest,
           paymentMethod: dto.paymentMethod === undefined ? partner.defaultPaymentMethod : dto.paymentMethod,
           paymentDay: dto.paymentDay === undefined ? partner.defaultPaymentDay : dto.paymentDay,
           prorationMethod: dto.prorationMethod ?? company.prorationMethod,
-          inspectionMonths: dto.inspectionMonths === undefined ? company.inspectionMonths : dto.inspectionMonths,
+          inspectionMonths,
+          inspectionDay: inspectionMonths === null ? null : dto.inspectionDay,
           startDate: new Date(startDate),
           endDate: new Date(endDate),
           contractNo: await this.nextContractNo(tx, companyId),
@@ -186,9 +188,15 @@ export class RentalContractsService {
         await this.assertItems(tx, companyId, partnerId, items);
         await tx.rentalContractItem.deleteMany({ where: { contractId: id } });
       }
+      const inspectionMonths = dto.inspectionMonths === undefined ? current.inspectionMonths : dto.inspectionMonths;
       const contract = await tx.rentalContract.update({
         where: { id },
-        data: { ...rest, startDate: toDate(startDate) ?? undefined, endDate: toDate(endDate) ?? undefined },
+        data: {
+          ...rest,
+          inspectionDay: inspectionMonths === null ? null : dto.inspectionDay,
+          startDate: toDate(startDate) ?? undefined,
+          endDate: toDate(endDate) ?? undefined,
+        },
       });
       if (items) await this.createItems(tx, contract, items);
       await this.assertPooledFees(tx, contract);

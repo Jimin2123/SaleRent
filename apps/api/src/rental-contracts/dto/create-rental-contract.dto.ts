@@ -69,6 +69,13 @@ export class CreateRentalContractDto {
   @Max(60)
   inspectionMonths?: number | null;
 
+  // 점검할 날(1~31). 말일보다 크면 말일. 점검하지 않으면 저장하지 않는다
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  inspectionDay?: number | null;
+
   // 보증금 (원 단위). 보내지 않으면 0
   @ValidateIf((o: CreateRentalContractDto) => o.deposit !== undefined)
   @IsInt()

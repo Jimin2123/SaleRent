@@ -67,6 +67,10 @@ export interface RentalContractDetail extends RentalContractBase {
   paymentDay: number | null;
   allowanceMethod: AllowanceMethod;
   prorationMethod: ProrationMethod;
+  // 정기점검 주기(개월). null이면 점검하지 않는다
+  inspectionMonths: number | null;
+  // 점검할 날(1~31). 정하지 않았으면 null
+  inspectionDay: number | null;
   deposit: number;
   memo: string | null;
   createdAt: string;
@@ -118,6 +122,10 @@ export interface BillingSettings {
   // 청구서를 확정할 때 결제 기한을 정하는 기준
   paymentDueMonth: PaymentDueMonth;
 }
+
+// 달마다 정해 둔 날 (결제일, 점검일)
+export const MONTH_DAY_PATTERN = /^([1-9]|[12]\d|3[01])$/;
+export const MONTH_DAY_ERROR = '1~31 사이로 입력하세요';
 
 // 오늘 (YYYY-MM-DD)
 export function today() {
