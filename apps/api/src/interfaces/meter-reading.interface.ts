@@ -8,6 +8,9 @@ export interface Counters {
 // 기본 매수가 null인 색은 검침하지 않는다
 export type MeteredItem = Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded'>;
 
+// 장비의 마지막 검침. 회수·교체·해지할 때 카운터와 날짜가 이보다 앞설 수 없다
+export type LastReading = Pick<RentalMeterReading, 'readOn' | 'mono' | 'color'>;
+
 // 그 달에 검침할 장비 한 대
 export interface MeterReadingLine {
   itemId: string;

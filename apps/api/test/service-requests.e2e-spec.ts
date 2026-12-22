@@ -261,6 +261,22 @@ describe('AS 접수 (e2e)', () => {
       expect(await s.history(s.spare.id)).toMatchObject({ reason: '교체: 정착기 고장' });
     });
 
+    it('마지막 검침을 함께 보여 주고, 그보다 작은 카운터나 빠른 날짜로는 회수할 수 없다', async () => {
+      const s = await setupMetered();
+      expect((await s.get(s.request.id)).rentalItem).toMatchObject({ lastReading: null });
+      const read = (month: string, readOn: string, mono: number) =>
+        s.send('post', '/meter-readings', { month, readOn, items: [{ itemId: s.item.id, mono }] }).expect(204);
+      await read('2026-10', '2026-10-31', 300);
+      await read('2026-11', '2026-11-30', 450);
+      const lastReading = { readOn: '2026-11-30T00:00:00.000Z', mono: 450, color: null };
+      expect((await s.get(s.request.id)).rentalItem).toMatchObject({ monoStart: 100, lastReading });
+      expect(await s.contractOf()).toMatchObject({ items: [{ monoStart: 100, lastReading }] });
+
+      await s.act('return', { date: '2026-12-10', mono: 449 }).expect(400);
+      await s.act('return', { date: '2026-11-29', mono: 450 }).expect(400);
+      await s.act('return', { date: '2026-12-10', mono: 450 }).expect(200);
+    });
+
     it('직원이 장비만 먼저 회수하고, 나중에 대체 장비를 보낸다', async () => {
       const s = await setupMetered();
       const staff = await t.newMember(s.companyId, 'STAFF');
