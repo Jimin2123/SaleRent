@@ -384,7 +384,7 @@ test('반납하면 기록이 남고 임대료 합계에서 빠지며, 서버가 
   for (const text of ['2026-02-01', '흑백 4,200', '반납함']) await expect(row).toContainText(text);
   expect(body).toEqual({ date: '2026-02-01', items: [{ itemId: 'item-1', mono: 4200 }] });
   await expect(page.getByRole('heading', { name: '장비 0대' })).toBeVisible();
-  await expect(row.getByRole('button')).toHaveCount(0);
+  await expect(row.getByRole('button')).toHaveText(['대체 장비 출고']);
 });
 
 test('대기 중인 장비를 찾아 교체한다', async ({ page }) => {
@@ -424,6 +424,40 @@ test('대기 중인 장비를 찾아 교체한다', async ({ page }) => {
     dispatched: { mono: 7 },
     reason: '정착기 고장',
   });
+});
+
+test('반납한 장비 대신 다른 장비를 내보내고, 대신한 뒤에는 버튼이 없다', async ({ page }) => {
+  const returned = { ...OUT_ITEM, returnedAt: '2026-02-01T00:00:00.000Z', monoEnd: 4200, asset: ASSET_1 };
+  let contract: unknown = { ...ACTIVE, items: [returned] };
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /assets': listOf([{ ...ASSET_2, status: 'AVAILABLE' }]),
+    'GET /rental-contracts/contract-1': (route: Route) => route.fulfill({ json: contract }),
+    'POST /rental-contracts/contract-1/items/item-1/replace': (route: Route) => {
+      body = bodyOf(route);
+      const asset = { ...ASSET_2, status: 'RENTED' };
+      contract = { ...ACTIVE, items: [returned, { ...OUT_ITEM, id: 'item-2', replacesId: 'item-1', asset }] };
+      return route.fulfill({ status: 201, json: contract });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '대체 장비 출고' }).click();
+  const form = page.getByRole('form', { name: '대체 장비 출고' });
+  // 이미 반납해서 앞 장비의 카운터는 받지 않는다
+  await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveCount(0);
+  await pick(page, /^새로 나가는 장비/, '', /^AS-00002/);
+  await form.getByLabel('AS-00002 흑백 카운터').fill('7');
+  await form.getByLabel(/^출고일/).fill('2026-01-31');
+  await form.getByRole('button', { name: '출고하기' }).click();
+  await expect(form.getByLabel(/^출고일/)).toHaveAccessibleDescription('반납일보다 빠를 수 없어요');
+  await form.getByLabel(/^출고일/).fill('2026-02-03');
+  await form.getByRole('button', { name: '출고하기' }).click();
+
+  await expect(page.getByRole('row', { name: /AS-00002/ })).toContainText('임대중');
+  expect(body).toEqual({ date: '2026-02-03', assetId: 'asset-2', dispatched: { mono: 7 } });
+  await expect(page.getByRole('button', { name: '대체 장비 출고' })).toHaveCount(0);
 });
 
 test('출고 취소는 매니저 이상에게만, 교체로 나간 장비가 아닐 때만 보인다', async ({ page }) => {

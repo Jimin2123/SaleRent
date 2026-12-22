@@ -182,7 +182,7 @@ function RentalContractDetailPage() {
 
       <ContractItemsTable
         items={contract.items}
-        onReplace={(item) => setPanel({ type: 'replace', item })}
+        onReplace={contract.status === 'ACTIVE' ? (item) => setPanel({ type: 'replace', item }) : undefined}
         onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
       />
     </div>

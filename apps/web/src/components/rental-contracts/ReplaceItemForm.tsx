@@ -13,14 +13,17 @@ import TextButton from '@/components/ui/TextButton';
 
 interface ReplaceItemFormProps {
   contractId: string;
-  // 돌아오는 장비의 줄
+  // 돌아오는 장비의 줄. 이미 반납한 장비면 새 장비만 내보낸다
   item: RentalContractItem;
   onDone: () => void;
   onCancel: () => void;
 }
 
 // 교체: 쓰던 장비를 돌려받고 대기 중인 다른 장비를 같은 장소와 요금으로 내보낸다
+// 대체 장비 출고: 먼저 반납한 장비 대신 나중에 내보낸다
 function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemFormProps) {
+  const isReturned = item.returnedAt !== null;
+  const title = isReturned ? '대체 장비 출고' : '교체';
   const [asset, setAsset] = useState<Asset | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestError, setRequestError] = useState('');
@@ -34,7 +37,7 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
     const dateError = moveDateError(date, [item]);
     if (dateError) found.date = dateError;
     if (!asset) found.asset = '새로 나갈 장비를 고르세요';
-    const returned = readCounters(form, item, 'end', found);
+    const returned = isReturned ? undefined : readCounters(form, item, 'end', found);
     const dispatched = asset ? readCounters(form, item, 'start', found) : {};
     setErrors(found);
     if (!asset || Object.keys(found).length > 0) return;
@@ -58,11 +61,13 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate aria-label="교체" className="space-y-4 rounded-lg bg-slate-50 p-4">
-      <p className="text-sm font-semibold text-slate-950">교체: 새 장비가 같은 설치 장소와 요금으로 나가요</p>
+    <form onSubmit={handleSubmit} noValidate aria-label={title} className="space-y-4 rounded-lg bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-slate-950">
+        {title}: 새 장비가 {isReturned && `${item.asset.assetNo} 대신 `}같은 설치 장소와 요금으로 나가요
+      </p>
       <div className="grid gap-3 md:grid-cols-2">
         <TextField
-          label="교체일"
+          label={isReturned ? '출고일' : '교체일'}
           required
           type="date"
           name="date"
@@ -75,13 +80,15 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
         <TextField label="사유" name="reason" placeholder="선택, 예: 정착기 고장" maxLength={200} />
       </div>
       <div className="grid items-start gap-3 md:grid-cols-2">
-        <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-sm text-slate-950">
-            <span className="mr-2 text-slate-500">돌아오는 장비</span>
-            <span className="font-semibold">{item.asset.assetNo}</span>
-          </p>
-          <CounterFields item={item} assetNo={item.asset.assetNo} kind="end" errors={errors} />
-        </section>
+        {!isReturned && (
+          <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-950">
+              <span className="mr-2 text-slate-500">돌아오는 장비</span>
+              <span className="font-semibold">{item.asset.assetNo}</span>
+            </p>
+            <CounterFields item={item} assetNo={item.asset.assetNo} kind="end" errors={errors} />
+          </section>
+        )}
         <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
           {asset ? (
             <>
@@ -120,7 +127,7 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
           닫기
         </Button>
         <Button type="submit" disabled={submitting}>
-          교체하기
+          {isReturned ? '출고하기' : '교체하기'}
         </Button>
       </div>
     </form>

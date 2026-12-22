@@ -191,10 +191,12 @@ export function readCounters(
 }
 
 // 출고일·반납일 칸의 오류. 없으면 undefined
-export function moveDateError(date: string, returning: RentalContractItem[] = []) {
+// after를 주면 그 장비가 마지막으로 나가거나 돌아온 날보다 빠를 수 없다
+export function moveDateError(date: string, after: RentalContractItem[] = []) {
   if (!date) return '날짜를 입력하세요';
   if (date > today()) return '앞으로의 날짜는 넣을 수 없어요';
-  if (returning.some((item) => item.dispatchedAt && date < item.dispatchedAt.slice(0, 10))) {
+  if (after.some((item) => item.returnedAt && date < item.returnedAt.slice(0, 10))) return '반납일보다 빠를 수 없어요';
+  if (after.some((item) => item.dispatchedAt && date < item.dispatchedAt.slice(0, 10))) {
     return '출고일보다 빠를 수 없어요';
   }
 }

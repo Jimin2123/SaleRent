@@ -9,7 +9,8 @@ import { formatWon } from '@/utils/format';
 
 interface ContractItemsTableProps {
   items: RentalContractItem[];
-  onReplace: (item: RentalContractItem) => void;
+  // 나가 있는 장비의 교체와 반납한 장비의 대체 출고. 없으면 보여 주지 않는다
+  onReplace?: (item: RentalContractItem) => void;
   // 없으면 출고 취소를 보여 주지 않는다
   onCancelDispatch?: (item: RentalContractItem) => void;
 }
@@ -65,7 +66,11 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
                   )}
                 </td>
                 <td className="space-x-3 px-4 py-3 text-right">
-                  {isOut(item) && <TextButton onClick={() => onReplace(item)}>교체</TextButton>}
+                  {onReplace && isOut(item) && <TextButton onClick={() => onReplace(item)}>교체</TextButton>}
+                  {/* 이미 다른 장비가 대신한 줄에는 없다 */}
+                  {onReplace && item.returnedAt && !items.some((other) => other.replacesId === item.id) && (
+                    <TextButton onClick={() => onReplace(item)}>대체 장비 출고</TextButton>
+                  )}
                   {/* 교체로 나간 장비는 출고를 취소할 수 없다 (다시 교체) */}
                   {isOut(item) && !item.replacesId && onCancelDispatch && (
                     <TextButton onClick={() => onCancelDispatch(item)}>출고 취소</TextButton>
