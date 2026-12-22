@@ -31,6 +31,7 @@ import RentalContractNewPage from '@/pages/RentalContractNewPage';
 import RentalContractsPage from '@/pages/RentalContractsPage';
 import RentalInvoiceDetailPage from '@/pages/RentalInvoiceDetailPage';
 import RentalInvoicesPage from '@/pages/RentalInvoicesPage';
+import ServiceRequestsPage from '@/pages/ServiceRequestsPage';
 import SettingsPage from '@/pages/SettingsPage';
 import SocialCallbackPage from '@/pages/SocialCallbackPage';
 import StockDetailPage from '@/pages/StockDetailPage';
@@ -72,6 +73,7 @@ export const router = createBrowserRouter([
               { path: 'rental-contracts/new', Component: RentalContractNewPage },
               { path: 'rental-contracts/:id', Component: RentalContractDetailPage },
               { path: 'rental-contracts/:id/edit', Component: RentalContractEditPage },
+              { path: 'service-requests', Component: ServiceRequestsPage },
               { path: 'meter-readings', Component: MeterReadingsPage },
               { path: 'rental-invoices', Component: RentalInvoicesPage },
               { path: 'rental-invoices/:partnerId', Component: RentalInvoiceDetailPage },
