@@ -2,7 +2,7 @@
 model RentalContractItem {
   id String @id @default(uuid()) @db.Uuid
 
-  monthlyFee Int @map("monthly_fee") // 월 기본료
+  monthlyFee Int @map("monthly_fee") // 기본 임대료
 
   // 기본 매수와 초과 단가(장당). 흑백·컬러마다 둘 다 있거나 둘 다 null (raw SQL CHECK)
   // null이면 그 카운터를 검침하지 않는 장비

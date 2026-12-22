@@ -11,7 +11,7 @@ export class RentalContractItemDto {
   @IsUUID()
   siteId?: string | null;
 
-  // 월 기본료
+  // 기본 임대료
   @IsInt()
   @Min(0)
   @Max(2_147_483_647)
