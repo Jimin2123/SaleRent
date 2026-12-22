@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { dateOnly } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
 import { productLabel } from '@/api/products';
-import { ALLOWANCE_METHOD_LABEL } from '@/api/rentalContracts';
+import { ALLOWANCE_METHOD_LABEL, contractMonths } from '@/api/rentalContracts';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
 import PageHeader from '@/components/layout/PageHeader';
 import RentalContractStatusBadge from '@/components/rental-contracts/RentalContractStatusBadge';
@@ -36,6 +35,9 @@ function RentalContractDetailPage() {
   if (!contract) return <p className="text-sm text-slate-500">불러오는 중…</p>;
 
   const isDraft = contract.status === 'DRAFT';
+  const startDate = contract.startDate.slice(0, 10);
+  const endDate = contract.endDate.slice(0, 10);
+  const months = contractMonths(startDate, endDate);
   const monthlyFeeTotal = contract.items.reduce((sum, item) => sum + item.monthlyFee, 0);
 
   const cancel = async () => {
@@ -100,7 +102,7 @@ function RentalContractDetailPage() {
       <Card title="계약 정보">
         <InfoList
           items={[
-            ['계약 기간', `${dateOnly(contract.startDate)} ~ ${dateOnly(contract.endDate)}`],
+            ['계약 기간', `${startDate} ~ ${endDate}${months ? ` (${months}개월)` : ''}`],
             ['월 기본료 합계 (부가세 별도)', formatWon(monthlyFeeTotal)],
             ['결제 수단', contract.paymentMethod && PAYMENT_METHOD_LABEL[contract.paymentMethod]],
             ['결제일', contract.paymentDay && `매월 ${contract.paymentDay}일`],

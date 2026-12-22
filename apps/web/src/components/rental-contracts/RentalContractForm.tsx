@@ -6,6 +6,8 @@ import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
 import {
   ALLOWANCE_METHOD_LABEL,
+  contractMonths,
+  endDateAfter,
   ITEM_NUMBER_FIELDS,
   parseAmount,
   toItemDraft,
@@ -38,6 +40,12 @@ interface RentalContractFormProps {
 // 렌탈 계약 등록·수정 폼. 저장하면 화면에 보이는 값 전체를 보낸다
 function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: RentalContractFormProps) {
   const [partner, setPartner] = useState<{ id: string; name: string } | null>(initial?.partner ?? null);
+  const [startDate, setStartDate] = useState(dateOnly(initial?.startDate ?? null) ?? '');
+  const [months, setMonths] = useState(
+    String((initial && contractMonths(initial.startDate.slice(0, 10), initial.endDate.slice(0, 10))) ?? ''),
+  );
+  // 만기일은 직접 받지 않고 시작일과 개월 수로 계산한다. 아직 계산할 수 없으면 빈 값
+  const endDate = startDate && MONTHS_PATTERN.test(months) ? endDateAfter(startDate, Number(months)) : '';
   const [paymentMethod, setPaymentMethod] = useState<string>(initial?.paymentMethod ?? '');
   const [paymentDay, setPaymentDay] = useState(String(initial?.paymentDay ?? ''));
   const [method, setMethod] = useState<AllowanceMethod>(initial?.allowanceMethod ?? 'PER_ASSET');
@@ -81,15 +89,12 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const field = (name: string) => String(form.get(name) ?? '').trim();
-    const startDate = field('startDate');
-    const endDate = field('endDate');
     const deposit = parseAmount(field('deposit'));
 
     const errors = validateItems(items, method);
     if (!partner) errors.partnerId = '거래처를 고르세요';
     if (!startDate) errors.startDate = '시작일을 입력하세요';
-    if (!endDate) errors.endDate = '만기일을 입력하세요';
-    else if (startDate && endDate < startDate) errors.endDate = '만기일은 시작일보다 빠를 수 없어요';
+    if (!MONTHS_PATTERN.test(months)) errors.months = '1~999 사이 개월 수로 입력하세요';
     if (paymentDay && !/^([1-9]|[12]\d|3[01])$/.test(paymentDay)) errors.paymentDay = '1~31 사이로 입력하세요';
     if (Number.isNaN(deposit)) errors.deposit = '0 이상 정수로 입력하세요 (9자리까지)';
     if (items.length === 0) errors.items = '장비를 하나 이상 담으세요';
@@ -168,16 +173,26 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
               type="date"
               name="startDate"
               error={fieldErrors.startDate}
-              defaultValue={dateOnly(initial?.startDate ?? null) ?? ''}
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
             />
-            <TextField
-              label="만기일"
-              required
-              type="date"
-              name="endDate"
-              error={fieldErrors.endDate}
-              defaultValue={dateOnly(initial?.endDate ?? null) ?? ''}
-            />
+            <div className="space-y-2">
+              <TextField
+                label="계약 기간 (개월)"
+                required
+                name="months"
+                error={fieldErrors.months}
+                value={months}
+                onChange={(e) => setMonths(e.target.value.trim())}
+                inputMode="numeric"
+                placeholder="36"
+              />
+              {endDate && (
+                <p role="status" className="text-sm text-slate-500">
+                  만기일 {endDate}
+                </p>
+              )}
+            </div>
             <label className="block space-y-2">
               <span className="block text-sm leading-none font-medium text-slate-950">결제 수단</span>
               <select
@@ -275,5 +290,8 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
     </form>
   );
 }
+
+// 1~999개월
+const MONTHS_PATTERN = /^[1-9]\d{0,2}$/;
 
 export default RentalContractForm;

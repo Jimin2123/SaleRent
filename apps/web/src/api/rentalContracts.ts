@@ -75,6 +75,23 @@ export function isExpired(contract: Pick<RentalContractBase, 'status' | 'endDate
   return contract.status === 'ACTIVE' && contract.endDate.slice(0, 10) < today;
 }
 
+// 시작일부터 개월 수만큼 빌려줄 때의 만기일 (예: 2027-01-01부터 36개월이면 2029-12-31)
+// 마지막 달에 같은 날짜가 없으면 그 달 말일 (예: 1월 31일부터 1개월이면 2월 말일)
+export function endDateAfter(startDate: string, months: number) {
+  const [year, month, day] = startDate.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  const end = new Date(Date.UTC(year, month - 1 + months, day > lastDay ? lastDay : day - 1));
+  return end.toISOString().slice(0, 10);
+}
+
+// 시작일과 만기일(YYYY-MM-DD)이 몇 개월인지. 딱 떨어지지 않으면 null
+export function contractMonths(startDate: string, endDate: string) {
+  const [startYear, startMonth] = startDate.split('-').map(Number);
+  const [endYear, endMonth] = endDate.split('-').map(Number);
+  const months = (endYear - startYear) * 12 + endMonth - startMonth;
+  return [months, months + 1].find((n) => n > 0 && endDateAfter(startDate, n) === endDate) ?? null;
+}
+
 // 입력 중인 장비의 숫자 칸
 export const ITEM_NUMBER_FIELDS = [
   'monthlyFee',

@@ -109,7 +109,8 @@ test('거래처와 장비를 찾아 골라 등록하면 상세로 간다', async
   await expect(page.getByLabel('결제 수단')).toHaveValue('CMS');
   await expect(page.getByLabel('결제일 (매월)')).toHaveValue('25');
   await page.getByLabel(/^시작일/).fill('2027-01-01');
-  await page.getByLabel(/^만기일/).fill('2029-12-31');
+  await page.getByLabel(/^계약 기간/).fill('36');
+  await expect(page.getByText('만기일 2029-12-31')).toBeVisible();
   await page.getByLabel('보증금 (원)').fill('300,000');
 
   await pick(page, /^장비 추가/, 'AS', /^AS-00001 .* 대기$/);
@@ -154,20 +155,25 @@ test('잘못 넣은 칸마다 이유를 보여 주고 저장하지 않는다', a
   const submit = () => page.getByRole('button', { name: '등록', exact: true }).click();
 
   await submit();
-  for (const text of ['거래처를 고르세요', '시작일을 입력하세요', '만기일을 입력하세요', '장비를 하나 이상 담으세요']) {
+  for (const text of [
+    '거래처를 고르세요',
+    '시작일을 입력하세요',
+    '1~999 사이 개월 수로 입력하세요',
+    '장비를 하나 이상 담으세요',
+  ]) {
     await expect(page.getByText(text)).toBeVisible();
   }
 
   await pick(page, /^거래처/, '', /^서윤치과$/);
   await page.getByLabel(/^시작일/).fill('2027-01-01');
-  await page.getByLabel(/^만기일/).fill('2026-12-31');
+  await page.getByLabel(/^계약 기간/).fill('0');
   await page.getByLabel('결제일 (매월)').fill('32');
   await pick(page, /^장비 추가/, '', /^AS-00001/);
   await pick(page, /^장비 추가/, '', /^AS-00002/);
   await page.getByLabel('AS-00001 흑백 기본 매수').fill('3000');
   await page.getByLabel('AS-00002 월 기본료 (원)').fill('5만원');
   await submit();
-  await expect(page.getByLabel(/^만기일/)).toHaveAccessibleDescription('만기일은 시작일보다 빠를 수 없어요');
+  await expect(page.getByLabel(/^계약 기간/)).toHaveAccessibleDescription('1~999 사이 개월 수로 입력하세요');
   await expect(page.getByLabel('결제일 (매월)')).toHaveAccessibleDescription('1~31 사이로 입력하세요');
   await expect(page.getByLabel('AS-00001 월 기본료 (원)')).toHaveAccessibleDescription('월 기본료를 입력하세요');
   await expect(page.getByLabel('AS-00001 흑백 초과 단가 (원/장)')).toHaveAccessibleDescription(
@@ -189,6 +195,25 @@ test('잘못 넣은 칸마다 이유를 보여 주고 저장하지 않는다', a
   expect(calls).not.toContain('POST /rental-contracts');
 });
 
+test('시작일이나 개월 수를 바꾸면 만기일을 다시 계산한다', async ({ page }) => {
+  await mockApi(page, loggedIn);
+  await page.goto('/rental-contracts/new');
+  // 마지막 달에 같은 날짜가 없으면 그 달 말일이 만기일이다
+  for (const [start, months, end] of [
+    ['2027-01-15', '12', '2028-01-14'],
+    ['2027-03-01', '12', '2028-02-29'],
+    ['2027-01-31', '1', '2027-02-28'],
+    ['2027-01-31', '2', '2027-03-30'],
+    ['2027-12-01', '1', '2027-12-31'],
+  ]) {
+    await page.getByLabel(/^시작일/).fill(start);
+    await page.getByLabel(/^계약 기간/).fill(months);
+    await expect(page.getByText(`만기일 ${end}`)).toBeVisible();
+  }
+  await page.getByLabel(/^계약 기간/).fill('3년');
+  await expect(page.getByText(/^만기일/)).toHaveCount(0);
+});
+
 test('작성 중인 계약을 고치고, 거래처를 바꾸면 설치 장소를 비운다', async ({ page }) => {
   let body: Record<string, unknown> | undefined;
   const other = { id: 'partner-2', name: '동해물산', defaultPaymentMethod: null, defaultPaymentDay: null };
@@ -205,6 +230,7 @@ test('작성 중인 계약을 고치고, 거래처를 바꾸면 설치 장소를
 
   await page.goto('/rental-contracts/contract-1/edit');
   await expect(page.getByLabel(/^시작일/)).toHaveValue('2027-01-01');
+  await expect(page.getByLabel(/^계약 기간/)).toHaveValue('36');
   await expect(page.getByLabel('AS-00001 설치 장소')).toHaveValue('site-1');
   await page.getByRole('button', { name: '거래처 바꾸기' }).click();
   await pick(page, /^거래처/, '동해', /^동해물산$/);
@@ -213,6 +239,8 @@ test('작성 중인 계약을 고치고, 거래처를 바꾸면 설치 장소를
   await expect(page).toHaveURL('/rental-contracts/contract-1');
   expect(body).toMatchObject({
     partnerId: 'partner-2',
+    startDate: '2027-01-01',
+    endDate: '2029-12-31',
     paymentMethod: null,
     paymentDay: null,
     items: [{ assetId: 'asset-1', siteId: null, monthlyFee: 80000, monoIncluded: 3000, colorIncluded: null }],
@@ -236,6 +264,7 @@ test('상세에서 요금을 보고, 한 번 더 확인한 뒤 취소한다', as
     await expect(row).toContainText(text);
   }
   await expect(page.getByRole('main')).toContainText('매월 25일');
+  await expect(page.getByRole('main')).toContainText('2027-01-01 ~ 2029-12-31 (36개월)');
 
   await page.getByRole('button', { name: '계약 취소' }).click();
   await page.getByRole('button', { name: '닫기' }).click();
