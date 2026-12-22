@@ -23,9 +23,10 @@ function CounterFields({ item, assetNo, kind, errors }: CounterFieldsProps) {
   if (counters.length === 0) return <p className="text-sm text-slate-500">검침하지 않는 장비예요</p>;
   return (
     <div className="grid grid-cols-2 gap-3">
-      {counters.map(({ color, label, start }) => {
+      {counters.map((counter) => {
+        const { color, label } = counter;
         const name = counterFieldName(item.id, kind, color);
-        const previous = previousCounter(item, kind, start);
+        const previous = previousCounter(item, kind, counter);
         return (
           <TextField
             key={name}
@@ -34,7 +35,9 @@ function CounterFields({ item, assetNo, kind, errors }: CounterFieldsProps) {
             aria-label={`${assetNo} ${label} 카운터`}
             required
             inputMode="numeric"
-            placeholder={previous === null ? '장비에 표시된 숫자' : `출고 때 ${previous.toLocaleString('ko-KR')}`}
+            placeholder={
+              previous ? `${previous.label} ${previous.value.toLocaleString('ko-KR')}` : '장비에 표시된 숫자'
+            }
             error={errors[name]}
           />
         );

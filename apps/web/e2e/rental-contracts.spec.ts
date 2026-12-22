@@ -48,6 +48,7 @@ const CONTRACT = {
       colorEnd: null,
       replacesId: null,
       terminatedAt: null as string | null,
+      lastReading: null as Record<string, unknown> | null,
       carryOver: null,
       carriedIn: false,
       carriedOut: false,
@@ -504,7 +505,12 @@ test('이전 계약 내용이 채워진 화면에서 재계약하고, 계속 쓰
         ...ITEM_1,
         asset: OUT_ITEM.asset,
         // 이전 계약에서만 컬러를 검침했다
-        carryOver: { dispatchedAt: '2026-01-10T00:00:00.000Z', monoStart: 1000, colorStart: 50 },
+        carryOver: {
+          dispatchedAt: '2026-01-10T00:00:00.000Z',
+          monoStart: 1000,
+          colorStart: 50,
+          lastReading: { readOn: '2026-01-31T00:00:00.000Z', mono: 3600, color: 60 },
+        },
       },
     ],
   };
@@ -550,12 +556,13 @@ test('이전 계약 내용이 채워진 화면에서 재계약하고, 계속 쓰
   await expect(form.getByRole('checkbox', { name: /AS-00001/ })).toBeChecked();
   await expect(form).toContainText('반납 없이 이어 써요');
   await form.getByLabel(/^출고일/).fill('2026-01-09');
-  await form.getByLabel('AS-00001 흑백 카운터').fill('999');
+  await expect(form.getByLabel('AS-00001 컬러 카운터')).toHaveAttribute('placeholder', '지난 검침 60');
+  await form.getByLabel('AS-00001 흑백 카운터').fill('3599');
   await form.getByLabel('AS-00001 컬러 카운터').fill('70');
   await form.getByRole('button', { name: '출고하기' }).click();
   await expect(form.getByLabel(/^출고일/)).toHaveAccessibleDescription('이전 계약의 출고일보다 빠를 수 없어요');
   await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveAccessibleDescription(
-    '출고 때(1,000)보다 작을 수 없어요',
+    '지난 검침(3,600)보다 작을 수 없어요',
   );
   await form.getByLabel(/^출고일/).fill('2026-02-01');
   await form.getByLabel('AS-00001 흑백 카운터').fill('4200');

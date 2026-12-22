@@ -26,6 +26,7 @@ const DETAIL_ITEM = {
   monoEnd: null as number | null,
   colorEnd: null,
   terminatedAt: null as string | null,
+  lastReading: null as Record<string, unknown> | null,
   replacedBy: null as Record<string, unknown> | null,
 };
 const RETURNED_ITEM = { ...DETAIL_ITEM, returnedAt: '2026-12-21T00:00:00.000Z', monoEnd: 4200 };
@@ -458,6 +459,36 @@ test('장비만 먼저 회수하고, 나중에 대체 장비를 보낸다', asyn
     { date: '2026-12-21', mono: 4200 },
     { date: '2026-12-22', assetId: 'asset-9', dispatched: { mono: 7 } },
   ]);
+});
+
+test('검침한 장비는 지난 검침보다 작은 카운터나 빠른 날짜로 회수할 수 없다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': json({
+      ...REQUEST,
+      rentalItem: { ...DETAIL_ITEM, lastReading: { readOn: '2026-12-21T00:00:00.000Z', mono: 1300, color: null } },
+    }),
+    'POST /service-requests/request-1/return': (route: Route) => {
+      body = bodyOf(route);
+      return json({ ...REQUEST, rentalItem: RETURNED_ITEM })(route);
+    },
+  });
+  await page.getByRole('button', { name: '회수만 하기' }).click();
+  const form = page.getByRole('form', { name: '회수' });
+  const counter = form.getByLabel('AS-00001 흑백 카운터');
+  await expect(counter).toHaveAttribute('placeholder', '지난 검침 1,300');
+  await counter.fill('1299');
+  await form.getByLabel(/^회수일/).fill('2026-12-20');
+  await form.getByRole('button', { name: '회수하기' }).click();
+  await expect(counter).toHaveAccessibleDescription('지난 검침(1,300)보다 작을 수 없어요');
+  await expect(form.getByLabel(/^회수일/)).toHaveAccessibleDescription('마지막 검침일보다 빠를 수 없어요');
+  expect(body).toBeUndefined();
+
+  await counter.fill('1300');
+  await form.getByLabel(/^회수일/).fill('2026-12-22');
+  await form.getByRole('button', { name: '회수하기' }).click();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({ date: '2026-12-22', mono: 1300 });
 });
 
 test('끝난 접수, 해지한 장비, 임대 장비가 아닌 접수에는 교체와 회수가 없다', async ({ page }) => {
