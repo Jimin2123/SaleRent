@@ -84,6 +84,25 @@ test('이미 등록한 계좌면 이유가 보이고 입력한 값이 남는다'
   await expect(form.getByLabel('계좌번호')).toHaveValue('12345678901');
 });
 
+test('기본 계좌를 바꾸고, 사용 중지하고, 다시 사용한다', async ({ page }) => {
+  const second: unknown[] = [];
+  const stopped: unknown[] = [];
+  await openSettings(page, {
+    'PATCH /company/bank-accounts/a2': record(second),
+    'PATCH /company/bank-accounts/a3': record(stopped),
+  });
+  await expect(page.getByRole('row', { name: /국민은행/ }).getByText('기본', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '국민은행 123-45-678901 기본으로' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '우체국 900-1 기본으로' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: '신한은행 110-222-333444 기본으로' }).click();
+  await expect.poll(() => second).toEqual([{ isPrimary: true }]);
+  await page.getByRole('button', { name: '신한은행 110-222-333444 사용 중지' }).click();
+  await expect.poll(() => second).toEqual([{ isPrimary: true }, { isActive: false }]);
+  await page.getByRole('button', { name: '우체국 900-1 다시 사용' }).click();
+  await expect.poll(() => stopped).toEqual([{ isActive: true }]);
+});
+
 test('직원은 계좌를 볼 수만 있다', async ({ page }) => {
   await openSettings(page, {
     'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }),

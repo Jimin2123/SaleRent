@@ -12,6 +12,7 @@ import useCurrentMember from '@/hooks/useCurrentMember';
 import useFetch from '@/hooks/useFetch';
 
 // 우리 회사의 입금 계좌. 직원은 보기만 하고, 추가와 수정은 매니저 이상 (API도 막는다)
+// 더 쓰지 않는 계좌는 지우지 않고 사용 중지한다 (지난 입금 기록에서 계속 보여야 해서)
 function BankAccountsPanel() {
   const { isManager } = useCurrentMember();
   const { data: accounts, error, reload } = useFetch<BankAccount[]>(PATH, {}, '입금 계좌를 불러오지 못했습니다');
@@ -114,8 +115,24 @@ function BankAccountsPanel() {
                   <td className="px-4 py-3">{account.alias || '—'}</td>
                   {isManager && (
                     <td className="space-x-3 px-4 py-3 text-right whitespace-nowrap">
+                      {account.isActive && !account.isPrimary && (
+                        <TextButton
+                          onClick={() => void update(account.id, { isPrimary: true })}
+                          disabled={submitting}
+                          aria-label={`${name} 기본으로`}
+                        >
+                          기본으로
+                        </TextButton>
+                      )}
                       <TextButton onClick={() => open(account.id)} aria-label={`${name} 수정`}>
                         수정
+                      </TextButton>
+                      <TextButton
+                        onClick={() => void update(account.id, { isActive: !account.isActive })}
+                        disabled={submitting}
+                        aria-label={`${name} ${account.isActive ? '사용 중지' : '다시 사용'}`}
+                      >
+                        {account.isActive ? '사용 중지' : '다시 사용'}
                       </TextButton>
                     </td>
                   )}
