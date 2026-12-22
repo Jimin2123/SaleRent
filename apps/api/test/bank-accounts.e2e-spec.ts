@@ -64,6 +64,67 @@ describe('입금 계좌 (e2e)', () => {
       .expect(400);
   });
 
+  describe('수정', () => {
+    it('보낸 항목만 바꾸고 별칭은 null로 비운다', async () => {
+      const { token, companyId } = await newCompany();
+      const account = await register(token, companyId, { ...kookmin, alias: '렌탈료 전용' });
+      const res = await call('patch', `${base}/${account.id}`, token, companyId)
+        .send({ accountHolder: '김대표', alias: null })
+        .expect(200);
+      expect(res.body).toMatchObject({ ...kookmin, accountHolder: '김대표', alias: null, isPrimary: true });
+    });
+
+    it.each([
+      { bankName: null },
+      { accountNumber: null },
+      { accountHolder: ' ' },
+      { isPrimary: false },
+      { isActive: null },
+    ])('%j: 400', async (body) => {
+      const { token, companyId } = await newCompany();
+      const account = await register(token, companyId, kookmin);
+      await call('patch', `${base}/${account.id}`, token, companyId).send(body).expect(400);
+    });
+
+    it('이미 등록한 다른 계좌와 같은 번호로 바꾸면 409', async () => {
+      const { token, companyId } = await newCompany();
+      await register(token, companyId, kookmin);
+      const account = await register(token, companyId, shinhan);
+      await call('patch', `${base}/${account.id}`, token, companyId).send(kookmin).expect(409);
+    });
+
+    it('다른 계좌를 기본으로 정하면 앞의 기본 계좌는 풀린다', async () => {
+      const { token, companyId } = await newCompany();
+      await register(token, companyId, kookmin);
+      const second = await register(token, companyId, shinhan);
+      await call('patch', `${base}/${second.id}`, token, companyId).send({ isPrimary: true }).expect(200);
+      expect((await list(token, companyId)).map(({ id, isPrimary }) => [id === second.id, isPrimary])).toEqual([
+        [true, true],
+        [false, false],
+      ]);
+    });
+
+    it('사용 중지하면 기본 계좌에서 풀리고, 다시 쓰기 전에는 기본으로 정할 수 없다', async () => {
+      const { token, companyId } = await newCompany();
+      const account = await register(token, companyId, kookmin);
+      const path = `${base}/${account.id}`;
+      const stopped = await call('patch', path, token, companyId).send({ isActive: false }).expect(200);
+      expect(stopped.body).toMatchObject({ isActive: false, isPrimary: false });
+      await call('patch', path, token, companyId).send({ isPrimary: true }).expect(409);
+      const reused = await call('patch', path, token, companyId).send({ isActive: true, isPrimary: true }).expect(200);
+      expect(reused.body).toMatchObject({ isActive: true, isPrimary: true });
+    });
+
+    it('직원은 403, 다른 회사 계좌는 404', async () => {
+      const a = await newCompany();
+      const b = await newCompany();
+      const account = await register(b.token, b.companyId, kookmin);
+      const staff = await newMember(b.companyId, 'STAFF');
+      await call('patch', `${base}/${account.id}`, staff, b.companyId).send({ alias: 'x' }).expect(403);
+      await call('patch', `${base}/${account.id}`, a.token, a.companyId).send({ alias: 'x' }).expect(404);
+    });
+  });
+
   it('직원은 볼 수 있지만 등록하면 403', async () => {
     const { token, companyId } = await newCompany();
     await register(token, companyId, kookmin);
