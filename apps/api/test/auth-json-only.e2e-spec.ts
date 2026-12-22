@@ -7,6 +7,7 @@ import type { App } from 'supertest/types.js';
 
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
+import { listenLocal } from './helpers/listen.js';
 
 // 로그인 CSRF 방지: 다른 사이트가 preflight 없이 보낼 수 있는 form·text 본문은 인증 API가 받지 않는다
 describe('인증 API는 JSON 본문만 받는다 (e2e)', () => {
@@ -22,7 +23,7 @@ describe('인증 API는 JSON 본문만 받는다 (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
   });
 
   afterAll(async () => {

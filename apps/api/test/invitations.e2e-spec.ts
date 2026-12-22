@@ -12,6 +12,7 @@ import type { MemberRole } from './../src/generated/prisma/enums.js';
 import type { MailMessage } from './../src/interfaces/mail.interface.js';
 import { MailService } from './../src/mail/mail.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { listenLocal } from './helpers/listen.js';
 
 // 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
 function randomIp() {
@@ -97,7 +98,7 @@ describe('직원 초대 (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
     tokens = app.get(TokenService);
     mail = app.get(MailService);

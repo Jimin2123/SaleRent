@@ -15,6 +15,7 @@ import type { MemberRole } from './../src/generated/prisma/enums.js';
 import { CompanyGuard } from './../src/guards/company.guard.js';
 import type { AuthMember } from './../src/interfaces/auth.interface.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { listenLocal } from './helpers/listen.js';
 
 // 가드만 확인하는 테스트용 경로. 회사 데이터 API가 생기면 같은 방식으로 붙인다
 @UseGuards(CompanyGuard)
@@ -98,7 +99,7 @@ describe('인증 기본 적용·회사 범위·역할 가드 (e2e)', () => {
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
     tokens = app.get(TokenService);
   });

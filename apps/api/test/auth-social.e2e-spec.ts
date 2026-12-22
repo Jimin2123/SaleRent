@@ -11,6 +11,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
+import { listenLocal } from './helpers/listen.js';
 
 // 구글·카카오·네이버 응답 목. 테스트마다 profile, kakaoProfile, naverProfile을 바꿔 끼운다
 // 앱 모듈을 불러오기 전에 넣어야 .env 값보다 우선한다
@@ -178,7 +179,7 @@ describe('소셜 로그인 (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
     WEB = app.get(ConfigService).getOrThrow<string>('WEB_URL');

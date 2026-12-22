@@ -5,6 +5,7 @@ import type { App } from 'supertest/types.js';
 
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
+import { listenLocal } from './helpers/listen.js';
 
 describe('AppController (e2e)', () => {
   let app: NestExpressApplication;
@@ -16,7 +17,7 @@ describe('AppController (e2e)', () => {
 
     app = moduleFixture.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
   });
 
   it('/api/v1 (GET)', () => {

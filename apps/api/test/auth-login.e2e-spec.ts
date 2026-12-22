@@ -8,6 +8,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { listenLocal } from './helpers/listen.js';
 
 const PASSWORD = 'password1234';
 
@@ -69,7 +70,7 @@ describe('로그인·토큰·내 정보 (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
   });
 

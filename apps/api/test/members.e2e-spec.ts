@@ -10,6 +10,7 @@ import { TokenService } from './../src/auth/token.service.js';
 import { configureApp } from './../src/configs/app.config.js';
 import type { MemberRole } from './../src/generated/prisma/enums.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { listenLocal } from './helpers/listen.js';
 
 // 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
 function randomIp() {
@@ -72,7 +73,7 @@ describe('직원 목록·변경 (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
     tokens = app.get(TokenService);
   });
