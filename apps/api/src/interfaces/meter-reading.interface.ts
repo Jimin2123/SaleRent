@@ -20,6 +20,8 @@ export interface MeterReadingLine {
   hasColor: boolean;
   // 앞 검침. 없으면 출고할 때의 카운터
   previous: { readOn: Date | null; mono: number | null; color: number | null };
+  // 뒤 검침. 없으면 반납할 때의 카운터. 둘 다 없으면 모두 null
+  next: { readOn: Date | null; mono: number | null; color: number | null };
   // 그 달의 검침. 아직 안 했으면 null
   reading: Pick<RentalMeterReading, 'id' | 'readOn' | 'mono' | 'color' | 'source'> | null;
 }

@@ -49,8 +49,7 @@ export class MeterReadingsService {
           asset: {
             select: { id: true, assetNo: true, serialNo: true, product: { select: { id: true, name: true } } },
           },
-          // 그 달 검침과 바로 앞 검침
-          readings: { where: { month: { lte: month } }, orderBy: { month: 'desc' }, take: 2 },
+          readings: { orderBy: { month: 'asc' } },
         },
         orderBy: [
           { contract: { partner: { name: 'asc' } } },
@@ -65,9 +64,10 @@ export class MeterReadingsService {
       this.prisma.rentalContractItem.count({ where: { AND: targets } }),
       this.prisma.rentalContractItem.count({ where: { AND: [...targets, isRead] } }),
     ]);
-    const items = rows.map(({ contract: { partner, ...contract }, site, asset, readings, ...item }) => {
-      const reading = readings.find((r) => r.month.getTime() === month.getTime());
-      const previous = readings.find((r) => r.month < month) ?? this.startOf(item);
+    const items = rows.map(({ contract: { partner, ...contract }, site, asset, ...item }) => {
+      const reading = item.readings.find((r) => r.month.getTime() === month.getTime());
+      const previous = this.previousOf(item, month);
+      const next = this.nextOf(item, month);
       return {
         itemId: item.id,
         contract,
@@ -77,6 +77,7 @@ export class MeterReadingsService {
         hasMono: item.monoIncluded !== null,
         hasColor: item.colorIncluded !== null,
         previous: { readOn: previous.readOn, mono: previous.mono, color: previous.color },
+        next: { readOn: next.readOn, mono: next.mono, color: next.color },
         reading: reading
           ? {
               id: reading.id,
@@ -157,12 +158,8 @@ export class MeterReadingsService {
     readOn: Date,
     counters: Counters,
   ) {
-    const previous = item.readings.filter((reading) => reading.month < month).at(-1) ?? this.startOf(item);
-    const next = item.readings.find((reading) => reading.month > month) ?? {
-      readOn: item.returnedAt,
-      mono: item.monoEnd,
-      color: item.colorEnd,
-    };
+    const previous = this.previousOf(item, month);
+    const next = this.nextOf(item, month);
     const { assetNo } = item.asset;
     if (previous.readOn && readOn < previous.readOn) {
       throw new BadRequestException(`${assetNo}: 검침일이 앞 검침일이나 출고일보다 빠릅니다`);
@@ -179,7 +176,25 @@ export class MeterReadingsService {
     }
   }
 
-  private startOf(item: RentalContractItem) {
-    return { readOn: item.dispatchedAt, mono: item.monoStart, color: item.colorStart };
+  // 앞 검침. 없으면 출고 (readings는 달 순서)
+  private previousOf(item: RentalContractItem & { readings: RentalMeterReading[] }, month: Date) {
+    return (
+      item.readings.findLast((reading) => reading.month < month) ?? {
+        readOn: item.dispatchedAt,
+        mono: item.monoStart,
+        color: item.colorStart,
+      }
+    );
+  }
+
+  // 뒤 검침. 없으면 반납
+  private nextOf(item: RentalContractItem & { readings: RentalMeterReading[] }, month: Date) {
+    return (
+      item.readings.find((reading) => reading.month > month) ?? {
+        readOn: item.returnedAt,
+        mono: item.monoEnd,
+        color: item.colorEnd,
+      }
+    );
   }
 }

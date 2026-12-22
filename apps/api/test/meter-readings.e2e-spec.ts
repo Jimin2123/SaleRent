@@ -145,6 +145,11 @@ describe('월 검침 (e2e)', () => {
       expect(s.ids(await s.list('month=2026-11'))).toEqual([next.id, s.item2.id]);
       await s.save('2026-11', '2026-11-30', [{ itemId: s.item1.id, mono: 5000, color: 600 }]).expect(400);
       // 늦게라도 지난달 검침을 넣을 수 있고, 반납 카운터보다 클 수 없다
+      expect((await s.line('2026-10', s.item1.id)).next).toEqual({
+        readOn: '2026-11-15T00:00:00.000Z',
+        mono: 5000,
+        color: 600,
+      });
       await s.save('2026-10', '2026-11-02', [{ itemId: s.item1.id, mono: 5001, color: 600 }]).expect(400);
       await s.save('2026-10', '2026-11-16', [{ itemId: s.item1.id, mono: 4000, color: 500 }]).expect(400);
       await s.save('2026-10', '2026-11-02', [{ itemId: s.item1.id, mono: 4000, color: 500 }]).expect(204);
@@ -188,6 +193,8 @@ describe('월 검침 (e2e)', () => {
 
       // 11월을 먼저 넣으면 10월은 11월 값을 넘을 수 없다
       await s.save('2026-11', '2026-11-30', [good]).expect(204);
+      expect((await s.line('2026-10', s.item2.id)).next).toMatchObject({ mono: 900 });
+      expect((await s.line('2026-11', s.item2.id)).next).toEqual({ readOn: null, mono: null, color: null });
       await s.save('2026-10', '2026-10-31', [{ ...good, mono: 901 }]).expect(400);
       await s.save('2026-10', '2026-12-01', [{ ...good, mono: 500 }]).expect(400);
       await s.save('2026-10', '2026-10-31', [{ ...good, mono: 500 }]).expect(204);
