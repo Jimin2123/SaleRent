@@ -16,7 +16,7 @@ export interface InspectionDates {
 
 // 점검하러 갈 계약
 export type DueInspection = InspectionDates &
-  Pick<RentalContract, 'id' | 'contractNo'> & {
+  Pick<RentalContract, 'id' | 'contractNo' | 'inspectionDay'> & {
     inspectionMonths: number;
     partner: InspectionContract['partner'] & { managerMember: Member | null };
     // 지금 나가 있는 장비 수

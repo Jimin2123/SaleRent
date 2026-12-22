@@ -96,6 +96,7 @@ export class InspectionsService {
         id: true,
         contractNo: true,
         inspectionMonths: true,
+        inspectionDay: true,
         partner: { select: { id: true, name: true, managerMember: InspectionsService.MEMBER_SELECT } },
         _count: { select: { items: { where: InspectionsService.OUT } } },
       },
@@ -124,6 +125,7 @@ export class InspectionsService {
   }
 
   // 마지막 점검일(없으면 처음 출고한 날)에서 주기만큼 뒤. 그 달에 없는 날이면 말일
+  // 점검할 날을 정했으면 거기서 가장 가까운 그날. 달을 넘겨 며칠 일찍 가거나 늦게 가도 한 달을 건너뛰거나 되풀이하지 않는다
   // 재계약하면 장비가 그대로 있으므로 이전 계약들의 점검과 출고도 함께 본다
   private async findDates(contractIds: string[]): Promise<Map<string, InspectionDates>> {
     const rows = await this.prisma.$queryRaw<(InspectionDates & { id: string })[]>`
@@ -137,10 +139,23 @@ export class InspectionsService {
           MAX((SELECT MAX(inspected_on) FROM inspections WHERE contract_id = chain.id)) AS last_on,
           MIN((SELECT MIN(dispatched_at) FROM rental_contract_items WHERE contract_id = chain.id)) AS first_on
         FROM chain GROUP BY chain.root_id
+      ), targets AS (
+        SELECT c.id, c.inspection_day, d.last_on,
+          (COALESCE(d.last_on, d.first_on) + make_interval(months => c.inspection_months))::date AS target
+        FROM dates d JOIN rental_contracts c ON c.id = d.root_id
       )
-      SELECT c.id, d.last_on AS "lastInspectedOn",
-        (COALESCE(d.last_on, d.first_on) + make_interval(months => c.inspection_months))::date AS "nextInspectionOn"
-      FROM dates d JOIN rental_contracts c ON c.id = d.root_id`;
+      SELECT t.id, t.last_on AS "lastInspectedOn",
+        CASE WHEN t.inspection_day IS NULL THEN t.target ELSE (
+          SELECT day FROM (
+            SELECT LEAST(month + t.inspection_day - 1, (month + INTERVAL '1 month')::date - 1) AS day
+            FROM (
+              SELECT (date_trunc('month', t.target::timestamp) + make_interval(months => shift))::date AS month
+              FROM generate_series(-1, 1) AS shift
+            ) months
+          ) days
+          ORDER BY ABS(day - t.target), day LIMIT 1
+        ) END AS "nextInspectionOn"
+      FROM targets t`;
     return new Map(rows.map(({ id, ...dates }) => [id, dates]));
   }
 }

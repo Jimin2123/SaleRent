@@ -68,6 +68,7 @@ describe('정기점검 (e2e)', () => {
       id: first.id,
       contractNo: 'RC-000001',
       inspectionMonths: 3,
+      inspectionDay: null,
       partner: { id: partner.id, name: '서윤치과', managerMember: { id: s.memberId, user: { name: '김대표' } } },
       itemCount: 1,
       lastInspectedOn: null,
@@ -98,6 +99,29 @@ describe('정기점검 (e2e)', () => {
     await s.send('delete', `/inspections/${recorded.id}`).expect(204);
     await s.send('delete', `/inspections/${recorded.id}`).expect(404);
     expect(await s.next(`contractId=${first.id}`)).toEqual([['RC-000001', '2027-02-01']]);
+  });
+
+  it('점검할 날을 정하면 주기만큼 지난 때와 가장 가까운 그날이 다음 점검일이다', async () => {
+    const s = await setup();
+    const partner = await s.newPartner('서윤치과');
+    const cases: [months: number, day: number, inspectedOn: string, next: string][] = [
+      [3, 15, '2026-11-15', '2027-02-15'],
+      // 늦게 가거나 일찍 가도 원래 날짜로 돌아온다
+      [3, 15, '2026-11-20', '2027-02-15'],
+      [1, 28, '2026-12-02', '2026-12-28'],
+      [1, 5, '2026-11-28', '2027-01-05'],
+      // 그 달에 없는 날이면 말일
+      [2, 31, '2026-12-21', '2027-02-28'],
+      [12, 1, '2026-12-01', '2027-12-01'],
+    ];
+    for (const [inspectionMonths, inspectionDay, inspectedOn, next] of cases) {
+      const contract = await s.newContract(partner.id, '2026-10-05', { inspectionMonths, inspectionDay });
+      await s.record(contract.id, inspectedOn).expect(201);
+      expect((await s.next(`contractId=${contract.id}`))[0][1]).toBe(next);
+    }
+    // 점검한 적이 없으면 처음 출고한 날부터 센다
+    const fresh = await s.newContract(partner.id, '2026-12-10', { inspectionMonths: 1, inspectionDay: 15 });
+    expect((await s.next(`contractId=${fresh.id}`))[0][1]).toBe('2027-01-15');
   });
 
   it('장비가 나가 있고 점검 주기가 있는 계약만 보인다', async () => {
