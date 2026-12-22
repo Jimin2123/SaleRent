@@ -103,9 +103,20 @@ export const PRORATION_METHOD_LABEL: Record<ProrationMethod, string> = {
   FULL_MONTH: '한 달 치 받기',
 };
 
-// GET /company/billing-settings. 새 계약에 처음 채우는 값
+// 결제일이 청구하는 달의 날짜인지 다음 달의 날짜인지
+export type PaymentDueMonth = 'SAME_MONTH' | 'NEXT_MONTH';
+
+export const PAYMENT_DUE_MONTH_LABEL: Record<PaymentDueMonth, string> = {
+  SAME_MONTH: '청구하는 달',
+  NEXT_MONTH: '다음 달',
+};
+
+// GET /company/billing-settings
 export interface BillingSettings {
+  // 새 계약에 처음 채우는 값
   prorationMethod: ProrationMethod;
+  // 청구서를 확정할 때 결제 기한을 정하는 기준
+  paymentDueMonth: PaymentDueMonth;
 }
 
 // 오늘 (YYYY-MM-DD)
