@@ -16,6 +16,7 @@ import FieldError from '@/components/form/FieldError';
 import TextField from '@/components/form/TextField';
 import CounterFields from '@/components/rental-contracts/CounterFields';
 import Button from '@/components/ui/Button';
+import ButtonLink from '@/components/ui/ButtonLink';
 
 interface MoveItemsFormProps {
   contractId: string;
@@ -100,23 +101,35 @@ function MoveItemsForm({ contractId, kind, items, onDone, onCancel }: MoveItemsF
           const checked = selectedIds.includes(item.id);
           return (
             <li key={item.id} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-              <label className="flex items-center gap-2 text-sm text-slate-950">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={!isSelectable(item)}
-                  onChange={(e) => toggle(item.id, e.target.checked)}
-                  className="size-4 accent-indigo-500"
-                />
-                <span className="font-semibold">{item.asset.assetNo}</span>
-                <span className="text-slate-500">{productLabel(item.asset.product)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm text-slate-950">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!isSelectable(item)}
+                    onChange={(e) => toggle(item.id, e.target.checked)}
+                    className="size-4 accent-indigo-500"
+                  />
+                  <span className="font-semibold">{item.asset.assetNo}</span>
+                  <span className="text-slate-500">{productLabel(item.asset.product)}</span>
+                  {!isSelectable(item) && (
+                    <span className="text-amber-700">
+                      {ASSET_STATUS_LABEL[item.asset.status]}이라 지금은 출고할 수 없어요
+                    </span>
+                  )}
+                  {item.carryOver && <span className="text-slate-500">이전 계약에서 반납 없이 이어 써요</span>}
+                </label>
+                {/* 점검 완료처럼 상태를 바꾸는 일은 자산 상세에서 한다 */}
                 {!isSelectable(item) && (
-                  <span className="text-amber-700">
-                    {ASSET_STATUS_LABEL[item.asset.status]}이라 지금은 출고할 수 없어요
-                  </span>
+                  <ButtonLink
+                    to={`/assets/${item.asset.id}`}
+                    variant="outline"
+                    aria-label={`${item.asset.assetNo} 장비 보기`}
+                  >
+                    장비 보기
+                  </ButtonLink>
                 )}
-                {item.carryOver && <span className="text-slate-500">이전 계약에서 반납 없이 이어 써요</span>}
-              </label>
+              </div>
               {checked && needsCounters(item) && (
                 <CounterFields item={item} assetNo={item.asset.assetNo} kind={kind} errors={errors} />
               )}

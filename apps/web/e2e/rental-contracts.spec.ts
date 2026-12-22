@@ -329,6 +329,8 @@ test('대기 중인 장비를 골라 카운터를 넣고 출고한다', async ({
   await expect(form.getByRole('checkbox', { name: /AS-00001/ })).toBeChecked();
   await expect(form.getByRole('checkbox', { name: /AS-00002/ })).toBeDisabled();
   await expect(form).toContainText('점검중이라 지금은 출고할 수 없어요');
+  await expect(form.getByRole('link', { name: 'AS-00002 장비 보기' })).toHaveAttribute('href', '/assets/asset-2');
+  await expect(form.getByRole('link', { name: 'AS-00001 장비 보기' })).toHaveCount(0);
 
   await form.getByLabel(/^출고일/).fill('2999-01-01');
   await form.getByRole('button', { name: '출고하기' }).click();
