@@ -78,9 +78,10 @@ export async function createCompanyApp() {
   // 참조 순서대로 지운다 (계약 → 이력 → 실물 → 품목 → 분류 → 회사)
   async function close() {
     const where = { companyId: { in: companyIds } };
-    // 교체로 들어온 줄이 앞 장비의 줄을 가리키므로 먼저 연결을 끊는다
+    // 교체로 들어온 줄은 앞 장비의 줄을, 재계약은 이전 계약을 가리키므로 먼저 연결을 끊는다
     await prisma.rentalContractItem.updateMany({ where, data: { replacesId: null } });
     await prisma.rentalContractItem.deleteMany({ where });
+    await prisma.rentalContract.updateMany({ where, data: { renewedFromId: null } });
     await prisma.rentalContract.deleteMany({ where });
     await prisma.stockMovement.deleteMany({ where });
     await prisma.inventoryStock.deleteMany({ where });

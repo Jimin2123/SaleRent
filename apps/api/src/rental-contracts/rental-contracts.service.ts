@@ -5,6 +5,7 @@ import type { AllowanceMethod } from '../generated/prisma/enums.js';
 import type { RentalContractDetail, RentalContractList } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toDate } from '../utils/prisma.util.js';
+import { currentMonth, feeAt, monthStart, toFee } from '../utils/rental-fee.util.js';
 import { CreateRentalContractDto } from './dto/create-rental-contract.dto.js';
 import { ListRentalContractsDto } from './dto/list-rental-contracts.dto.js';
 import { RentalContractItemDto } from './dto/rental-contract-item.dto.js';
@@ -20,8 +21,15 @@ export class RentalContractsService {
 
   private static readonly PARTNER_SELECT = { select: { id: true, name: true } };
 
+  // 계약에서 쓰고 있는 장비 줄. 고장으로 회수해 대신할 장비를 기다리는 줄도 들어간다
+  static readonly OPEN_ITEM = { terminatedAt: null, replacedBy: null } satisfies Prisma.RentalContractItemWhereInput;
+
+  private static readonly LINK_SELECT = { select: { id: true, contractNo: true } };
+
   private static readonly DETAIL_INCLUDE = {
     partner: RentalContractsService.PARTNER_SELECT,
+    renewedFrom: RentalContractsService.LINK_SELECT,
+    renewals: { where: { status: { not: 'CANCELED' } }, ...RentalContractsService.LINK_SELECT },
     items: {
       include: {
         asset: {
@@ -34,6 +42,7 @@ export class RentalContractsService {
           },
         },
         site: { select: { id: true, name: true } },
+        feeChanges: { orderBy: { effectiveMonth: 'asc' } },
       },
       // 교체한 장비는 앞 장비 바로 다음에 보인다
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -48,6 +57,7 @@ export class RentalContractsService {
     this.assertSameUnitFee(dto.allowanceMethod, items);
     const id = await this.prisma.$transaction(async (tx) => {
       const partner = await this.findPartner(tx, companyId, dto.partnerId);
+      if (dto.renewedFromId) await this.assertRenewable(tx, companyId, partner.id, dto.renewedFromId);
       await this.assertItems(tx, companyId, partner.id, items);
       const contract = await tx.rentalContract.create({
         data: {
@@ -66,7 +76,7 @@ export class RentalContractsService {
     return this.get(companyId, id);
   }
 
-  // 최근에 만든 계약부터. 장비 수와 임대료 합계에서 반납한 장비는 뺀다
+  // 최근에 만든 계약부터. 장비 수와 이번 달 임대료 합계에서 반납하거나 해지한 장비는 뺀다
   async list(companyId: string, query: ListRentalContractsDto): Promise<RentalContractList> {
     const contains = { contains: query.q, mode: 'insensitive' as const };
     const where: Prisma.RentalContractWhereInput = {
@@ -86,7 +96,7 @@ export class RentalContractsService {
         where,
         include: {
           partner: RentalContractsService.PARTNER_SELECT,
-          items: { where: { returnedAt: null }, select: { monthlyFee: true } },
+          items: { where: { returnedAt: null, terminatedAt: null }, include: { feeChanges: true } },
         },
         orderBy: { contractNo: 'desc' },
         skip: (query.page - 1) * query.size,
@@ -94,10 +104,11 @@ export class RentalContractsService {
       }),
       this.prisma.rentalContract.count({ where }),
     ]);
+    const month = monthStart(currentMonth());
     const items = rows.map(({ items: lines, ...contract }) => ({
       ...contract,
       itemCount: lines.length,
-      monthlyFeeTotal: lines.reduce((sum, line) => sum + line.monthlyFee, 0),
+      monthlyFeeTotal: lines.reduce((sum, line) => sum + feeAt(line, month).monthlyFee, 0),
     }));
     return { items, total, page: query.page, size: query.size };
   }
@@ -108,7 +119,31 @@ export class RentalContractsService {
       include: RentalContractsService.DETAIL_INCLUDE,
     });
     if (!contract) throw new NotFoundException('계약을 찾을 수 없습니다');
-    return contract;
+    const { renewals, items, ...rest } = contract;
+    // 재계약한 장비 중 이전 계약에서 아직 나가 있는 것
+    const carried = contract.renewedFromId
+      ? await this.prisma.rentalContractItem.findMany({
+          where: { contractId: contract.renewedFromId, dispatchedAt: { not: null }, returnedAt: null },
+          select: { assetId: true, monoStart: true, colorStart: true },
+        })
+      : [];
+    const month = monthStart(currentMonth());
+    return {
+      ...rest,
+      renewedTo: renewals[0] ?? null,
+      items: items.map(({ feeChanges, ...item }) => {
+        const previous = item.dispatchedAt ? undefined : carried.find((line) => line.assetId === item.assetId);
+        return {
+          ...item,
+          ...feeAt({ ...item, feeChanges }, month),
+          fees: [
+            { effectiveMonth: null, ...toFee(item) },
+            ...feeChanges.map((change) => ({ effectiveMonth: change.effectiveMonth, ...toFee(change) })),
+          ],
+          carryOver: previous ? { monoStart: previous.monoStart, colorStart: previous.colorStart } : null,
+        };
+      }),
+    };
   }
 
   // 거래처를 바꾸면 설치 장소가 달라지므로 장비 목록도 함께 받아야 한다
@@ -122,13 +157,10 @@ export class RentalContractsService {
       );
       const partnerId = dto.partnerId ?? current.partnerId;
       if (partnerId !== current.partnerId) {
+        if (current.renewedFromId) throw new BadRequestException('재계약은 거래처를 바꿀 수 없습니다');
         if (!items) throw new BadRequestException('거래처를 바꾸려면 장비 목록도 함께 보내야 합니다');
         await this.findPartner(tx, companyId, partnerId);
       }
-      this.assertSameUnitFee(
-        dto.allowanceMethod ?? current.allowanceMethod,
-        items ?? (await tx.rentalContractItem.findMany({ where: { contractId: id } })),
-      );
       if (items) {
         await this.assertItems(tx, companyId, partnerId, items);
         await tx.rentalContractItem.deleteMany({ where: { contractId: id } });
@@ -138,6 +170,7 @@ export class RentalContractsService {
         data: { ...rest, startDate: toDate(startDate) ?? undefined, endDate: toDate(endDate) ?? undefined },
       });
       if (items) await this.createItems(tx, contract, items);
+      await this.assertPooledFees(tx, contract);
     });
     return this.get(companyId, id);
   }
@@ -157,6 +190,43 @@ export class RentalContractsService {
     const contract = await tx.rentalContract.findFirst({ where: { id, companyId } });
     if (!contract) throw new NotFoundException('계약을 찾을 수 없습니다');
     return contract;
+  }
+
+  // 계약 행을 잠그고 진행 중인지 확인한다
+  async lockActive(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<RentalContract> {
+    const contract = await this.lockOwn(tx, companyId, id);
+    if (contract.status !== 'ACTIVE') throw new BadRequestException('진행 중인 계약만 바꿀 수 있습니다');
+    return contract;
+  }
+
+  assertFeePairs(
+    items: Pick<RentalContractItemDto, 'monoIncluded' | 'monoUnitFee' | 'colorIncluded' | 'colorUnitFee'>[],
+  ) {
+    for (const item of items) {
+      if (
+        (item.monoIncluded == null) !== (item.monoUnitFee == null) ||
+        (item.colorIncluded == null) !== (item.colorUnitFee == null)
+      ) {
+        throw new BadRequestException('기본 매수와 초과 단가는 함께 넣어야 합니다');
+      }
+    }
+  }
+
+  // 합산 계약이면 이번 달과 앞으로 요금이 바뀌는 달마다 초과 단가가 같은지 확인한다
+  async assertPooledFees(tx: Prisma.TransactionClient, contract: RentalContract) {
+    if (contract.allowanceMethod !== 'POOLED') return;
+    const items = await tx.rentalContractItem.findMany({
+      where: { contractId: contract.id, ...RentalContractsService.OPEN_ITEM },
+      include: { feeChanges: true },
+    });
+    const thisMonth = monthStart(currentMonth());
+    const changes = items.flatMap((item) => item.feeChanges.map((change) => change.effectiveMonth));
+    for (const month of [thisMonth, ...changes.filter((change) => change > thisMonth)]) {
+      this.assertSameUnitFee(
+        contract.allowanceMethod,
+        items.map((item) => feeAt(item, month)),
+      );
+    }
   }
 
   // 이 회사의 렌탈할 수 있는 자산인지 확인한다. 임대중·점검중 장비도 미리 담을 수 있다
@@ -191,21 +261,24 @@ export class RentalContractsService {
     return partner;
   }
 
+  // 재계약할 수 있는 이전 계약인지 확인한다. 행을 잠가 동시에 두 번 재계약하지 못하게 한다
+  private async assertRenewable(tx: Prisma.TransactionClient, companyId: string, partnerId: string, id: string) {
+    const previous = await this.lockOwn(tx, companyId, id);
+    if (previous.status !== 'ACTIVE' && previous.status !== 'ENDED') {
+      throw new BadRequestException('진행 중이거나 종료한 계약만 재계약할 수 있습니다');
+    }
+    if (previous.partnerId !== partnerId) throw new BadRequestException('재계약은 거래처를 바꿀 수 없습니다');
+    const renewals = await tx.rentalContract.count({ where: { renewedFromId: id, status: { not: 'CANCELED' } } });
+    if (renewals > 0) throw new BadRequestException('이미 재계약한 계약입니다');
+  }
+
   private async assertItems(
     tx: Prisma.TransactionClient,
     companyId: string,
     partnerId: string,
     items: RentalContractItemDto[],
   ) {
-    for (const item of items) {
-      if (
-        (item.monoIncluded == null) !== (item.monoUnitFee == null) ||
-        (item.colorIncluded == null) !== (item.colorUnitFee == null)
-      ) {
-        throw new BadRequestException('기본 매수와 초과 단가는 함께 넣어야 합니다');
-      }
-    }
-
+    this.assertFeePairs(items);
     await this.assertAssets(
       tx,
       companyId,

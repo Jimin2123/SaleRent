@@ -1,0 +1,29 @@
+// 계약 장비의 요금 변경. 적용 월부터 다음 변경 전달까지 이 요금을 씀. 금액은 원 단위, 부가세 별도
+model RentalContractItemFee {
+  id String @id @default(uuid()) @db.Uuid
+
+  // 적용 시작 월의 1일 (raw SQL CHECK)
+  effectiveMonth DateTime @map("effective_month") @db.Date
+
+  monthlyFee    Int  @map("monthly_fee")
+  // 검침하는 색은 처음 정한 요금과 같아야 함 (서비스에서 확인)
+  monoIncluded  Int? @map("mono_included")
+  monoUnitFee   Int? @map("mono_unit_fee")
+  colorIncluded Int? @map("color_included")
+  colorUnitFee  Int? @map("color_unit_fee")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 작성 중인 계약의 장비 목록을 바꾸면 함께 지워짐
+  itemId        String             @map("item_id") @db.Uuid
+  item          RentalContractItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  // 마지막으로 정한 직원
+  actorMemberId String             @map("actor_member_id") @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
+  actorMember   CompanyMember      @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_contract_item_fees_actor")
+
+  @@unique([itemId, effectiveMonth], map: "uk_rental_contract_item_fees_item_month")
+  @@index([actorMemberId], map: "idx_rental_contract_item_fees_actor")
+  @@map("rental_contract_item_fees")
+}

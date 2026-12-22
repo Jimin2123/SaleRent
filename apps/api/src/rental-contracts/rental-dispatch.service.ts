@@ -6,14 +6,16 @@ import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { todayInKorea } from '../utils/date.util.js';
+import { feeAt, monthStart, toFee } from '../utils/rental-fee.util.js';
 import { CancelDispatchDto } from './dto/cancel-dispatch.dto.js';
 import { CountersDto } from './dto/counters.dto.js';
 import { MoveItemsDto } from './dto/move-items.dto.js';
 import { ReplaceItemDto } from './dto/replace-item.dto.js';
+import { TerminateContractDto } from './dto/terminate-contract.dto.js';
 import { RentalContractsService } from './rental-contracts.service.js';
 
-// 계약 장비의 출고·반납·교체. 계약과 자산 상태·이력을 한 트랜잭션으로 함께 바꾼다
-// 잠그는 순서는 늘 계약 → 자산(id 순)이라 여러 요청이 겹쳐도 서로 기다리다 멈추지 않는다
+// 계약 장비의 출고·반납·교체·해지. 계약과 자산 상태·이력을 한 트랜잭션으로 함께 바꾼다
+// 잠그는 순서는 늘 계약(재계약이면 새 계약 → 이전 계약) → 자산(id 순)이라 여러 요청이 겹쳐도 서로 기다리다 멈추지 않는다
 @Injectable()
 export class RentalDispatchService {
   constructor(
@@ -23,6 +25,7 @@ export class RentalDispatchService {
   ) {}
 
   // 대기 중인 장비를 내보낸다. 첫 장비가 나가면 계약이 진행 중이 된다
+  // 재계약이고 이전 계약에서 나가 있는 장비면 반납 없이 이 계약으로 넘긴다
   async dispatch(member: AuthMember, contractId: string, dto: MoveItemsDto): Promise<RentalContractDetail> {
     this.assertNotFuture(dto.date);
     await this.prisma.$transaction(async (tx) => {
@@ -30,8 +33,17 @@ export class RentalDispatchService {
       if (contract.status !== 'DRAFT' && contract.status !== 'ACTIVE') {
         throw new BadRequestException('작성 중이거나 진행 중인 계약만 출고할 수 있습니다');
       }
+      const previous =
+        contract.renewedFromId && (await this.contracts.lockOwn(tx, member.companyId, contract.renewedFromId));
+      const carried = previous ? await this.findOutItems(tx, previous.id) : [];
       for (const { item, counters } of await this.findItems(tx, contractId, dto)) {
         if (item.dispatchedAt) throw new BadRequestException('이미 출고한 장비가 있습니다');
+        if (item.terminatedAt) throw new BadRequestException('해지한 장비는 출고할 수 없습니다');
+        const old = carried.find((line) => line.assetId === item.assetId);
+        if (old) {
+          await this.carryOver(tx, old, item, dto.date, counters);
+          continue;
+        }
         await this.sendOut(tx, member, contract, item.assetId);
         await tx.rentalContractItem.update({
           where: { id: item.id },
@@ -40,6 +52,10 @@ export class RentalDispatchService {
       }
       if (contract.status === 'DRAFT') {
         await tx.rentalContract.update({ where: { id: contractId }, data: { status: 'ACTIVE' } });
+      }
+      // 이전 계약에 남은 장비가 없으면 종료한다. 넘기지 않은 장비는 이전 계약에서 해지한다
+      if (previous && carried.length > 0 && (await this.findOutItems(tx, previous.id)).length === 0) {
+        await this.end(tx, previous.id, dto.date, '재계약');
       }
     });
     return this.contracts.get(member.companyId, contractId);
@@ -53,6 +69,30 @@ export class RentalDispatchService {
       for (const { item, counters } of await this.findItems(tx, contractId, dto)) {
         await this.takeBack(tx, member, contract, item, dto.date, counters, '반납');
       }
+    });
+    return this.contracts.get(member.companyId, contractId);
+  }
+
+  // 고른 장비를 계약에서 뺀다. 나가 있는 장비는 반납도 함께 한다. 남은 장비가 없으면 계약을 종료한다
+  async terminate(member: AuthMember, contractId: string, dto: TerminateContractDto): Promise<RentalContractDetail> {
+    this.assertNotFuture(dto.date);
+    const reason = dto.reason ? `해지: ${dto.reason}` : '해지';
+    await this.prisma.$transaction(async (tx) => {
+      const contract = await this.contracts.lockActive(tx, member.companyId, contractId);
+      for (const { item, counters } of await this.findItems(tx, contractId, dto)) {
+        await this.assertOpen(tx, item);
+        if (item.dispatchedAt && !item.returnedAt) {
+          await this.takeBack(tx, member, contract, item, dto.date, counters, reason);
+        } else {
+          this.assertCounters({ monoIncluded: null, colorIncluded: null }, counters);
+          if (item.returnedAt && new Date(dto.date) < item.returnedAt) {
+            throw new BadRequestException('해지일은 반납일보다 빠를 수 없습니다');
+          }
+        }
+        await tx.rentalContractItem.update({ where: { id: item.id }, data: { terminatedAt: new Date(dto.date) } });
+      }
+      const left = await tx.rentalContractItem.count({ where: { contractId, ...RentalContractsService.OPEN_ITEM } });
+      if (left === 0) await this.end(tx, contractId, dto.date, dto.reason);
     });
     return this.contracts.get(member.companyId, contractId);
   }
@@ -81,23 +121,33 @@ export class RentalDispatchService {
       const reason = dto.reason ? `교체: ${dto.reason}` : '교체';
       if (!item.returnedAt) await this.takeBack(tx, member, contract, item, dto.date, dto.returned ?? {}, reason);
       await this.sendOut(tx, member, contract, dto.assetId, reason);
-      await tx.rentalContractItem.create({
+      // 요금은 교체한 달의 요금부터 이어받고, 그 뒤로 정해 둔 변경도 옮긴다
+      const month = monthStart(dto.date.slice(0, 7));
+      const feeChanges = await tx.rentalContractItemFee.findMany({ where: { itemId: item.id } });
+      const created = await tx.rentalContractItem.create({
         data: {
           contractId,
           companyId: item.companyId,
           partnerId: item.partnerId,
           siteId: item.siteId,
           sortOrder: item.sortOrder,
-          monthlyFee: item.monthlyFee,
-          monoIncluded: item.monoIncluded,
-          monoUnitFee: item.monoUnitFee,
-          colorIncluded: item.colorIncluded,
-          colorUnitFee: item.colorUnitFee,
+          ...feeAt({ ...item, feeChanges }, month),
           assetId: dto.assetId,
           replacesId: item.id,
           dispatchedAt: new Date(dto.date),
           ...this.startCounters(item, dto.dispatched),
         },
+      });
+      await tx.rentalContractItemFee.createMany({
+        data: feeChanges
+          .filter((change) => change.effectiveMonth > month)
+          .map((change) => ({
+            ...toFee(change),
+            effectiveMonth: change.effectiveMonth,
+            actorMemberId: change.actorMemberId,
+            companyId: change.companyId,
+            itemId: created.id,
+          })),
       });
     });
     return this.contracts.get(member.companyId, contractId);
@@ -144,8 +194,67 @@ export class RentalDispatchService {
     if (item.returnedAt && new Date(dto.date) < item.returnedAt) {
       throw new BadRequestException('출고일은 앞 장비의 반납일보다 빠를 수 없습니다');
     }
-    const replaced = await tx.rentalContractItem.count({ where: { contractId: contract.id, replacesId: item.id } });
+    await this.assertOpen(tx, item);
+  }
+
+  private async assertOpen(tx: Prisma.TransactionClient, item: RentalContractItem) {
+    if (item.terminatedAt) throw new BadRequestException('이미 해지한 장비입니다');
+    const replaced = await tx.rentalContractItem.count({ where: { contractId: item.contractId, replacesId: item.id } });
     if (replaced > 0) throw new BadRequestException('이미 다른 장비로 교체했습니다');
+  }
+
+  private async end(tx: Prisma.TransactionClient, contractId: string, date: string, reason?: string) {
+    await tx.rentalContract.update({
+      where: { id: contractId },
+      data: { status: 'ENDED', endedAt: new Date(date), endReason: reason || null },
+    });
+  }
+
+  private findOutItems(tx: Prisma.TransactionClient, contractId: string): Promise<RentalContractItem[]> {
+    return tx.rentalContractItem.findMany({ where: { contractId, dispatchedAt: { not: null }, returnedAt: null } });
+  }
+
+  // 이전 계약의 줄을 닫고 같은 카운터로 새 계약의 줄을 연다. 장비는 계속 나가 있어 자산 상태와 이력은 그대로다
+  // 두 계약 중 하나라도 검침하는 색은 카운터를 넣어야 한다
+  private async carryOver(
+    tx: Prisma.TransactionClient,
+    old: RentalContractItem,
+    item: RentalContractItem,
+    date: string,
+    counters: CountersDto,
+  ) {
+    this.assertCounters(
+      {
+        monoIncluded: old.monoIncluded ?? item.monoIncluded,
+        colorIncluded: old.colorIncluded ?? item.colorIncluded,
+      },
+      counters,
+    );
+    const pick = (line: RentalContractItem) => ({
+      mono: line.monoIncluded === null ? null : counters.mono,
+      color: line.colorIncluded === null ? null : counters.color,
+    });
+    await this.closeItem(tx, old, date, pick(old));
+    await tx.rentalContractItem.update({ where: { id: old.id }, data: { terminatedAt: new Date(date) } });
+    await tx.rentalContractItem.update({
+      where: { id: item.id },
+      data: { dispatchedAt: new Date(date), ...this.startCounters(item, pick(item)) },
+    });
+  }
+
+  // 나가 있는 줄에 반납일과 카운터를 적는다
+  private async closeItem(tx: Prisma.TransactionClient, item: RentalContractItem, date: string, counters: CountersDto) {
+    if (item.dispatchedAt && new Date(date) < item.dispatchedAt) {
+      throw new BadRequestException('반납일은 출고일보다 빠를 수 없습니다');
+    }
+    this.assertCounters(item, counters);
+    if ((counters.mono ?? 0) < (item.monoStart ?? 0) || (counters.color ?? 0) < (item.colorStart ?? 0)) {
+      throw new BadRequestException('반납 카운터는 출고 카운터보다 작을 수 없습니다');
+    }
+    await tx.rentalContractItem.update({
+      where: { id: item.id },
+      data: { returnedAt: new Date(date), monoEnd: counters.mono, colorEnd: counters.color },
+    });
   }
 
   private async sendOut(
@@ -174,23 +283,13 @@ export class RentalDispatchService {
     reason: string,
   ) {
     this.assertOut(item);
-    if (item.dispatchedAt && new Date(date) < item.dispatchedAt) {
-      throw new BadRequestException('반납일은 출고일보다 빠를 수 없습니다');
-    }
-    this.assertCounters(item, counters);
-    if ((counters.mono ?? 0) < (item.monoStart ?? 0) || (counters.color ?? 0) < (item.colorStart ?? 0)) {
-      throw new BadRequestException('반납 카운터는 출고 카운터보다 작을 수 없습니다');
-    }
+    await this.closeItem(tx, item, date, counters);
     await this.assetStatus.changeByContract(tx, member, item.assetId, {
       from: 'RENTED',
       to: 'INSPECTING',
       contractId: contract.id,
       reason,
       error: '임대중인 장비만 반납할 수 있습니다',
-    });
-    await tx.rentalContractItem.update({
-      where: { id: item.id },
-      data: { returnedAt: new Date(date), monoEnd: counters.mono, colorEnd: counters.color },
     });
   }
 
@@ -217,7 +316,7 @@ export class RentalDispatchService {
   }
 
   // 검침하는 색의 카운터가 빠지면 초과 요금을 계산할 수 없다
-  private assertCounters(item: RentalContractItem, counters: CountersDto) {
+  private assertCounters(item: Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded'>, counters: CountersDto) {
     if (
       (item.monoIncluded === null) !== (counters.mono == null) ||
       (item.colorIncluded === null) !== (counters.color == null)

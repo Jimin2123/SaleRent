@@ -15,9 +15,24 @@ export interface RentalContractList {
   size: number;
 }
 
+// 한 달에 적용하는 요금
+export type RentalFee = Pick<
+  RentalContractItem,
+  'monthlyFee' | 'monoIncluded' | 'monoUnitFee' | 'colorIncluded' | 'colorUnitFee'
+>;
+export type RentalFeeChange = RentalFee & { effectiveMonth: Date };
+
+// 장비의 요금 칸은 이번 달에 적용되는 요금이다
 export type RentalContractDetail = RentalContract & {
   partner: { id: string; name: string };
+  // 재계약이면 이전 계약, 재계약한 계약이면 새 계약
+  renewedFrom: { id: string; contractNo: string } | null;
+  renewedTo: { id: string; contractNo: string } | null;
   items: (RentalContractItem & {
+    // 적용 월 순서의 모든 요금. 처음 정한 요금은 effectiveMonth가 null
+    fees: (RentalFee & { effectiveMonth: Date | null })[];
+    // 이전 계약에서 지금 나가 있는 장비면 그 출고 카운터. 출고하면 반납 없이 이 계약으로 넘어온다
+    carryOver: { monoStart: number | null; colorStart: number | null } | null;
     asset: {
       id: string;
       assetNo: string;
