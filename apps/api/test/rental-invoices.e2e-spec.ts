@@ -82,6 +82,7 @@ describe('월 청구서 (e2e)', () => {
         partner: { id: a.partner.id, name: '가나상사' },
         status: 'DRAFT',
         confirmedAt: null,
+        paidAmount: 0,
         dueDate: '2026-11-30T00:00:00.000Z',
         deviceCount: 1,
         missingCount: 0,
@@ -164,6 +165,13 @@ describe('월 청구서 (e2e)', () => {
       items: [{ itemId: item.id, ...fee, monthlyFee: 10000 }],
     });
     expect((await s.get(partner.id, '2026-11')).supplyAmount).toBe(94000);
+
+    const payment = { partnerId: partner.id, amount: 3400, receivedOn: '2026-12-01', method: 'CASH' };
+    const { id: paymentId } = await s.make('/payments', payment);
+    expect(await s.get(partner.id, '2026-11')).toMatchObject({ totalAmount: 103400, paidAmount: 3400 });
+    expect((await s.list('month=2026-11')).items[0].paidAmount).toBe(3400);
+    await s.cancel('2026-11', partner.id).expect(409);
+    await s.send('post', `/payments/${paymentId}/cancel`, {}).expect(200);
 
     await s.cancel('2026-11', partner.id).expect(204);
     await s.cancel('2026-11', partner.id).expect(404);

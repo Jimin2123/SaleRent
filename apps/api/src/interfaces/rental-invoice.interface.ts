@@ -91,6 +91,8 @@ type InvoiceHead = InvoiceAmounts & {
   // DRAFT는 저장된 청구서가 아니라 지금 계약과 검침으로 계산한 값
   status: 'DRAFT' | 'CONFIRMED';
   confirmedAt: Date | null;
+  // 확정한 청구서에 받은 돈. 확정하기 전에는 0
+  paidAmount: number;
   // 결제 기한. 확정하기 전에는 지금의 계약과 회사 설정으로 계산한 값
   dueDate: Date;
 };

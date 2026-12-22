@@ -109,7 +109,7 @@ export class RentalInvoicesService {
     const partnerSelect = { select: { id: true, name: true } };
     const saved = await db.rentalInvoice.findMany({
       where: { companyId, month: start, partner },
-      include: { partner: partnerSelect },
+      include: { partner: partnerSelect, allocations: { select: { amount: true } } },
     });
     const items = await db.rentalContractItem.findMany({
       where: {
@@ -138,6 +138,7 @@ export class RentalInvoicesService {
         partner: lines[0].contract.partner,
         status: 'DRAFT' as const,
         confirmedAt: null,
+        paidAmount: 0,
         dueDate: invoiceDueDate(month, calculated.contracts, paymentDueMonth),
         ...calculated,
       };
@@ -147,6 +148,7 @@ export class RentalInvoicesService {
       partner: invoice.partner,
       status: 'CONFIRMED' as const,
       confirmedAt: invoice.confirmedAt,
+      paidAmount: invoice.allocations.reduce((sum, allocation) => sum + allocation.amount, 0),
       dueDate: invoice.dueDate,
       supplyAmount: invoice.supplyAmount,
       vatAmount: invoice.vatAmount,
