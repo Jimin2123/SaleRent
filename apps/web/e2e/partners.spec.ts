@@ -63,7 +63,7 @@ test('거래처가 많으면 페이지를 넘긴다', async ({ page }) => {
   await expect(page.getByText('1 / 3')).toBeVisible();
   await page.getByRole('button', { name: '다음' }).click();
   await expect(page.getByText('2 / 3')).toBeVisible();
-  expect(pages.at(-1)).toBe('2');
+  await expect.poll(() => pages.at(-1)).toBe('2');
 });
 
 test('사업자 거래처를 등록하면 목록으로 돌아간다', async ({ page }) => {
