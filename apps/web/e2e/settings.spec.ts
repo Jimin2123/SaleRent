@@ -26,7 +26,7 @@ test('회사의 달 중간 계산 방식과 결제 기한을 바꾼다', async (
   expect(body).toEqual({ prorationMethod: 'FULL_MONTH', paymentDueMonth: 'SAME_MONTH' });
 });
 
-test('회사의 기본 점검 주기를 바꾸고, 비우면 점검하지 않는다', async ({ page }) => {
+test('회사의 기본 점검 주기를 바꾸고, 점검하지 않게도 한다', async ({ page }) => {
   const bodies: unknown[] = [];
   await mockApi(page, {
     'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
@@ -39,17 +39,20 @@ test('회사의 기본 점검 주기를 바꾸고, 비우면 점검하지 않는
   });
   await page.goto('/settings');
   const form = page.getByRole('form', { name: '정기점검 설정' });
-  const months = form.getByLabel('정기점검 주기 (개월)');
+  const months = form.getByLabel('정기점검 주기');
   await expect(months).toHaveValue('3');
-  for (const wrong of ['0', '61', '3개월']) {
-    await months.fill(wrong);
-    await form.getByRole('button', { name: '저장' }).click();
-    await expect(months).toHaveAccessibleDescription('1~60 사이 개월 수로 입력하거나 비워 두세요');
-  }
-  await months.fill('6');
+  await expect(months.getByRole('option')).toHaveText([
+    '점검 안 함',
+    '매월',
+    '격월 (2개월마다)',
+    '분기 (3개월마다)',
+    '반기 (6개월마다)',
+    '매년',
+  ]);
+  await months.selectOption('반기 (6개월마다)');
   await form.getByRole('button', { name: '저장' }).click();
   await expect(form.getByRole('status')).toHaveText('저장했어요');
-  await months.fill('');
+  await months.selectOption('점검 안 함');
   await form.getByRole('button', { name: '저장' }).click();
   await expect.poll(() => bodies).toEqual([{ inspectionMonths: 6 }, { inspectionMonths: null }]);
 });

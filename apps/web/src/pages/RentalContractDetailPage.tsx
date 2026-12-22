@@ -220,7 +220,7 @@ function ContractDetail({ id }: { id: string | undefined }) {
             [
               '정기점검',
               <span key="inspection" className="flex items-center gap-3">
-                {inspectionCycleLabel(contract.inspectionMonths)}
+                {inspectionCycleLabel(contract.inspectionMonths, contract.inspectionDay)}
                 {isActive && isManager && (
                   <TextButton aria-label="점검 주기 변경" onClick={() => setPanel({ type: 'inspection' })}>
                     변경
@@ -247,7 +247,7 @@ function ContractDetail({ id }: { id: string | undefined }) {
       {/* 출고한 적이 있는 계약만. 주기나 나가 있는 장비가 바뀌면 다음 점검일을 다시 불러온다 */}
       {contract.items.some((item) => item.dispatchedAt) && (
         <ContractInspections
-          key={`${contract.inspectionMonths} ${contract.items.filter(isOut).length}`}
+          key={`${contract.inspectionMonths} ${contract.inspectionDay} ${contract.items.filter(isOut).length}`}
           contractId={contract.id}
         />
       )}

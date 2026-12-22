@@ -6,16 +6,20 @@ export interface InspectionSettings {
   inspectionMonths: number | null;
 }
 
-export const INSPECTION_MONTHS_ERROR = '1~60 사이 개월 수로 입력하거나 비워 두세요';
+// 고를 수 있는 점검 주기
+export const INSPECTION_CYCLES = [
+  { months: 1, label: '매월', hint: '' },
+  { months: 2, label: '격월', hint: '2개월마다' },
+  { months: 3, label: '분기', hint: '3개월마다' },
+  { months: 6, label: '반기', hint: '6개월마다' },
+  { months: 12, label: '매년', hint: '' },
+];
 
-export function inspectionCycleLabel(months: number | null) {
-  return months ? `${months}개월마다` : '점검 안 함';
-}
-
-// 입력 칸의 점검 주기. 비우면 null(점검 안 함), 잘못 넣었으면 NaN
-export function parseInspectionMonths(text: string) {
-  if (!text.trim()) return null;
-  return /^([1-9]|[1-5]\d|60)$/.test(text.trim()) ? Number(text) : NaN;
+// 예: 분기 15일. 날짜를 정하지 않았으면 분기
+export function inspectionCycleLabel(months: number | null, day: number | null = null) {
+  if (!months) return '점검 안 함';
+  const cycle = INSPECTION_CYCLES.find((c) => c.months === months)?.label ?? `${months}개월마다`;
+  return day ? `${cycle} ${day}일` : cycle;
 }
 
 interface InspectionMember {
@@ -28,6 +32,8 @@ export interface DueInspection {
   id: string;
   contractNo: string;
   inspectionMonths: number;
+  // 점검할 날(1~31). 정하지 않았으면 null
+  inspectionDay: number | null;
   partner: { id: string; name: string; managerMember: InspectionMember | null };
   // 지금 나가 있는 장비 수
   itemCount: number;

@@ -62,7 +62,9 @@ function DueInspectionsTable({ list, emptyText, onRecorded }: DueInspectionsTabl
                   <td className="px-4 py-3 whitespace-nowrap">
                     {due.partner.managerMember?.user.name ?? <span className="text-slate-500">미정</span>}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">{inspectionCycleLabel(due.inspectionMonths)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {inspectionCycleLabel(due.inspectionMonths, due.inspectionDay)}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-500">
                     {dateOnly(due.lastInspectedOn) ?? '없음'}
                   </td>

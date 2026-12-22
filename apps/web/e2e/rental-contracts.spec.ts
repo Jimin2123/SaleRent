@@ -24,6 +24,7 @@ const CONTRACT = {
   allowanceMethod: 'PER_ASSET',
   prorationMethod: 'DAILY',
   inspectionMonths: null as number | null,
+  inspectionDay: null as number | null,
   deposit: 300000,
   memo: null,
   createdAt: '2026-12-22T01:00:00.000Z',
@@ -139,6 +140,8 @@ test('거래처와 장비를 찾아 골라 등록하면 상세로 간다', async
   await page.getByLabel(/^계약 기간/).fill('36');
   await expect(page.getByText('만기일 2029-12-31')).toBeVisible();
   await page.getByLabel('보증금 (원)').fill('300,000');
+  await expect(page.getByLabel('정기점검 주기')).toHaveValue('3');
+  await page.getByLabel('점검일').fill('15');
 
   await pick(page, /^장비 추가/, 'AS', /^AS-00001 .* 대기$/);
   expect(assetQueries[0].get('rentable')).toBe('true');
@@ -170,6 +173,7 @@ test('거래처와 장비를 찾아 골라 등록하면 상세로 간다', async
     // 회사 기본값
     prorationMethod: 'FULL_MONTH',
     inspectionMonths: 3,
+    inspectionDay: 15,
     deposit: 300000,
     memo: null,
     items: [
@@ -198,7 +202,7 @@ test('잘못 넣은 칸마다 이유를 보여 주고 저장하지 않는다', a
   await page.getByLabel(/^시작일/).fill('2027-01-01');
   await page.getByLabel(/^계약 기간/).fill('0');
   await page.getByLabel('결제일 (매월)').fill('32');
-  await page.getByLabel('정기점검 주기 (개월)').fill('61');
+  await page.getByLabel('점검일').fill('32');
   await pick(page, /^장비 추가/, '', /^AS-00001/);
   await pick(page, /^장비 추가/, '', /^AS-00002/);
   await page.getByLabel('AS-00001 흑백 기본 매수').fill('3000');
@@ -206,9 +210,7 @@ test('잘못 넣은 칸마다 이유를 보여 주고 저장하지 않는다', a
   await submit();
   await expect(page.getByLabel(/^계약 기간/)).toHaveAccessibleDescription('1~999 사이 개월 수로 입력하세요');
   await expect(page.getByLabel('결제일 (매월)')).toHaveAccessibleDescription('1~31 사이로 입력하세요');
-  await expect(page.getByLabel('정기점검 주기 (개월)')).toHaveAccessibleDescription(
-    '1~60 사이 개월 수로 입력하거나 비워 두세요',
-  );
+  await expect(page.getByLabel('점검일')).toHaveAccessibleDescription('1~31 사이로 입력하세요');
   await expect(page.getByLabel('AS-00001 기본 임대료 (원)')).toHaveAccessibleDescription('기본 임대료를 입력하세요');
   await expect(page.getByLabel('AS-00001 흑백 초과 단가 (원/장)')).toHaveAccessibleDescription(
     '기본 매수와 함께 입력하세요',
@@ -266,7 +268,8 @@ test('작성 중인 계약을 고치고, 거래처를 바꾸면 설치 장소를
   await expect(page.getByLabel(/^시작일/)).toHaveValue('2027-01-01');
   await expect(page.getByLabel(/^계약 기간/)).toHaveValue('36');
   // 점검하지 않는 계약은 회사 기본값으로 바꾸지 않는다
-  await expect(page.getByLabel('정기점검 주기 (개월)')).toHaveValue('');
+  await expect(page.getByLabel('정기점검 주기')).toHaveValue('');
+  await expect(page.getByLabel('점검일')).toHaveCount(0);
   await expect(page.getByLabel('AS-00001 설치 장소')).toHaveValue('site-1');
   await page.getByRole('button', { name: '거래처 바꾸기' }).click();
   await pick(page, /^거래처/, '동해', /^동해물산$/);
@@ -280,6 +283,7 @@ test('작성 중인 계약을 고치고, 거래처를 바꾸면 설치 장소를
     paymentMethod: null,
     paymentDay: null,
     inspectionMonths: null,
+    inspectionDay: null,
     items: [{ assetId: 'asset-1', siteId: null, monthlyFee: 80000, monoIncluded: 3000, colorIncluded: null }],
   });
 });
@@ -754,31 +758,42 @@ test('진행 중인 계약의 달 중간 계산 방식을 바꾼다', async ({ p
   expect(body).toEqual({ prorationMethod: 'FULL_MONTH' });
 });
 
-test('진행 중인 계약의 점검 주기를 바꾼다', async ({ page }) => {
-  let contract: unknown = ACTIVE;
-  let body: Record<string, unknown> | undefined;
+test('진행 중인 계약의 점검 주기와 점검일을 바꾼다', async ({ page }) => {
+  let contract: unknown = { ...ACTIVE, inspectionMonths: 4 };
+  const bodies: Record<string, unknown>[] = [];
   await mockApi(page, {
     ...loggedIn,
     'GET /rental-contracts/contract-1': (route: Route) => route.fulfill({ json: contract }),
     'POST /rental-contracts/contract-1/inspection-cycle': (route: Route) => {
-      body = bodyOf(route);
-      contract = { ...ACTIVE, ...body };
+      bodies.push(bodyOf(route));
+      contract = { ...ACTIVE, ...bodies.at(-1) };
       return route.fulfill({ status: 201, json: contract });
     },
   });
 
   await page.goto('/rental-contracts/contract-1');
-  await expect(page.getByText('점검 안 함')).toBeVisible();
-  await page.getByRole('button', { name: '점검 주기 변경' }).click();
+  await expect(page.getByText('4개월마다')).toBeVisible();
+  const change = page.getByRole('button', { name: '점검 주기 변경' });
   const form = page.getByRole('form', { name: '점검 주기 변경' });
-  await form.getByLabel('정기점검 주기 (개월)').fill('0');
+  await change.click();
+  // 목록에 없는 주기도 그대로 보인다
+  await expect(form.getByLabel('정기점검 주기')).toHaveValue('4');
+  await form.getByLabel('정기점검 주기').selectOption('분기 (3개월마다)');
+  await form.getByLabel('점검일').fill('32');
   await form.getByRole('button', { name: '바꾸기' }).click();
-  await expect(form.getByLabel('정기점검 주기 (개월)')).toHaveAccessibleDescription(
-    '1~60 사이 개월 수로 입력하거나 비워 두세요',
-  );
-  await form.getByLabel('정기점검 주기 (개월)').fill('3');
+  await expect(form.getByLabel('점검일')).toHaveAccessibleDescription('1~31 사이로 입력하세요');
+  await form.getByLabel('점검일').fill('15');
   await form.getByRole('button', { name: '바꾸기' }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByText('3개월마다')).toBeVisible();
-  expect(body).toEqual({ inspectionMonths: 3 });
+  await expect(page.getByText('분기 15일')).toBeVisible();
+
+  await change.click();
+  await form.getByLabel('정기점검 주기').selectOption('점검 안 함');
+  await expect(form.getByLabel('점검일')).toHaveCount(0);
+  await form.getByRole('button', { name: '바꾸기' }).click();
+  await expect(page.getByText('점검 안 함')).toBeVisible();
+  expect(bodies).toEqual([
+    { inspectionMonths: 3, inspectionDay: 15 },
+    { inspectionMonths: null, inspectionDay: null },
+  ]);
 });

@@ -7,6 +7,7 @@ const DUE = {
   id: 'contract-1',
   contractNo: 'RC-000001',
   inspectionMonths: 3,
+  inspectionDay: 21 as number | null,
   partner: { id: 'partner-1', name: '서윤치과', managerMember: MANAGER },
   itemCount: 2,
   lastInspectedOn: '2026-09-21T00:00:00.000Z',
@@ -17,6 +18,8 @@ const TODAY_DUE = {
   id: 'contract-2',
   contractNo: 'RC-000002',
   partner: { id: 'partner-2', name: '동해물산', managerMember: null },
+  inspectionMonths: 1,
+  inspectionDay: null,
   itemCount: 1,
   lastInspectedOn: null,
   nextInspectionOn: '2026-12-22T00:00:00.000Z',
@@ -41,6 +44,7 @@ const CONTRACT = {
   allowanceMethod: 'PER_ASSET',
   prorationMethod: 'DAILY',
   inspectionMonths: 3,
+  inspectionDay: 21,
   deposit: 0,
   memo: null,
   createdAt: '2026-06-01T01:00:00.000Z',
@@ -102,10 +106,10 @@ test('갈 곳을 날짜 순으로 보고 담당 직원과 거래처로 찾는다
   });
   await page.getByRole('link', { name: '정기점검' }).click();
   const row = page.getByRole('row', { name: /서윤치과/ });
-  for (const text of ['2026-12-21', '지남', 'RC-000001', '2대', '이직원', '3개월마다', '2026-09-21']) {
+  for (const text of ['2026-12-21', '지남', 'RC-000001', '2대', '이직원', '분기 21일', '2026-09-21']) {
     await expect(row).toContainText(text);
   }
-  for (const text of ['오늘', '미정', '없음']) {
+  for (const text of ['오늘', '미정', '매월', '없음']) {
     await expect(page.getByRole('row', { name: /동해물산/ })).toContainText(text);
   }
   await expect(page.getByRole('row', { name: /가나학원/ })).not.toContainText(/오늘|지남/);
