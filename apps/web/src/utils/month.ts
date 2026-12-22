@@ -22,4 +22,9 @@ export function monthLabel(month: string) {
   return `${year}년 ${monthNo}월`;
 }
 
+export function daysInMonth(month: string) {
+  const [year, monthNo] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, monthNo, 0)).getUTCDate();
+}
+
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
