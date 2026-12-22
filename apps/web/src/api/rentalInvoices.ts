@@ -79,3 +79,8 @@ export const RENTAL_INVOICE_STATUS_LABEL: Record<RentalInvoiceStatus, string> = 
   DRAFT: '확정 전',
   CONFIRMED: '확정',
 };
+
+// 확정할 수 있는 청구서인지
+export function isConfirmable(invoice: RentalInvoiceListItem) {
+  return invoice.status === 'DRAFT' && invoice.missingCount === 0;
+}

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 
-import type { RentalInvoiceList } from '@/api/rentalInvoices';
+import { isConfirmable, type RentalInvoiceList } from '@/api/rentalInvoices';
 import RentalInvoiceStatusBadge from '@/components/rental-invoices/RentalInvoiceStatusBadge';
 import EmptyRow from '@/components/ui/EmptyRow';
 import { formatWon } from '@/utils/format';
@@ -10,16 +10,33 @@ interface RentalInvoicesTableProps {
   list: RentalInvoiceList | null;
   month: string;
   emptyText: string;
+  // 고른 거래처 id. 없으면 고르는 칸을 보여 주지 않는다 (직원)
+  selected?: string[];
+  onSelect: (partnerIds: string[]) => void;
 }
 
-function RentalInvoicesTable({ list, month, emptyText }: RentalInvoicesTableProps) {
+function RentalInvoicesTable({ list, month, emptyText, selected, onSelect }: RentalInvoicesTableProps) {
   const navigate = useNavigate();
+  const confirmable = list?.items.filter(isConfirmable).map((invoice) => invoice.partner.id) ?? [];
+  const colSpan = selected ? 7 : 6;
 
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold whitespace-nowrap text-slate-500">
           <tr>
+            {selected && (
+              <th className="w-10 py-3 pl-4">
+                <input
+                  type="checkbox"
+                  aria-label="확정할 수 있는 거래처 모두 고르기"
+                  checked={confirmable.length > 0 && selected.length === confirmable.length}
+                  disabled={confirmable.length === 0}
+                  onChange={(e) => onSelect(e.target.checked ? confirmable : [])}
+                  className="block size-4 accent-indigo-500"
+                />
+              </th>
+            )}
             <th className="px-4 py-3">거래처</th>
             <th className="px-4 py-3 text-right">장비</th>
             <th className="px-4 py-3 text-right">공급가액</th>
@@ -30,7 +47,7 @@ function RentalInvoicesTable({ list, month, emptyText }: RentalInvoicesTableProp
         </thead>
         <tbody>
           {!list || list.items.length === 0 ? (
-            <EmptyRow colSpan={6} text={list ? emptyText : '불러오는 중…'} />
+            <EmptyRow colSpan={colSpan} text={list ? emptyText : '불러오는 중…'} />
           ) : (
             list.items.map((invoice) => {
               const { id, name } = invoice.partner;
@@ -42,6 +59,20 @@ function RentalInvoicesTable({ list, month, emptyText }: RentalInvoicesTableProp
                   onClick={() => navigate(to)}
                   className="cursor-pointer border-b border-slate-100 text-slate-950 last:border-0 hover:bg-slate-50"
                 >
+                  {selected && (
+                    <td className="py-3 pl-4" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${name} 고르기`}
+                        checked={selected.includes(id)}
+                        disabled={!isConfirmable(invoice)}
+                        onChange={(e) =>
+                          onSelect(e.target.checked ? [...selected, id] : selected.filter((other) => other !== id))
+                        }
+                        className="block size-4 accent-indigo-500 disabled:opacity-40"
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3 font-medium">
                     <Link to={to} onClick={(e) => e.stopPropagation()} className="hover:underline">
                       {name}

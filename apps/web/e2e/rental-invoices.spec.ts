@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import { ACCESS_TOKEN, json, mockApi, type ApiHandlers } from './mockApi.ts';
+import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
 const HEAD = { status: 'DRAFT', confirmedAt: null, supplyAmount: 100000, vatAmount: 10000, totalAmount: 110000 };
 const READY = { ...HEAD, partner: { id: 'partner-1', name: '서윤치과' }, deviceCount: 2, missingCount: 0 };
@@ -83,6 +83,8 @@ const DETAIL = {
   ],
 };
 
+const asStaff = { 'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }) };
+
 // 2026년 12월 22일에 화면을 연다
 async function open(page: Page, path: string, handlers: ApiHandlers = {}) {
   await page.clock.setFixedTime('2026-12-22T03:00:00Z');
@@ -132,7 +134,7 @@ test('상세에서 장비별 계산 근거를 본다', async ({ page }) => {
   await expect(page.getByRole('row', { name: /AS-00003/ })).toContainText('검침하지 않는 장비');
 });
 
-test('검침이 빠졌으면 그 장비의 검침 화면으로 간다', async ({ page }) => {
+test('검침이 빠졌으면 확정할 수 없고, 그 장비의 검침 화면으로 간다', async ({ page }) => {
   await open(page, '/rental-invoices/partner-1?month=2026-11', {
     'GET /rental-invoices/partner-1': json({
       ...DETAIL,
@@ -143,6 +145,7 @@ test('검침이 빠졌으면 그 장비의 검침 화면으로 간다', async ({
     }),
   });
   await expect(page.getByText('검침 빠짐 1대')).toBeVisible();
+  await expect(page.getByRole('button', { name: '확정', exact: true })).toBeDisabled();
   await page.getByRole('link', { name: 'AS-00002 2026년 10월 검침하기' }).click();
   await expect(page).toHaveURL('/meter-readings?month=2026-10&q=AS-00002');
 });
@@ -157,4 +160,69 @@ test('합산 계약은 초과 요금을 계약 합산 줄에 보여 준다', asy
   });
   await expect(page.getByRole('row', { name: /계약 합산/ })).toContainText('5,000장4,000장1,000장10,000원');
   await expect(page.getByRole('row', { name: /AS-00002/ })).not.toContainText('5,000원장당');
+});
+
+test('확정할 수 있는 거래처만 골라 한 번에 확정하고, 거절되면 이유가 보인다', async ({ page }) => {
+  let body: unknown;
+  let done = false;
+  let reject = true;
+  await open(page, '/rental-invoices?month=2026-11', {
+    'GET /rental-invoices': (route: Route) =>
+      listOf([done ? { ...READY, status: 'CONFIRMED' } : READY, MISSING, CONFIRMED])(route),
+    'POST /rental-invoices/confirm': (route: Route) => {
+      body = route.request().postDataJSON();
+      if (reject) return json({ message: '서윤치과: 11월 검침이 빠졌습니다' }, 409)(route);
+      done = true;
+      return route.fulfill({ status: 204 });
+    },
+  });
+  page.on('dialog', (dialog) => void dialog.accept());
+  await expect(page.getByLabel('한빛상사 고르기')).toBeDisabled();
+  await expect(page.getByLabel('새봄학원 고르기')).toBeDisabled();
+  await expect(page.getByRole('button', { name: '확정', exact: true })).toBeDisabled();
+
+  await page.getByLabel('확정할 수 있는 거래처 모두 고르기').check();
+  await page.getByRole('button', { name: '1곳 확정' }).click();
+  await expect(page.getByRole('alert')).toHaveText('서윤치과: 11월 검침이 빠졌습니다');
+  expect(body).toEqual({ month: '2026-11', partnerIds: ['partner-1'] });
+  await expect(page.getByLabel('서윤치과 고르기')).toBeChecked();
+
+  reject = false;
+  await page.getByRole('button', { name: '1곳 확정' }).click();
+  await expect(page.getByRole('status')).toHaveText('1곳을 확정했어요');
+  await expect(page.getByLabel('서윤치과 고르기')).toBeDisabled();
+});
+
+test('상세에서 확정했다가 취소한다', async ({ page }) => {
+  let confirmed = false;
+  const bodies: unknown[] = [];
+  await open(page, '/rental-invoices/partner-1?month=2026-11', {
+    'GET /rental-invoices/partner-1': (route: Route) =>
+      json(confirmed ? { ...DETAIL, status: 'CONFIRMED', confirmedAt: '2026-12-02T01:00:00.000Z' } : DETAIL)(route),
+    'POST /rental-invoices/confirm': (route: Route) => {
+      bodies.push(route.request().postDataJSON());
+      confirmed = true;
+      return route.fulfill({ status: 204 });
+    },
+    'POST /rental-invoices/partner-1/cancel': (route: Route) => {
+      bodies.push(route.request().postDataJSON());
+      confirmed = false;
+      return route.fulfill({ status: 204 });
+    },
+  });
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: '확정', exact: true }).click();
+  await page.getByRole('button', { name: '확정 취소' }).click();
+  await expect(page.getByRole('button', { name: '확정', exact: true })).toBeVisible();
+  expect(bodies).toEqual([{ month: '2026-11', partnerIds: ['partner-1'] }, { month: '2026-11' }]);
+});
+
+test('직원에게는 확정과 확정 취소가 보이지 않는다', async ({ page }) => {
+  await open(page, '/rental-invoices?month=2026-11', asStaff);
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('button', { name: /확정/ })).toHaveCount(0);
+  await page.getByRole('link', { name: '서윤치과' }).click();
+  await expect(page.getByText('RC-000001')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: /확정/ })).toHaveCount(0);
 });

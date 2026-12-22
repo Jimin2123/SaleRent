@@ -1,25 +1,57 @@
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
+import { api } from '@/api/client';
+import { apiErrorMessage } from '@/api/error';
 import type { RentalInvoiceDetail } from '@/api/rentalInvoices';
 import PageHeader from '@/components/layout/PageHeader';
 import InvoiceContractTable from '@/components/rental-invoices/InvoiceContractTable';
 import RentalInvoiceStatusBadge from '@/components/rental-invoices/RentalInvoiceStatusBadge';
+import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import InfoList from '@/components/ui/InfoList';
 import MonthPicker from '@/components/ui/MonthPicker';
+import useCurrentMember from '@/hooks/useCurrentMember';
 import useFetch from '@/hooks/useFetch';
 import { formatWon } from '@/utils/format';
 import { monthLabel, monthOf } from '@/utils/month';
 
-// 거래처 한 곳의 월 청구서
+// 거래처 한 곳의 월 청구서. 확정과 확정 취소는 매니저 이상만
 function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string }) {
+  const { isManager } = useCurrentMember();
   const [, setParams] = useSearchParams();
-  const { data: invoice, error } = useFetch<RentalInvoiceDetail>(
-    `/rental-invoices/${partnerId}`,
-    { month },
-    '청구서를 불러오지 못했습니다',
-  );
+  const {
+    data: invoice,
+    error,
+    reload,
+  } = useFetch<RentalInvoiceDetail>(`/rental-invoices/${partnerId}`, { month }, '청구서를 불러오지 못했습니다');
+  const [requestError, setRequestError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const isConfirmed = invoice?.status === 'CONFIRMED';
+
+  const submit = async (question: string, request: () => Promise<unknown>) => {
+    if (!window.confirm(question)) return;
+    setRequestError('');
+    setSubmitting(true);
+    try {
+      await request();
+    } catch (err) {
+      setRequestError(apiErrorMessage(err, '처리하지 못했습니다. 다시 시도하세요'));
+    } finally {
+      setSubmitting(false);
+      reload();
+    }
+  };
+  const confirm = () =>
+    submit(`${monthLabel(month)} 청구서를 확정할까요? 확정하면 금액이 고정돼요`, () =>
+      api.post('/rental-invoices/confirm', { month, partnerIds: [partnerId] }),
+    );
+  const cancel = () =>
+    submit(`${monthLabel(month)} 확정을 취소할까요? 지금의 계약과 검침으로 다시 계산해요`, () =>
+      api.post(`/rental-invoices/${partnerId}/cancel`, { month }),
+    );
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -29,6 +61,16 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
             <ButtonLink to={`/rental-invoices?month=${month}`} variant="outline">
               목록
             </ButtonLink>
+            {invoice && isManager && isConfirmed && (
+              <Button variant="outline" disabled={submitting} onClick={() => void cancel()}>
+                확정 취소
+              </Button>
+            )}
+            {invoice && isManager && !isConfirmed && (
+              <Button disabled={submitting || invoice.missing.length > 0} onClick={() => void confirm()}>
+                확정
+              </Button>
+            )}
           </>
         }
       />
@@ -42,9 +84,9 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
         )}
       </div>
 
-      {error && (
+      {(error || requestError) && (
         <p role="alert" className="text-sm text-red-500">
-          {error}
+          {error || requestError}
         </p>
       )}
       {!invoice && !error && <p className="text-sm text-slate-500">불러오는 중…</p>}
@@ -112,11 +154,12 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
   );
 }
 
+// 달을 옮기면 앞 달의 오류 문구를 지우고 새로 시작한다
 function RentalInvoiceDetailPage() {
   const { partnerId = '' } = useParams();
   const [params] = useSearchParams();
   const month = monthOf(params);
-  return <InvoiceDetail partnerId={partnerId} month={month} />;
+  return <InvoiceDetail key={`${partnerId}|${month}`} partnerId={partnerId} month={month} />;
 }
 
 export default RentalInvoiceDetailPage;
