@@ -125,10 +125,10 @@ test('거래처와 장비를 찾아 골라 등록하면 상세로 간다', async
   // 사용하지 않는 장소는 고를 수 없다
   await expect(page.getByLabel('AS-00001 설치 장소').getByRole('option')).toHaveText(['거래처 주소', '접수처']);
   await page.getByLabel('AS-00001 설치 장소').selectOption('site-1');
-  await page.getByLabel('AS-00001 월 기본료 (원)').fill('80,000');
+  await page.getByLabel('AS-00001 기본 임대료 (원)').fill('80,000');
   await page.getByLabel('AS-00001 흑백 기본 매수').fill('3000');
   await page.getByLabel('AS-00001 흑백 초과 단가 (원/장)').fill('10');
-  await page.getByLabel('AS-00002 월 기본료 (원)').fill('50000');
+  await page.getByLabel('AS-00002 기본 임대료 (원)').fill('50000');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/rental-contracts/contract-1');
@@ -171,15 +171,15 @@ test('잘못 넣은 칸마다 이유를 보여 주고 저장하지 않는다', a
   await pick(page, /^장비 추가/, '', /^AS-00001/);
   await pick(page, /^장비 추가/, '', /^AS-00002/);
   await page.getByLabel('AS-00001 흑백 기본 매수').fill('3000');
-  await page.getByLabel('AS-00002 월 기본료 (원)').fill('5만원');
+  await page.getByLabel('AS-00002 기본 임대료 (원)').fill('5만원');
   await submit();
   await expect(page.getByLabel(/^계약 기간/)).toHaveAccessibleDescription('1~999 사이 개월 수로 입력하세요');
   await expect(page.getByLabel('결제일 (매월)')).toHaveAccessibleDescription('1~31 사이로 입력하세요');
-  await expect(page.getByLabel('AS-00001 월 기본료 (원)')).toHaveAccessibleDescription('월 기본료를 입력하세요');
+  await expect(page.getByLabel('AS-00001 기본 임대료 (원)')).toHaveAccessibleDescription('기본 임대료를 입력하세요');
   await expect(page.getByLabel('AS-00001 흑백 초과 단가 (원/장)')).toHaveAccessibleDescription(
     '기본 매수와 함께 입력하세요',
   );
-  await expect(page.getByLabel('AS-00002 월 기본료 (원)')).toHaveAccessibleDescription(
+  await expect(page.getByLabel('AS-00002 기본 임대료 (원)')).toHaveAccessibleDescription(
     '0 이상 정수로 입력하세요 (9자리까지)',
   );
 

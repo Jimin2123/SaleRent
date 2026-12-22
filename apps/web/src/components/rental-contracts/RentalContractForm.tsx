@@ -230,7 +230,7 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
 
         <FormSection
           title="장비와 요금"
-          description="금액은 부가세 별도예요. 카운터가 없는 장비는 월 기본료만 넣으세요"
+          description="금액은 부가세 별도예요. 카운터가 없는 장비는 기본 임대료만 넣으세요"
         >
           <fieldset>
             <legend className="mb-2 block text-sm leading-none font-medium text-slate-950">기본 매수 계산</legend>

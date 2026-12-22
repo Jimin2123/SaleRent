@@ -103,7 +103,7 @@ function RentalContractDetailPage() {
         <InfoList
           items={[
             ['계약 기간', `${startDate} ~ ${endDate}${months ? ` (${months}개월)` : ''}`],
-            ['월 기본료 합계 (부가세 별도)', formatWon(monthlyFeeTotal)],
+            ['기본 임대료 합계 (부가세 별도)', formatWon(monthlyFeeTotal)],
             ['결제 수단', contract.paymentMethod && PAYMENT_METHOD_LABEL[contract.paymentMethod]],
             ['결제일', contract.paymentDay && `매월 ${contract.paymentDay}일`],
             ['기본 매수 계산', ALLOWANCE_METHOD_LABEL[contract.allowanceMethod]],
@@ -122,7 +122,7 @@ function RentalContractDetailPage() {
                 <th className="px-4 py-3">관리번호</th>
                 <th className="px-4 py-3">품목</th>
                 <th className="px-4 py-3">설치 장소</th>
-                <th className="px-4 py-3 text-right">월 기본료</th>
+                <th className="px-4 py-3 text-right">기본 임대료</th>
                 <th className="px-4 py-3 text-right">흑백 기본 / 초과</th>
                 <th className="px-4 py-3 text-right">컬러 기본 / 초과</th>
                 <th className="px-4 py-3">장비 상태</th>

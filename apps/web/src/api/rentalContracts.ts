@@ -144,7 +144,7 @@ export function validateItems(items: ItemDraft[], method: AllowanceMethod) {
       }
     }
     if (parseAmount(item.monthlyFee) === null) {
-      errors[itemFieldName(item.asset.id, 'monthlyFee')] = '월 기본료를 입력하세요';
+      errors[itemFieldName(item.asset.id, 'monthlyFee')] = '기본 임대료를 입력하세요';
     }
   }
   for (const [included, unitFee] of [

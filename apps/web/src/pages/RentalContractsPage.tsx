@@ -110,7 +110,7 @@ function RentalContractsPage() {
                   <th className="px-4 py-3">거래처</th>
                   <th className="px-4 py-3">기간</th>
                   <th className="px-4 py-3 text-right">장비</th>
-                  <th className="px-4 py-3 text-right">월 기본료</th>
+                  <th className="px-4 py-3 text-right">기본 임대료</th>
                   <th className="px-4 py-3">상태</th>
                 </tr>
               </thead>

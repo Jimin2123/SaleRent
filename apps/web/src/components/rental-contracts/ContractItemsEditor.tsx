@@ -56,7 +56,7 @@ function ContractItemsEditor({ items, sites, onChange, errors }: ContractItemsEd
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {numberField(item, 'monthlyFee', '월 기본료 (원)', '80000')}
+            {numberField(item, 'monthlyFee', '기본 임대료 (원)', '80000')}
             <label className="block space-y-2">
               <span className="block text-sm leading-none font-medium text-slate-950">설치 장소</span>
               <select
