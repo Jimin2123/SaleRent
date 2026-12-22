@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 import type { ReceivableList } from '@/api/payments';
 import PartnerSearchForm from '@/components/payments/PartnerSearchForm';
 import Card from '@/components/ui/Card';
@@ -53,12 +55,15 @@ function ReceivablesPanel() {
                   <th className="px-4 py-3 text-right">기한 지난 금액</th>
                   <th className="px-4 py-3 text-right">받을 돈</th>
                   <th className="px-4 py-3 text-right">쓰지 않은 돈</th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">관리</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {!list || list.items.length === 0 ? (
                   <EmptyRow
-                    colSpan={6}
+                    colSpan={7}
                     text={!list ? '불러오는 중…' : q || status ? '조건에 맞는 거래처가 없습니다' : '받을 돈이 없습니다'}
                   />
                 ) : (
@@ -77,6 +82,15 @@ function ReceivablesPanel() {
                       <td className="px-4 py-3 text-right font-medium tabular-nums">{formatWon(item.unpaidAmount)}</td>
                       <td className="px-4 py-3 text-right text-slate-500 tabular-nums">
                         {item.unusedAmount > 0 ? formatWon(item.unusedAmount) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <Link
+                          to={`/payments/new?partnerId=${item.partner.id}`}
+                          aria-label={`${item.partner.name} 입금 기록`}
+                          className="text-sm font-medium text-slate-500 hover:text-indigo-600"
+                        >
+                          입금 기록
+                        </Link>
                       </td>
                     </tr>
                   ))
