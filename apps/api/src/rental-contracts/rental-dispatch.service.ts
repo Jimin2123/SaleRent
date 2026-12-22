@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCounters, isCounterBelow } from '../utils/counter.util.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { feeAt, monthStart, toFee } from '../utils/rental-fee.util.js';
+import { assertNotInvoiced } from '../utils/rental-invoice.util.js';
 import { CancelDispatchDto } from './dto/cancel-dispatch.dto.js';
 import { CountersDto } from './dto/counters.dto.js';
 import { MoveItemsDto } from './dto/move-items.dto.js';
@@ -34,6 +35,7 @@ export class RentalDispatchService {
       if (contract.status !== 'DRAFT' && contract.status !== 'ACTIVE') {
         throw new BadRequestException('작성 중이거나 진행 중인 계약만 출고할 수 있습니다');
       }
+      await assertNotInvoiced(tx, contract.partnerId, monthStart(dto.date.slice(0, 7)));
       const previous =
         contract.renewedFromId && (await this.contracts.lockOwn(tx, member.companyId, contract.renewedFromId));
       const carried = previous ? await this.findOutItems(tx, previous.id) : [];
@@ -109,6 +111,7 @@ export class RentalDispatchService {
     this.assertNotFuture(dto.date);
     await this.prisma.$transaction(async (tx) => {
       const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
+      await assertNotInvoiced(tx, contract.partnerId, monthStart(dto.date.slice(0, 7)));
       const item = await this.findItem(tx, contractId, itemId);
       if (item.returnedAt) {
         await this.assertReplaceable(tx, contract, item, dto);
@@ -166,6 +169,7 @@ export class RentalDispatchService {
       const contract = await this.contracts.lockOwn(tx, member.companyId, contractId);
       const item = await this.findItem(tx, contractId, itemId);
       this.assertOut(item);
+      await assertNotInvoiced(tx, contract.partnerId, item.dispatchedAt!);
       if (item.replacesId) {
         throw new BadRequestException('교체로 나간 장비는 출고를 취소할 수 없습니다. 다시 교체하세요');
       }
@@ -255,6 +259,7 @@ export class RentalDispatchService {
     if (isCounterBelow(counters, { mono: item.monoStart, color: item.colorStart })) {
       throw new BadRequestException('반납 카운터는 출고 카운터보다 작을 수 없습니다');
     }
+    await assertNotInvoiced(tx, item.partnerId, monthStart(date.slice(0, 7)));
     const reading = await tx.rentalMeterReading.findFirst({ where: { itemId: item.id }, orderBy: { month: 'desc' } });
     if (reading && new Date(date) < reading.readOn) {
       throw new BadRequestException('반납일은 마지막 검침일보다 빠를 수 없습니다');

@@ -59,11 +59,16 @@ export class RentalContractsService {
       const partner = await this.findPartner(tx, companyId, dto.partnerId);
       if (dto.renewedFromId) await this.assertRenewable(tx, companyId, partner.id, dto.renewedFromId);
       await this.assertItems(tx, companyId, partner.id, items);
+      const company = await tx.company.findUniqueOrThrow({
+        where: { id: companyId },
+        select: { prorationMethod: true },
+      });
       const contract = await tx.rentalContract.create({
         data: {
           ...rest,
           paymentMethod: dto.paymentMethod === undefined ? partner.defaultPaymentMethod : dto.paymentMethod,
           paymentDay: dto.paymentDay === undefined ? partner.defaultPaymentDay : dto.paymentDay,
+          prorationMethod: dto.prorationMethod ?? company.prorationMethod,
           startDate: new Date(startDate),
           endDate: new Date(endDate),
           contractNo: await this.nextContractNo(tx, companyId),

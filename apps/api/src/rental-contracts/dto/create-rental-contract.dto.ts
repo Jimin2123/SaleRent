@@ -17,7 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { AllowanceMethod, PaymentMethod } from '../../generated/prisma/enums.js';
+import { AllowanceMethod, PaymentMethod, ProrationMethod } from '../../generated/prisma/enums.js';
 import { RentalContractItemDto } from './rental-contract-item.dto.js';
 
 export class CreateRentalContractDto {
@@ -56,6 +56,11 @@ export class CreateRentalContractDto {
   @ValidateIf((o: CreateRentalContractDto) => o.allowanceMethod !== undefined)
   @IsEnum(AllowanceMethod)
   allowanceMethod?: AllowanceMethod;
+
+  // 달 중간에 시작하거나 끝난 장비를 계산하는 방식. 보내지 않으면 회사 기본값
+  @ValidateIf((o: CreateRentalContractDto) => o.prorationMethod !== undefined)
+  @IsEnum(ProrationMethod)
+  prorationMethod?: ProrationMethod;
 
   // 보증금 (원 단위). 보내지 않으면 0
   @ValidateIf((o: CreateRentalContractDto) => o.deposit !== undefined)

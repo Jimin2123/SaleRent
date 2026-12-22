@@ -1,0 +1,30 @@
+// 확정한 월 청구서. 거래처마다 한 달에 하나. 금액은 원 단위
+// 확정하기 전에는 저장하지 않고 볼 때마다 계약과 검침으로 계산함. 확정을 취소하면 지움
+model RentalInvoice {
+  id String @id @default(uuid()) @db.Uuid
+
+  // 청구하는 달의 1일 (raw SQL CHECK)
+  month DateTime @db.Date
+
+  supplyAmount Int @map("supply_amount") // 공급가액
+  vatAmount    Int @map("vat_amount") // 부가세
+  totalAmount  Int @map("total_amount") // 공급가액 + 부가세 (raw SQL CHECK)
+
+  // 확정할 때의 계약·장비별 요금, 카운터, 금액 (RentalInvoiceContract[]). 나중에 계약이 바뀌어도 그대로 보여 주려고 통째로 남김
+  contracts Json
+
+  confirmedAt DateTime @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+
+  companyId     String        @map("company_id") @db.Uuid
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId     String        @map("partner_id") @db.Uuid
+  partner       Partner       @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_partner")
+  // 확정한 직원
+  actorMemberId String        @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_rental_invoices_actor")
+
+  @@unique([partnerId, month], map: "uk_rental_invoices_partner_month")
+  @@index([companyId, month], map: "idx_rental_invoices_company_month")
+  @@index([actorMemberId], map: "idx_rental_invoices_actor")
+  @@map("rental_invoices")
+}
