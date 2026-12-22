@@ -3,13 +3,13 @@ import {
   meteredCounters,
   previousCounter,
   type CounterKind,
-  type RentalContractItem,
+  type MoveItem,
 } from '@/api/rentalContracts';
 import TextField from '@/components/form/TextField';
 
 interface CounterFieldsProps {
   // 요금 줄. 검침하는 색만 칸이 보인다
-  item: RentalContractItem;
+  item: MoveItem;
   // 카운터를 읽은 장비. 교체할 때 새로 나가는 장비는 item의 장비와 다르다
   assetNo: string;
   kind: CounterKind;

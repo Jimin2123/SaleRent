@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
 
 import { productLabel } from '@/api/products';
-import { COUNTERS, isBilled, isOut, openItems, type CounterKind, type RentalContractItem } from '@/api/rentalContracts';
+import { isBilled, isOut, openItems, type RentalContractItem } from '@/api/rentalContracts';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
+import MoveRecord from '@/components/rental-contracts/MoveRecord';
 import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
 import { feeText, formatWon } from '@/utils/format';
@@ -50,10 +51,10 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
                 <td className="px-4 py-3 text-right">{feeText(item.monoIncluded, item.monoUnitFee)}</td>
                 <td className="px-4 py-3 text-right">{feeText(item.colorIncluded, item.colorUnitFee)}</td>
                 <td className="px-4 py-3">
-                  <MoveRecord item={item} date={item.dispatchedAt} kind="start" />
+                  <MoveRecord item={item} kind="start" />
                 </td>
                 <td className="px-4 py-3">
-                  <MoveRecord item={item} date={item.returnedAt} kind="end" />
+                  <MoveRecord item={item} kind="end" />
                 </td>
                 <td className="px-4 py-3">
                   {/* 계약에서 빠진 장비의 지금 상태는 이 계약과 상관없다 */}
@@ -85,21 +86,6 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
         </table>
       </div>
     </Card>
-  );
-}
-
-// 출고·반납한 날과 그때의 카운터. 아직이면 —
-function MoveRecord({ item, date, kind }: { item: RentalContractItem; date: string | null; kind: CounterKind }) {
-  if (!date) return '—';
-  const counters = COUNTERS.flatMap((counter) => {
-    const value = item[counter[kind]];
-    return value === null ? [] : `${counter.label} ${value.toLocaleString('ko-KR')}`;
-  });
-  return (
-    <>
-      {date.slice(0, 10)}
-      {counters.length > 0 && <p className="text-xs text-slate-500">{counters.join(' · ')}</p>}
-    </>
   );
 }
 
