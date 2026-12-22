@@ -26,7 +26,7 @@ export async function createCompanyApp() {
   // 요청 제한 카운터가 테스트끼리 섞이지 않도록 요청마다 다른 클라이언트 IP를 쓴다
   const randomIp = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
 
-  function call(method: 'get' | 'post' | 'patch' | 'delete', path: string, token: string, companyId: string) {
+  function call(method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, token: string, companyId: string) {
     return request(app.getHttpServer() as App)
       [method](`/api/v1${path}`)
       .set('X-Forwarded-For', randomIp())

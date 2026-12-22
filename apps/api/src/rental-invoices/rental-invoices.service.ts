@@ -84,10 +84,17 @@ export class RentalInvoicesService {
   }
 
   async cancel(companyId: string, partnerId: string, month: string): Promise<void> {
-    const { count } = await this.prisma.rentalInvoice.deleteMany({
-      where: { companyId, partnerId, month: monthStart(month) },
+    await this.prisma.$transaction(async (tx) => {
+      // 확인하는 동안 입금이 기록되지 않게 청구서를 잠근다
+      const [invoice] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM rental_invoices
+        WHERE company_id = ${companyId}::uuid AND partner_id = ${partnerId}::uuid AND month = ${monthStart(month)}::date
+        FOR UPDATE`;
+      if (!invoice) throw new NotFoundException('확정한 청구서가 없습니다');
+      const paid = await tx.paymentAllocation.findFirst({ where: { invoiceId: invoice.id }, select: { id: true } });
+      if (paid) throw new ConflictException('입금이 기록된 청구서입니다. 입금을 먼저 취소하세요');
+      await tx.rentalInvoice.delete({ where: { id: invoice.id } });
     });
-    if (count === 0) throw new NotFoundException('확정한 청구서가 없습니다');
   }
 
   // 그 달의 거래처별 청구서를 거래처 이름순으로. 확정한 거래처는 저장한 값, 나머지는 계산한 값
