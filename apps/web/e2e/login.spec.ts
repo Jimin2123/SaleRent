@@ -82,5 +82,5 @@ test('비로그인으로 설정 화면에 가면 로그인 후 돌아온다', as
   await submitLogin(page, 'admin@example.com', 'password123');
 
   await expect(page).toHaveURL('/settings');
-  await expect(page.getByRole('heading', { name: '설정' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '설정', exact: true })).toBeVisible();
 });

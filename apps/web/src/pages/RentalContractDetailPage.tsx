@@ -9,12 +9,14 @@ import {
   contractMonths,
   isBilled,
   openItems,
+  PRORATION_METHOD_LABEL,
   type RentalContractDetail,
   type RentalContractItem,
 } from '@/api/rentalContracts';
 import ReasonForm from '@/components/assets/ReasonForm';
 import PageHeader from '@/components/layout/PageHeader';
 import ChangeFeesForm from '@/components/rental-contracts/ChangeFeesForm';
+import ChangeProrationForm from '@/components/rental-contracts/ChangeProrationForm';
 import ContractItemsTable from '@/components/rental-contracts/ContractItemsTable';
 import ExtendContractForm from '@/components/rental-contracts/ExtendContractForm';
 import FeeHistoryTable from '@/components/rental-contracts/FeeHistoryTable';
@@ -25,6 +27,7 @@ import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import InfoList from '@/components/ui/InfoList';
+import TextButton from '@/components/ui/TextButton';
 import useCurrentMember from '@/hooks/useCurrentMember';
 import useRentalContract from '@/hooks/useRentalContract';
 import { formatWon } from '@/utils/format';
@@ -36,11 +39,12 @@ type Panel =
   | { type: 'terminate' }
   | { type: 'extend' }
   | { type: 'fees' }
+  | { type: 'proration' }
   | { type: 'replace'; item: RentalContractItem }
   | { type: 'cancelDispatch'; item: RentalContractItem };
 
 // 계약 상세: 조건과 장비별 요금, 장비 출고·교체, 해지·연장·재계약·요금 변경
-// 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금 변경은 매니저 이상만
+// 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금과 계산 방식 변경은 매니저 이상만
 function ContractDetail({ id }: { id: string | undefined }) {
   const { contract, error, reload } = useRentalContract(id);
   const { isManager } = useCurrentMember();
@@ -153,6 +157,7 @@ function ContractDetail({ id }: { id: string | undefined }) {
       )}
       {panel?.type === 'extend' && <ExtendContractForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'fees' && <ChangeFeesForm contract={contract} onDone={done} onCancel={close} />}
+      {panel?.type === 'proration' && <ChangeProrationForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'replace' && (
         <ReplaceItemForm
           key={panel.item.id}
@@ -206,6 +211,17 @@ function ContractDetail({ id }: { id: string | undefined }) {
             ['결제 수단', contract.paymentMethod && PAYMENT_METHOD_LABEL[contract.paymentMethod]],
             ['결제일', contract.paymentDay && `매월 ${contract.paymentDay}일`],
             ['기본 매수 계산', ALLOWANCE_METHOD_LABEL[contract.allowanceMethod]],
+            [
+              '달 중간에 시작하거나 끝난 장비',
+              <span key="proration" className="flex items-center gap-3">
+                {PRORATION_METHOD_LABEL[contract.prorationMethod]}
+                {isActive && isManager && (
+                  <TextButton aria-label="계산 방식 변경" onClick={() => setPanel({ type: 'proration' })}>
+                    변경
+                  </TextButton>
+                )}
+              </span>,
+            ],
             ['보증금', contract.deposit && formatWon(contract.deposit)],
             ['등록일', new Date(contract.createdAt).toLocaleDateString('ko-KR')],
             ['메모', contract.memo],

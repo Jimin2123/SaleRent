@@ -6,6 +6,8 @@ import type { PartnerDetail, PaymentMethod } from '@/api/partners';
 export type RentalContractStatus = 'DRAFT' | 'ACTIVE' | 'ENDED' | 'CANCELED';
 // 기본 매수를 넘겼는지 세는 방식
 export type AllowanceMethod = 'PER_ASSET' | 'POOLED';
+// 달 중간에 시작하거나 끝난 장비를 계산하는 방식
+export type ProrationMethod = 'DAILY' | 'FULL_MONTH';
 
 interface RentalContractBase {
   id: string;
@@ -64,6 +66,7 @@ export interface RentalContractDetail extends RentalContractBase {
   paymentMethod: PaymentMethod | null;
   paymentDay: number | null;
   allowanceMethod: AllowanceMethod;
+  prorationMethod: ProrationMethod;
   deposit: number;
   memo: string | null;
   createdAt: string;
@@ -94,6 +97,16 @@ export const ALLOWANCE_METHOD_LABEL: Record<AllowanceMethod, string> = {
   PER_ASSET: '장비별',
   POOLED: '계약 합산',
 };
+
+export const PRORATION_METHOD_LABEL: Record<ProrationMethod, string> = {
+  DAILY: '날짜로 나누기',
+  FULL_MONTH: '한 달 치 받기',
+};
+
+// GET /company/billing-settings. 새 계약에 처음 채우는 값
+export interface BillingSettings {
+  prorationMethod: ProrationMethod;
+}
 
 // 오늘 (YYYY-MM-DD)
 export function today() {

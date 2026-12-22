@@ -1,25 +1,32 @@
 import { useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { shiftMonth } from '@/api/meterReadings';
-import { today } from '@/api/rentalContracts';
+import type { MeterReadingList } from '@/api/meterReadings';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
 import MeterReadingsForm from '@/components/meter-readings/MeterReadingsForm';
 import Button from '@/components/ui/Button';
+import MonthPicker from '@/components/ui/MonthPicker';
 import Pagination from '@/components/ui/Pagination';
-import useMeterReadings from '@/hooks/useMeterReadings';
+import useFetch from '@/hooks/useFetch';
+import { monthOf } from '@/utils/month';
 
 // 달·검침 여부·검색어·페이지는 주소(?month=&status=&q=&page=)에 둬서 새로고침·뒤로 가기에도 유지된다
 function MeterReadingsPage() {
   const [params, setParams] = useSearchParams();
-  const thisMonth = today().slice(0, 7);
-  const monthParam = params.get('month') ?? '';
-  const month = MONTH_PATTERN.test(monthParam) && monthParam < thisMonth ? monthParam : thisMonth;
+  const month = monthOf(params);
   const status = params.get('status') ?? '';
   const q = params.get('q') ?? '';
   const page = Number(params.get('page')) || 1;
-  const { list, error, reload } = useMeterReadings({ month, status, q, page, size: PAGE_SIZE });
+  const {
+    data: list,
+    error,
+    reload,
+  } = useFetch<MeterReadingList>(
+    '/meter-readings',
+    { month, status, q, page, size: PAGE_SIZE },
+    '검침 목록을 불러오지 못했습니다',
+  );
 
   // 바꾼 조건만 반영하고 페이지는 처음으로 돌린다
   const update = (changes: Record<string, string>) => {
@@ -49,27 +56,12 @@ function MeterReadingsPage() {
     update({ q: String(new FormData(e.currentTarget).get('q') ?? '').trim() });
   };
 
-  const [year, monthNo] = month.split('-').map(Number);
-
   return (
     <div className="space-y-4">
       <PageHeader title="검침" description="달마다 장비의 카운터를 넣으면 사용 매수를 계산해요" />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" aria-label="이전 달" onClick={() => update({ month: shiftMonth(month, -1) })}>
-          ‹
-        </Button>
-        <h2 className="min-w-28 text-center text-base font-bold text-slate-900">
-          {year}년 {monthNo}월
-        </h2>
-        <Button
-          variant="outline"
-          aria-label="다음 달"
-          disabled={month === thisMonth}
-          onClick={() => update({ month: shiftMonth(month, 1) })}
-        >
-          ›
-        </Button>
+        <MonthPicker month={month} onChange={(next) => update({ month: next })} />
         {list && list.targetCount > 0 && (
           <p className="px-2 text-sm text-slate-500">
             {list.targetCount}대 중 {list.readCount}대 검침
@@ -130,7 +122,6 @@ function MeterReadingsPage() {
   );
 }
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PAGE_SIZE = 50;
 
 export default MeterReadingsPage;
