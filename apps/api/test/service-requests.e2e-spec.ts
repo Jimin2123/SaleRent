@@ -120,6 +120,12 @@ describe('AS 접수 (e2e)', () => {
         .send('patch', `/service-requests/${request.id}`, { assigneeMemberId: staff.id, symptom: '줄 생김' })
         .expect(200);
     });
+
+    it('AS를 접수한 장비는 출고를 취소할 수 없다', async () => {
+      const s = await setup();
+      await s.received({ rentalItemId: s.item1.id });
+      await s.move(`/items/${s.item1.id}/cancel-dispatch`, {}).expect(400);
+    });
   });
 
   describe('처리', () => {
