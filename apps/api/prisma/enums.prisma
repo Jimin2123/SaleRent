@@ -145,3 +145,20 @@ enum PaymentMethod {
 
   @@map("payment_method")
 }
+
+enum RentalContractStatus {
+  DRAFT // 작성 중: 자유롭게 고칠 수 있고 자산 상태에 영향 없음
+  ACTIVE // 진행 중: 장비를 출고함
+  ENDED // 종료 (만기·해지)
+  CANCELED // 작성 중에 취소
+
+  @@map("rental_contract_status")
+}
+
+// 기본 매수를 넘겼는지 세는 방식. 업체·계약마다 달라 계약에서 고른다
+enum AllowanceMethod {
+  PER_ASSET // 장비별: 장비마다 자기 기본 매수와 비교
+  POOLED // 계약 합산: 장비들의 기본 매수 합계와 인쇄 매수 합계를 비교
+
+  @@map("allowance_method")
+}

@@ -15,9 +15,10 @@ model PartnerSite {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  companyId String  @map("company_id") @db.Uuid
-  partnerId String  @map("partner_id") @db.Uuid
-  partner   Partner @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_partner_sites_partner")
+  companyId   String               @map("company_id") @db.Uuid
+  partnerId   String               @map("partner_id") @db.Uuid
+  partner     Partner              @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_partner_sites_partner")
+  rentalItems RentalContractItem[]
 
   // 복합 FK 대상 (렌탈 계약·AS의 장소가 그 문서 거래처의 장소인지 보장)
   @@unique([id, partnerId], map: "uk_partner_sites_id_partner")
