@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { Roles } from '../decorators/roles.decorator.js';
@@ -7,9 +7,10 @@ import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { PaymentItem, PaymentList } from '../interfaces/payment.interface.js';
 import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { ListPaymentsDto } from './dto/list-payments.dto.js';
+import { PaymentAllocationsDto } from './dto/payment-allocations.dto.js';
 import { PaymentsService } from './payments.service.js';
 
-// 거래처에게 받은 돈. 조회와 기록은 회사 멤버 누구나, 취소는 매니저 이상
+// 거래처에게 받은 돈. 조회와 기록, 어느 청구서에 쓸지 바꾸는 일은 회사 멤버 누구나, 취소는 매니저 이상
 @UseGuards(CompanyGuard)
 @Controller('payments')
 export class PaymentsController {
@@ -23,6 +24,16 @@ export class PaymentsController {
   @Get()
   list(@CurrentMember() member: AuthMember, @Query() query: ListPaymentsDto): Promise<PaymentList> {
     return this.payments.list(member.companyId, query);
+  }
+
+  // 어느 청구서에 쓸지 통째로 바꾼다
+  @Put(':id/allocations')
+  reallocate(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PaymentAllocationsDto,
+  ): Promise<PaymentItem> {
+    return this.payments.reallocate(member.companyId, id, dto);
   }
 
   @Roles('MANAGER')

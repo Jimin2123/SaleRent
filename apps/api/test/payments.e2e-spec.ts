@@ -148,6 +148,41 @@ describe('입금 (e2e)', () => {
     expect(used(await s.paid(partnerId, 100000))).toEqual([[invoiceId, 100000]]);
   });
 
+  it('남은 돈을 다음 청구서에 쓰고, 쓴 청구서를 바꿀 수 있다', async () => {
+    const s = await setup();
+    const partnerId = await s.newPartner('가나상사');
+    const november = await s.newInvoice(partnerId, '2026-11', 100000);
+    const payment = await s.paid(partnerId, 150000);
+    const december = await s.newInvoice(partnerId, '2026-12', 100000);
+    const path = `/payments/${payment.id}/allocations`;
+    const staff = await t.newMember(s.companyId, 'STAFF');
+    const reallocate = (amounts: [string, number][]) =>
+      s.send('put', path, { allocations: amounts.map(([invoiceId, amount]) => ({ invoiceId, amount })) }, staff);
+
+    const moved = [
+      [november, 100000],
+      [december, 50000],
+    ] as [string, number][];
+    const res = await reallocate(moved).expect(200);
+    expect(used(res.body as PaymentItem)).toEqual(moved);
+    expect(res.body).toMatchObject({ unusedAmount: 0 });
+
+    // 거절되면 앞에 쓴 내역이 그대로 남는다
+    await reallocate([[november, 100001]]).expect(409);
+    await reallocate([
+      [november, 100000],
+      [december, 50001],
+    ]).expect(400);
+    await s.send('put', path, {}).expect(400);
+    expect(used((await s.list()).items[0])).toEqual(moved);
+
+    expect((await reallocate([]).expect(200)).body).toMatchObject({ allocations: [], unusedAmount: 150000 });
+    const other = await t.newCompany();
+    await call('put', path, other.token, other.companyId).send({ allocations: [] }).expect(404);
+    await s.send('post', `/payments/${payment.id}/cancel`, {}).expect(200);
+    await reallocate(moved).expect(409);
+  });
+
   it('받은 계좌를 남기고, 사용 중지한 계좌는 고를 수 없다', async () => {
     const s = await setup();
     const partnerId = await s.newPartner('가나상사');
