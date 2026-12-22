@@ -3,19 +3,23 @@ import { Link, useParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
+import { inspectionCycleLabel } from '@/api/inspections';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
 import {
   ALLOWANCE_METHOD_LABEL,
   contractMonths,
   isBilled,
+  isOut,
   openItems,
   PRORATION_METHOD_LABEL,
   type RentalContractDetail,
   type RentalContractItem,
 } from '@/api/rentalContracts';
 import ReasonForm from '@/components/assets/ReasonForm';
+import ContractInspections from '@/components/inspections/ContractInspections';
 import PageHeader from '@/components/layout/PageHeader';
 import ChangeFeesForm from '@/components/rental-contracts/ChangeFeesForm';
+import ChangeInspectionForm from '@/components/rental-contracts/ChangeInspectionForm';
 import ChangeProrationForm from '@/components/rental-contracts/ChangeProrationForm';
 import ContractItemsTable from '@/components/rental-contracts/ContractItemsTable';
 import ExtendContractForm from '@/components/rental-contracts/ExtendContractForm';
@@ -39,10 +43,11 @@ type Panel =
   | { type: 'extend' }
   | { type: 'fees' }
   | { type: 'proration' }
+  | { type: 'inspection' }
   | { type: 'cancelDispatch'; item: RentalContractItem };
 
 // 계약 상세: 조건과 장비별 요금, 장비 출고, 해지·연장·재계약·요금 변경
-// 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금과 계산 방식 변경은 매니저 이상만
+// 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금·계산 방식·점검 주기 변경은 매니저 이상만
 function ContractDetail({ id }: { id: string | undefined }) {
   const { contract, error, reload } = useRentalContract(id);
   const { isManager } = useCurrentMember();
@@ -156,6 +161,7 @@ function ContractDetail({ id }: { id: string | undefined }) {
       {panel?.type === 'extend' && <ExtendContractForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'fees' && <ChangeFeesForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'proration' && <ChangeProrationForm contract={contract} onDone={done} onCancel={close} />}
+      {panel?.type === 'inspection' && <ChangeInspectionForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'cancelDispatch' && (
         <ReasonForm
           key={panel.item.id}
@@ -211,6 +217,17 @@ function ContractDetail({ id }: { id: string | undefined }) {
                 )}
               </span>,
             ],
+            [
+              '정기점검',
+              <span key="inspection" className="flex items-center gap-3">
+                {inspectionCycleLabel(contract.inspectionMonths, contract.inspectionDay)}
+                {isActive && isManager && (
+                  <TextButton aria-label="점검 주기 변경" onClick={() => setPanel({ type: 'inspection' })}>
+                    변경
+                  </TextButton>
+                )}
+              </span>,
+            ],
             ['보증금', contract.deposit && formatWon(contract.deposit)],
             ['등록일', new Date(contract.createdAt).toLocaleDateString('ko-KR')],
             ['메모', contract.memo],
@@ -227,6 +244,13 @@ function ContractDetail({ id }: { id: string | undefined }) {
         onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
       />
       <FeeHistoryTable items={contract.items} />
+      {/* 출고한 적이 있는 계약만. 주기나 나가 있는 장비가 바뀌면 다음 점검일을 다시 불러온다 */}
+      {contract.items.some((item) => item.dispatchedAt) && (
+        <ContractInspections
+          key={`${contract.inspectionMonths} ${contract.inspectionDay} ${contract.items.filter(isOut).length}`}
+          contractId={contract.id}
+        />
+      )}
     </div>
   );
 }

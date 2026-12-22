@@ -9,6 +9,7 @@ import AssetEditPage from '@/pages/AssetEditPage';
 import AssetNewPage from '@/pages/AssetNewPage';
 import AssetsPage from '@/pages/AssetsPage';
 import HomePage from '@/pages/HomePage';
+import InspectionsPage from '@/pages/InspectionsPage';
 import InvitePage from '@/pages/InvitePage';
 import LoginPage from '@/pages/LoginPage';
 import MembersPage from '@/pages/MembersPage';
@@ -80,6 +81,7 @@ export const router = createBrowserRouter([
               { path: 'service-requests/new', Component: ServiceRequestNewPage },
               { path: 'service-requests/:id', Component: ServiceRequestDetailPage },
               { path: 'service-requests/:id/edit', Component: ServiceRequestEditPage },
+              { path: 'inspections', Component: InspectionsPage },
               { path: 'meter-readings', Component: MeterReadingsPage },
               { path: 'rental-invoices', Component: RentalInvoicesPage },
               { path: 'rental-invoices/:partnerId', Component: RentalInvoiceDetailPage },

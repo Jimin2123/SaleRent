@@ -52,7 +52,7 @@ export interface ServiceRequestList {
   size: number;
 }
 
-export interface ServiceVisit {
+interface ServiceVisit {
   id: string;
   visitedOn: string;
   work: string;
