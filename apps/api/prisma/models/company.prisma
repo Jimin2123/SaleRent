@@ -20,6 +20,8 @@ model Company {
 
   // 새 계약에 복사하는 기본값. 청구는 계약 값만 봄
   prorationMethod ProrationMethod @default(DAILY) @map("proration_method")
+  // 청구서를 확정할 때 결제 기한을 정하는 기준. 이미 확정한 청구서는 바뀌지 않음
+  paymentDueMonth PaymentDueMonth @default(NEXT_MONTH) @map("payment_due_month")
 
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)

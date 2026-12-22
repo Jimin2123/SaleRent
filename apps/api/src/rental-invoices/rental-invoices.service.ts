@@ -9,7 +9,7 @@ import type {
 } from '../interfaces/rental-invoice.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { currentMonth, monthStart, nextMonthStart, shiftMonth } from '../utils/rental-fee.util.js';
-import { calculateInvoice, groupBy } from '../utils/rental-invoice.util.js';
+import { calculateInvoice, groupBy, invoiceDueDate } from '../utils/rental-invoice.util.js';
 import { ConfirmInvoicesDto } from './dto/confirm-invoices.dto.js';
 import { ListRentalInvoicesDto } from './dto/list-rental-invoices.dto.js';
 
@@ -68,11 +68,12 @@ export class RentalInvoicesService {
         }
       }
       await tx.rentalInvoice.createMany({
-        data: invoices.map(({ partner, contracts, supplyAmount, vatAmount, totalAmount }) => ({
+        data: invoices.map(({ partner, contracts, dueDate, supplyAmount, vatAmount, totalAmount }) => ({
           companyId,
           actorMemberId,
           partnerId: partner.id,
           month: monthStart(dto.month),
+          dueDate,
           supplyAmount,
           vatAmount,
           totalAmount,
@@ -119,18 +120,27 @@ export class RentalInvoicesService {
         feeChanges: { where: { effectiveMonth: { lte: start } } },
       },
     });
-    const drafts = groupBy(items, (item) => item.partnerId).map((lines) => ({
-      month,
-      partner: lines[0].contract.partner,
-      status: 'DRAFT' as const,
-      confirmedAt: null,
-      ...calculateInvoice(month, lines),
-    }));
+    const { paymentDueMonth } = await db.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { paymentDueMonth: true },
+    });
+    const drafts = groupBy(items, (item) => item.partnerId).map((lines) => {
+      const calculated = calculateInvoice(month, lines);
+      return {
+        month,
+        partner: lines[0].contract.partner,
+        status: 'DRAFT' as const,
+        confirmedAt: null,
+        dueDate: invoiceDueDate(month, calculated.contracts, paymentDueMonth),
+        ...calculated,
+      };
+    });
     const confirmed = saved.map((invoice) => ({
       month,
       partner: invoice.partner,
       status: 'CONFIRMED' as const,
       confirmedAt: invoice.confirmedAt,
+      dueDate: invoice.dueDate,
       supplyAmount: invoice.supplyAmount,
       vatAmount: invoice.vatAmount,
       totalAmount: invoice.totalAmount,

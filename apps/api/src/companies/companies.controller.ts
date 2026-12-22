@@ -6,7 +6,7 @@ import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { BillingSettings } from '../interfaces/rental-invoice.interface.js';
 import { CompaniesService } from './companies.service.js';
-import { ProrationMethodDto } from './dto/proration-method.dto.js';
+import { UpdateBillingSettingsDto } from './dto/update-billing-settings.dto.js';
 
 // 지금 회사(X-Company-Id)의 설정. 조회는 회사 멤버 누구나, 변경은 매니저 이상
 @UseGuards(CompanyGuard)
@@ -23,7 +23,7 @@ export class CompaniesController {
   @Patch('billing-settings')
   updateBillingSettings(
     @CurrentMember() member: AuthMember,
-    @Body() dto: ProrationMethodDto,
+    @Body() dto: UpdateBillingSettingsDto,
   ): Promise<BillingSettings> {
     return this.companies.updateBillingSettings(member.companyId, dto);
   }
