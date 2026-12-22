@@ -22,6 +22,10 @@ import ProductEditPage from '@/pages/ProductEditPage';
 import ProductNewPage from '@/pages/ProductNewPage';
 import ProductsPage from '@/pages/ProductsPage';
 import RegisterPage from '@/pages/RegisterPage';
+import RentalContractDetailPage from '@/pages/RentalContractDetailPage';
+import RentalContractEditPage from '@/pages/RentalContractEditPage';
+import RentalContractNewPage from '@/pages/RentalContractNewPage';
+import RentalContractsPage from '@/pages/RentalContractsPage';
 import SettingsPage from '@/pages/SettingsPage';
 import SocialCallbackPage from '@/pages/SocialCallbackPage';
 import StockDetailPage from '@/pages/StockDetailPage';
@@ -59,6 +63,10 @@ export const router = createBrowserRouter([
               { path: 'partners/new', Component: PartnerNewPage },
               { path: 'partners/:id', Component: PartnerDetailPage },
               { path: 'partners/:id/edit', Component: PartnerEditPage },
+              { path: 'rental-contracts', Component: RentalContractsPage },
+              { path: 'rental-contracts/new', Component: RentalContractNewPage },
+              { path: 'rental-contracts/:id', Component: RentalContractDetailPage },
+              { path: 'rental-contracts/:id/edit', Component: RentalContractEditPage },
               { path: 'products', Component: ProductsPage },
               { path: 'products/new', Component: ProductNewPage },
               { path: 'products/categories', Component: ProductCategoriesPage },

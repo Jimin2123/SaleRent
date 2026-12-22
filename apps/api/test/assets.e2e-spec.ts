@@ -159,6 +159,28 @@ describe('자산 (e2e)', () => {
       expect(byStatus.body).toMatchObject({ total: 1, items: [{ assetNo: 'AS-00002' }] });
     });
 
+    it('rentable이면 렌탈 품목의 자산만, 판매·폐기한 것은 빼고 보인다', async () => {
+      const { token, companyId, categoryId, productId } = await setup();
+      const saleOnly = await call('post', '/products', token, companyId)
+        .send({
+          name: '판매용 프린터',
+          categoryId,
+          productType: 'EQUIPMENT',
+          trackingType: 'SERIAL',
+          unit: 'DEVICE',
+          isSellable: true,
+        })
+        .expect(201);
+      const rentable = await createAsset(token, companyId, { productId });
+      const disposed = await createAsset(token, companyId, { productId });
+      await createAsset(token, companyId, { productId: (saleOnly.body as { id: string }).id });
+      await t.prisma.asset.update({ where: { id: disposed.id }, data: { status: 'DISPOSED' } });
+
+      const res = await call('get', '/assets?rentable=true&q=AS', token, companyId).expect(200);
+      expect(res.body).toMatchObject({ total: 1, items: [{ id: rentable.id }] });
+      await call('get', '/assets?rentable=false', token, companyId).expect(400);
+    });
+
     it('보낸 항목만 바꾸고, 비울 수 있는 값은 null로 비운다', async () => {
       const { token, companyId, productId } = await setup();
       const asset = await createAsset(token, companyId, {
