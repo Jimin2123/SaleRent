@@ -314,3 +314,11 @@ test('장비 상세에서 그 장비의 지난 AS를 본다', async ({ page }) =
   expect(query?.get('assetId')).toBe('asset-1');
   expect(query?.has('status')).toBe(false);
 });
+
+test('계약에서 넘어오면 그 장비가 골라져 있고, 그사이 회수한 장비면 다시 고르게 한다', async ({ page }) => {
+  await open(page, '/service-requests/new?partnerId=partner-1&rentalItemId=item-2');
+  await expect(page.getByRole('radio', { name: /AS-00002/ })).toBeChecked();
+  await page.goto('/service-requests/new?partnerId=partner-1&rentalItemId=item-7');
+  await page.getByRole('button', { name: '접수', exact: true }).click();
+  await expect(page.getByText('고장 난 장비를 고르세요')).toBeVisible();
+});

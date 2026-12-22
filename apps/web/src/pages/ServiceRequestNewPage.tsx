@@ -9,7 +9,7 @@ import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
 import usePartner from '@/hooks/usePartner';
 
-// AS 접수. 거래처는 주소(?partnerId=)에 둔다
+// AS 접수. 거래처와 미리 고를 장비는 주소(?partnerId=&rentalItemId=)에 둔다
 function ServiceRequestNewPage() {
   const [params, setParams] = useSearchParams();
   const partnerId = params.get('partnerId');
@@ -18,7 +18,12 @@ function ServiceRequestNewPage() {
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader title="AS 접수" />
       {partnerId ? (
-        <PartnerServiceRequest key={partnerId} partnerId={partnerId} onChangePartner={() => setParams({})} />
+        <PartnerServiceRequest
+          key={partnerId}
+          partnerId={partnerId}
+          rentalItemId={params.get('rentalItemId') ?? undefined}
+          onChangePartner={() => setParams({})}
+        />
       ) : (
         <Card>
           <SearchPicker<{ id: string; name: string }>
@@ -36,7 +41,13 @@ function ServiceRequestNewPage() {
   );
 }
 
-function PartnerServiceRequest({ partnerId, onChangePartner }: { partnerId: string; onChangePartner: () => void }) {
+interface PartnerServiceRequestProps {
+  partnerId: string;
+  rentalItemId?: string;
+  onChangePartner: () => void;
+}
+
+function PartnerServiceRequest({ partnerId, rentalItemId, onChangePartner }: PartnerServiceRequestProps) {
   const { partner, error } = usePartner(partnerId);
   const navigate = useNavigate();
 
@@ -61,6 +72,7 @@ function PartnerServiceRequest({ partnerId, onChangePartner }: { partnerId: stri
           </TextButton>
         </p>
       }
+      defaultItemId={rentalItemId}
       submitLabel="접수"
       cancelTo="/service-requests"
       onSubmit={async (input) => {
