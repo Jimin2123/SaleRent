@@ -76,6 +76,10 @@ export class AssetsService {
       companyId,
       productId: query.productId,
       status: query.status,
+      ...(query.rentable && {
+        product: { isRentable: true },
+        NOT: { status: { in: ['SOLD' as const, 'DISPOSED' as const] } },
+      }),
       ...(query.q && {
         OR: [
           { assetNo: { contains: query.q, mode: 'insensitive' as const } },
