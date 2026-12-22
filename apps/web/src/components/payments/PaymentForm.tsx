@@ -72,7 +72,7 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
         memo: String(form.get('memo') ?? '').trim() || null,
         allocations: result.allocations,
       });
-      navigate('/payments');
+      navigate(`/payments?tab=history&month=${receivedOn.slice(0, 7)}`);
     } catch (err) {
       setRequestError(apiErrorMessage(err, '입력한 내용을 다시 확인하세요'));
       setSubmitting(false);

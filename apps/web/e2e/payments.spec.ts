@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import { ACCESS_TOKEN, json, mockApi, type ApiHandlers } from './mockApi.ts';
+import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
 const RECEIVABLE = {
   partner: { id: 'partner-1', name: '서윤치과' },
@@ -50,6 +50,29 @@ const ACCOUNT = {
   isPrimary: true,
   isActive: true,
 };
+
+const PAYMENT = {
+  id: 'pay-1',
+  receivedOn: '2026-12-05T00:00:00.000Z',
+  amount: 150000,
+  method: 'BANK_TRANSFER',
+  memo: '대표 이름으로 입금',
+  canceledAt: null,
+  partner: RECEIVABLE.partner,
+  bankAccount: { id: 'account-1', bankName: '국민은행', accountNumber: '123-45', alias: null },
+  actorMember: { id: 'member-1', user: { name: '이직원' } },
+  canceledByMember: null,
+  allocations: [{ invoiceId: 'inv-10', month: '2026-10-01T00:00:00.000Z', amount: 100000 }],
+  unusedAmount: 50000,
+};
+const CANCELED = {
+  ...PAYMENT,
+  canceledAt: '2026-12-20T03:00:00.000Z',
+  canceledByMember: { id: 'member-2', user: { name: '홍길동' } },
+  allocations: [],
+  unusedAmount: 0,
+};
+const paymentsOf = (items: unknown[]) => json({ items, total: items.length, page: 1, size: 50 });
 
 // 2026년 12월 22일에 화면을 연다
 async function open(page: Page, path: string, handlers: ApiHandlers = {}) {
@@ -112,7 +135,7 @@ test('금액을 넣으면 오래된 청구서부터 채워 보여 주고, 그대
   await expect(page.getByRole('status')).toContainText('남는 돈 30,000원');
   await page.getByLabel('메모').fill('두 달 치');
   await page.getByRole('button', { name: '저장' }).click();
-  await expect(page).toHaveURL('/payments');
+  await expect(page).toHaveURL('/payments?tab=history&month=2026-12');
   expect(body).toEqual({
     partnerId: 'partner-1',
     receivedOn: '2026-12-22',
@@ -173,4 +196,44 @@ test('거래처를 찾아 고르고, 받을 청구서가 없어도 기록할 수
   await expect(page.getByText('받을 청구서가 없어요')).toBeVisible();
   await page.getByRole('button', { name: '거래처 바꾸기' }).click();
   await expect(page.getByLabel('거래처')).toBeVisible();
+});
+
+test('달마다 입금 내역을 보고, 잘못 기록한 입금을 취소한다', async ({ page }) => {
+  let canceled = false;
+  const queries: URLSearchParams[] = [];
+  await open(page, '/payments', {
+    'GET /payments': (route: Route) => {
+      queries.push(new URL(route.request().url()).searchParams);
+      return paymentsOf([canceled ? CANCELED : PAYMENT])(route);
+    },
+    'POST /payments/pay-1/cancel': (route: Route) => {
+      canceled = true;
+      return json(CANCELED)(route);
+    },
+  });
+  await page.getByRole('tab', { name: '입금 내역' }).click();
+  const row = page.getByRole('row', { name: /서윤치과/ });
+  await expect(row).toContainText('2026-12-05');
+  await expect(row).toContainText('계좌이체국민은행 123-452026년 10월 100,000원남은 돈 50,000원이직원');
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await row.getByRole('button', { name: '서윤치과 150,000원 입금 취소' }).click();
+  expect(canceled).toBe(false);
+  page.once('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: '서윤치과 150,000원 입금 취소' }).click();
+  await expect(row).toContainText('2026. 12. 20. 홍길동 취소');
+  await expect(row.getByRole('button')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '이전 달' }).click();
+  await expect.poll(() => queries.at(-1)?.get('month')).toBe('2026-11');
+  await expect(page).toHaveURL('/payments?tab=history&month=2026-11');
+});
+
+test('직원에게는 입금 취소가 보이지 않는다', async ({ page }) => {
+  await open(page, '/payments?tab=history', {
+    'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }),
+    'GET /payments': paymentsOf([PAYMENT]),
+  });
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /입금 취소/ })).toHaveCount(0);
 });

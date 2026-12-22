@@ -1,5 +1,6 @@
 // 미수·입금 API 응답 타입
 
+import type { PaymentMethod } from '@/api/partners';
 import { parseAmount } from '@/api/rentalContracts';
 import { formatWon } from '@/utils/format';
 
@@ -75,4 +76,31 @@ export function readAllocations(amount: number, invoices: AllocatableInvoice[], 
   }
   const unusedAmount = amount - allocations.reduce((sum, allocation) => sum + allocation.amount, 0);
   return { allocations, errors, unusedAmount, isValid: Object.keys(errors).length === 0 && unusedAmount >= 0 };
+}
+
+type Actor = { id: string; user: { name: string } };
+
+// GET /payments 항목. 거래처에게 받은 돈 한 번
+export interface Payment {
+  id: string;
+  receivedOn: string;
+  amount: number;
+  method: PaymentMethod;
+  memo: string | null;
+  canceledAt: string | null;
+  partner: { id: string; name: string };
+  bankAccount: { id: string; bankName: string; accountNumber: string; alias: string | null } | null;
+  actorMember: Actor;
+  canceledByMember: Actor | null;
+  // 청구한 달이 오래된 순
+  allocations: { invoiceId: string; month: string; amount: number }[];
+  // 청구서에 쓰지 않고 남은 돈. 취소했으면 0
+  unusedAmount: number;
+}
+
+export interface PaymentList {
+  items: Payment[];
+  total: number;
+  page: number;
+  size: number;
 }
