@@ -249,6 +249,21 @@ export function openItems(items: RentalContractItem[]) {
   return items.filter((item) => !item.terminatedAt && !items.some((other) => other.replacesId === item.id));
 }
 
+// 출고·반납 칸에 필요한 값만. 계약의 장비 줄과 AS의 고장 난 장비가 함께 쓴다
+export type MoveItem = Pick<
+  RentalContractItem,
+  | 'id'
+  | 'monoIncluded'
+  | 'colorIncluded'
+  | 'dispatchedAt'
+  | 'monoStart'
+  | 'colorStart'
+  | 'returnedAt'
+  | 'monoEnd'
+  | 'colorEnd'
+> &
+  Partial<Pick<RentalContractItem, 'carryOver'>>;
+
 export const COUNTERS = [
   { color: 'mono', label: '흑백', included: 'monoIncluded', start: 'monoStart', end: 'monoEnd' },
   { color: 'color', label: '컬러', included: 'colorIncluded', start: 'colorStart', end: 'colorEnd' },
@@ -258,12 +273,12 @@ export const COUNTERS = [
 export type CounterKind = 'start' | 'end';
 
 // 이 장비에서 검침하는 색만. 이전 계약에서 넘어올 장비면 그 계약에서 검침하던 색도 넣는다
-export function meteredCounters(item: RentalContractItem) {
+export function meteredCounters(item: MoveItem) {
   return COUNTERS.filter((counter) => item[counter.included] !== null || item.carryOver?.[counter.start] != null);
 }
 
 // 새로 읽은 카운터가 이보다 작을 수 없는 값(앞선 출고 카운터). 처음 나가는 장비면 null
-export function previousCounter(item: RentalContractItem, kind: CounterKind, start: 'monoStart' | 'colorStart') {
+export function previousCounter(item: MoveItem, kind: CounterKind, start: 'monoStart' | 'colorStart') {
   return kind === 'end' ? item[start] : (item.carryOver?.[start] ?? null);
 }
 
@@ -272,12 +287,7 @@ export function counterFieldName(itemId: string, kind: CounterKind, color: 'mono
 }
 
 // 폼에서 이 장비의 카운터를 읽는다. 잘못 넣은 칸은 errors에 칸 이름별로 담는다 (API와 같은 규칙)
-export function readCounters(
-  form: FormData,
-  item: RentalContractItem,
-  kind: CounterKind,
-  errors: Record<string, string>,
-) {
+export function readCounters(form: FormData, item: MoveItem, kind: CounterKind, errors: Record<string, string>) {
   const values: { mono?: number; color?: number } = {};
   for (const counter of meteredCounters(item)) {
     const name = counterFieldName(item.id, kind, counter.color);
@@ -294,7 +304,7 @@ export function readCounters(
 
 // 출고일·반납일 칸의 오류. 없으면 undefined
 // after를 주면 그 장비가 마지막으로 나가거나 돌아온 날보다 빠를 수 없다
-export function moveDateError(date: string, after: RentalContractItem[] = []) {
+export function moveDateError(date: string, after: MoveItem[] = []) {
   if (!date) return '날짜를 입력하세요';
   if (date > today()) return '앞으로의 날짜는 넣을 수 없어요';
   if (after.some((item) => item.returnedAt && date < item.returnedAt.slice(0, 10))) return '반납일보다 빠를 수 없어요';

@@ -4,7 +4,8 @@ import type { Asset } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { productLabel } from '@/api/products';
-import { moveDateError, readCounters, today, type RentalContractItem } from '@/api/rentalContracts';
+import { moveDateError, readCounters, today } from '@/api/rentalContracts';
+import type { ServiceDetailItem } from '@/api/serviceRequests';
 import SearchPicker from '@/components/form/SearchPicker';
 import TextField from '@/components/form/TextField';
 import CounterFields from '@/components/rental-contracts/CounterFields';
@@ -12,16 +13,16 @@ import Button from '@/components/ui/Button';
 import TextButton from '@/components/ui/TextButton';
 
 interface ReplaceItemFormProps {
-  contractId: string;
-  // 돌아오는 장비의 줄. 이미 반납한 장비면 새 장비만 내보낸다
-  item: RentalContractItem;
+  requestId: string;
+  // 고장 난 장비. 이미 회수했으면 새 장비만 내보낸다
+  item: ServiceDetailItem;
   onDone: () => void;
   onCancel: () => void;
 }
 
 // 교체: 쓰던 장비를 돌려받고 대기 중인 다른 장비를 같은 장소와 요금으로 내보낸다
-// 대체 장비 출고: 먼저 반납한 장비 대신 나중에 내보낸다
-function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemFormProps) {
+// 대체 장비 출고: 먼저 회수한 장비 대신 나중에 내보낸다. 계약의 장비도 함께 바뀐다
+function ReplaceItemForm({ requestId, item, onDone, onCancel }: ReplaceItemFormProps) {
   const isReturned = item.returnedAt !== null;
   const title = isReturned ? '대체 장비 출고' : '교체';
   const [asset, setAsset] = useState<Asset | null>(null);
@@ -45,12 +46,11 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
     setRequestError('');
     setSubmitting(true);
     try {
-      await api.post(`/rental-contracts/${contractId}/items/${item.id}/replace`, {
+      await api.post(`/service-requests/${requestId}/replace`, {
         date,
         assetId: asset.id,
         returned,
         dispatched,
-        reason: String(form.get('reason') ?? '').trim() || undefined,
       });
       onDone();
     } catch (err) {
@@ -74,10 +74,8 @@ function ReplaceItemForm({ contractId, item, onDone, onCancel }: ReplaceItemForm
           defaultValue={today()}
           max={today()}
           error={errors.date}
-          // 아래쪽 표에서 열어도 창이 보이도록 옮겨 간다
           autoFocus
         />
-        <TextField label="사유" name="reason" placeholder="선택, 예: 정착기 고장" maxLength={200} />
       </div>
       <div className="grid items-start gap-3 md:grid-cols-2">
         {!isReturned && (

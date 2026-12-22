@@ -20,6 +20,8 @@ interface ServiceRequestFormProps {
   partner: ReactNode;
   // 주면 수정, 없으면 접수
   initial?: ServiceRequestDetail;
+  // 접수할 때 미리 고를 장비
+  defaultItemId?: string;
   submitLabel: string;
   cancelTo: string;
   onSubmit: (input: ServiceRequestInput) => Promise<void>;
@@ -27,13 +29,15 @@ interface ServiceRequestFormProps {
 
 // AS 접수·수정 폼. 필수는 장비와 증상뿐이고, 담당과 방문 예정일은 나중에 정해도 된다
 function ServiceRequestForm(props: ServiceRequestFormProps) {
-  const { partnerId, partner, initial, submitLabel, cancelTo, onSubmit } = props;
+  const { partnerId, partner, initial, defaultItemId, submitLabel, cancelTo, onSubmit } = props;
   const { data: rentedItems, error: loadError } = useFetch<RentedItem[]>(
     '/service-requests/rented-items',
     { partnerId },
     '거래처의 장비를 불러오지 못했습니다',
   );
-  const [itemId, setItemId] = useState<string | null>(initial ? (initial.rentalItem?.id ?? '') : null);
+  const [itemId, setItemId] = useState<string | null>(
+    initial ? (initial.rentalItem?.id ?? '') : (defaultItemId ?? null),
+  );
   // 담당은 재직 중인 사람만 고른다. 지금 담당은 목록에 없어도(퇴사, 목록을 아직 못 받음) 선택지에 남겨 둔다
   const [assigneeId, setAssigneeId] = useState(initial?.assigneeMember?.id ?? '');
   const members = useMembers().filter((m) => m.status === 'ACTIVE');
@@ -57,13 +61,16 @@ function ServiceRequestForm(props: ServiceRequestFormProps) {
   const items =
     current && !rentedItems.some((item) => item.id === current.id) ? [current, ...rentedItems] : rentedItems;
 
+  // 그사이 회수해서 목록에 없는 장비면 고르지 않은 것으로 본다
+  const selectedId = itemId && !items.some((item) => item.id === itemId) ? null : itemId;
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const field = (name: string) => String(form.get(name) ?? '').trim();
     const symptom = field('symptom');
     const found = {
-      item: itemId === null ? '고장 난 장비를 고르세요' : undefined,
+      item: selectedId === null ? '고장 난 장비를 고르세요' : undefined,
       symptom: symptom ? undefined : '증상을 입력하세요',
     };
     setErrors(found);
@@ -73,7 +80,7 @@ function ServiceRequestForm(props: ServiceRequestFormProps) {
     setSubmitting(true);
     try {
       await onSubmit({
-        rentalItemId: itemId || null,
+        rentalItemId: selectedId || null,
         symptom,
         contactName: field('contactName') || null,
         contactPhone: field('contactPhone') || null,
@@ -92,7 +99,7 @@ function ServiceRequestForm(props: ServiceRequestFormProps) {
       <Card>
         <FormSection title="고장 내용" description="어느 장비가 어떻게 고장 났는지">
           {partner}
-          <RentedItemPicker items={items} value={itemId} onChange={setItemId} error={errors.item} />
+          <RentedItemPicker items={items} value={selectedId} onChange={setItemId} error={errors.item} />
           <label className="block space-y-2">
             <span className="block text-sm leading-none font-medium text-slate-950">
               증상 <span className="text-red-500">*</span>

@@ -1,22 +1,23 @@
 import { Link } from 'react-router';
 
 import { productLabel } from '@/api/products';
-import { COUNTERS, isBilled, isOut, openItems, type CounterKind, type RentalContractItem } from '@/api/rentalContracts';
+import { isBilled, isOut, openItems, type RentalContractItem } from '@/api/rentalContracts';
 import AssetStatusBadge from '@/components/assets/AssetStatusBadge';
+import MoveRecord from '@/components/rental-contracts/MoveRecord';
 import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
 import { feeText, formatWon } from '@/utils/format';
 
 interface ContractItemsTableProps {
   items: RentalContractItem[];
-  // 나가 있는 장비의 교체와 반납한 장비의 대체 출고. 없으면 보여 주지 않는다
-  onReplace?: (item: RentalContractItem) => void;
+  // 교체와 회수는 AS에서 한다. 진행 중인 계약이면 거래처 id를 줘서 AS로 가는 링크를 보여 준다
+  servicePartnerId?: string;
   // 없으면 출고 취소를 보여 주지 않는다
   onCancelDispatch?: (item: RentalContractItem) => void;
 }
 
 // 계약 장비 표. 장비마다 요금과 출고·반납 기록을 보여 준다. 반납하거나 해지한 장비도 기록으로 남는다
-function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItemsTableProps) {
+function ContractItemsTable({ items, servicePartnerId, onCancelDispatch }: ContractItemsTableProps) {
   return (
     <Card title={`장비 ${items.filter(isBilled).length}대`} flush>
       <div className="overflow-x-auto">
@@ -50,10 +51,10 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
                 <td className="px-4 py-3 text-right">{feeText(item.monoIncluded, item.monoUnitFee)}</td>
                 <td className="px-4 py-3 text-right">{feeText(item.colorIncluded, item.colorUnitFee)}</td>
                 <td className="px-4 py-3">
-                  <MoveRecord item={item} date={item.dispatchedAt} kind="start" />
+                  <MoveRecord item={item} kind="start" />
                 </td>
                 <td className="px-4 py-3">
-                  <MoveRecord item={item} date={item.returnedAt} kind="end" />
+                  <MoveRecord item={item} kind="end" />
                 </td>
                 <td className="px-4 py-3">
                   {/* 계약에서 빠진 장비의 지금 상태는 이 계약과 상관없다 */}
@@ -69,10 +70,22 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
                   )}
                 </td>
                 <td className="space-x-3 px-4 py-3 text-right">
-                  {onReplace && isOut(item) && <TextButton onClick={() => onReplace(item)}>교체</TextButton>}
-                  {/* 해지했거나 이미 다른 장비가 대신한 줄에는 없다 */}
-                  {onReplace && item.returnedAt && openItems(items).includes(item) && (
-                    <TextButton onClick={() => onReplace(item)}>대체 장비 출고</TextButton>
+                  {servicePartnerId && isOut(item) && (
+                    <Link
+                      to={`/service-requests/new?partnerId=${servicePartnerId}&rentalItemId=${item.id}`}
+                      className="font-medium text-slate-500 hover:text-indigo-600"
+                    >
+                      AS 접수
+                    </Link>
+                  )}
+                  {/* 회수하고 대신할 장비를 아직 보내지 않은 줄. 해지했거나 이미 다른 장비가 대신했으면 없다 */}
+                  {servicePartnerId && item.returnedAt && openItems(items).includes(item) && (
+                    <Link
+                      to={`/service-requests?status=ALL&q=${encodeURIComponent(item.asset.assetNo)}`}
+                      className="font-medium text-slate-500 hover:text-indigo-600"
+                    >
+                      AS 보기
+                    </Link>
                   )}
                   {/* 교체로 나갔거나 이전 계약에서 넘어온 장비는 출고를 취소할 수 없다 */}
                   {isOut(item) && !item.replacesId && !item.carriedIn && onCancelDispatch && (
@@ -85,21 +98,6 @@ function ContractItemsTable({ items, onReplace, onCancelDispatch }: ContractItem
         </table>
       </div>
     </Card>
-  );
-}
-
-// 출고·반납한 날과 그때의 카운터. 아직이면 —
-function MoveRecord({ item, date, kind }: { item: RentalContractItem; date: string | null; kind: CounterKind }) {
-  if (!date) return '—';
-  const counters = COUNTERS.flatMap((counter) => {
-    const value = item[counter[kind]];
-    return value === null ? [] : `${counter.label} ${value.toLocaleString('ko-KR')}`;
-  });
-  return (
-    <>
-      {date.slice(0, 10)}
-      {counters.length > 0 && <p className="text-xs text-slate-500">{counters.join(' · ')}</p>}
-    </>
   );
 }
 

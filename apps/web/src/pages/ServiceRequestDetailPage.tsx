@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { rentalItemLabel, SERVICE_REQUEST_STATUS_LABEL, type ServiceVisit } from '@/api/serviceRequests';
 import PageHeader from '@/components/layout/PageHeader';
+import ServiceItemCard from '@/components/service-requests/ServiceItemCard';
 import ServiceRequestStatusBadge from '@/components/service-requests/ServiceRequestStatusBadge';
 import VisitDue from '@/components/service-requests/VisitDue';
 import VisitForm from '@/components/service-requests/VisitForm';
@@ -16,7 +17,7 @@ import InfoList from '@/components/ui/InfoList';
 import TextButton from '@/components/ui/TextButton';
 import useServiceRequest from '@/hooks/useServiceRequest';
 
-// AS 상세: 접수 내용과 방문 기록, 완료·취소·다시 열기
+// AS 상세: 접수 내용과 방문 기록, 고장 난 장비의 교체·회수, 완료·취소·다시 열기
 // 끝난 접수는 고칠 수 없어 입력 칸과 수정 버튼을 보여 주지 않는다
 function ServiceRequestDetailPage() {
   const { id = '' } = useParams();
@@ -129,6 +130,8 @@ function ServiceRequestDetailPage() {
           />
         </div>
       </Card>
+
+      {rentalItem && <ServiceItemCard requestId={request.id} item={rentalItem} isOpen={isOpen} onChanged={reload} />}
 
       <Card title="방문 기록" flush>
         {request.visits.length === 0 ? (
