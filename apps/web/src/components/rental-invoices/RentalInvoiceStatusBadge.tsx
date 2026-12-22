@@ -4,9 +4,11 @@ interface RentalInvoiceStatusBadgeProps {
   status: RentalInvoiceStatus;
   // 검침이 빠진 장비 수
   missingCount: number;
+  // 완납·일부 입금. 받은 돈이 없으면 null
+  paid: string | null;
 }
 
-function RentalInvoiceStatusBadge({ status, missingCount }: RentalInvoiceStatusBadgeProps) {
+function RentalInvoiceStatusBadge({ status, missingCount, paid }: RentalInvoiceStatusBadgeProps) {
   return (
     <span className="inline-flex gap-1 whitespace-nowrap">
       <span
@@ -16,6 +18,9 @@ function RentalInvoiceStatusBadge({ status, missingCount }: RentalInvoiceStatusB
       >
         {RENTAL_INVOICE_STATUS_LABEL[status]}
       </span>
+      {paid && (
+        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-600">{paid}</span>
+      )}
       {missingCount > 0 && (
         <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
           검침 빠짐 {missingCount}대

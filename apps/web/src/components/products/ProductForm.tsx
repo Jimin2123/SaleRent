@@ -12,6 +12,7 @@ import {
   type ProductType,
   type TrackingType,
 } from '@/api/products';
+import AmountField from '@/components/form/AmountField';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
@@ -233,13 +234,12 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
         </FormSection>
 
         <FormSection title="가격과 메모" description="판매 주문을 만들 때 기본값으로 들어가요">
-          <TextField
+          <AmountField
             label="기본 판매가 (원)"
             name="defaultSalePrice"
             error={fieldErrors.defaultSalePrice}
             defaultValue={initial?.defaultSalePrice ?? ''}
-            inputMode="numeric"
-            placeholder="1500000"
+            placeholder="1,500,000"
           />
           <label className="block space-y-2">
             <span className="block text-sm leading-none font-medium text-slate-950">메모</span>

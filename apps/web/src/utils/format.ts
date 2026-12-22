@@ -22,6 +22,14 @@ function splitDigits(digits: string, sizes: number[]) {
   return parts.filter(Boolean).join('-');
 }
 
+// 입력한 숫자에 천 단위 쉼표를 넣는다 (예: 150000 → 150,000)
+// 숫자가 아닌 글자가 섞이면 그대로 둔다. 지우면 '5만원'이 5원으로 바뀌어 저장될 수 있다
+export function formatAmount(value: string) {
+  const digits = value.replace(/,/g, '');
+  if (!/^\d+$/.test(digits)) return value;
+  return digits.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, ',');
+}
+
 // 원 단위 금액에 천 단위 쉼표와 '원'을 붙인다 (예: 1,500,000원)
 export function formatWon(amount: number) {
   return `${amount.toLocaleString('ko-KR')}원`;

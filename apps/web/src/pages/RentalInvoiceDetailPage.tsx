@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import type { RentalInvoiceDetail } from '@/api/rentalInvoices';
+import { paidLabel, type RentalInvoiceDetail } from '@/api/rentalInvoices';
 import PageHeader from '@/components/layout/PageHeader';
 import InvoiceContractTable from '@/components/rental-invoices/InvoiceContractTable';
 import RentalInvoiceStatusBadge from '@/components/rental-invoices/RentalInvoiceStatusBadge';
@@ -62,9 +62,12 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
               목록
             </ButtonLink>
             {invoice && isManager && isConfirmed && (
-              <Button variant="outline" disabled={submitting} onClick={() => void cancel()}>
+              <Button variant="outline" disabled={submitting || invoice.paidAmount > 0} onClick={() => void cancel()}>
                 확정 취소
               </Button>
+            )}
+            {invoice && isConfirmed && invoice.paidAmount < invoice.totalAmount && (
+              <ButtonLink to={`/payments/new?partnerId=${partnerId}`}>입금 기록</ButtonLink>
             )}
             {invoice && isManager && !isConfirmed && (
               <Button disabled={submitting || invoice.missing.length > 0} onClick={() => void confirm()}>
@@ -79,6 +82,7 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
         {invoice && (
           <RentalInvoiceStatusBadge
             status={invoice.status}
+            paid={paidLabel(invoice)}
             missingCount={new Set(invoice.missing.map((reading) => reading.itemId)).size}
           />
         )}
@@ -110,6 +114,15 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
               </ul>
             </div>
           )}
+          {isManager && invoice.paidAmount > 0 && (
+            <p className="text-sm text-slate-500">
+              입금이 기록되어 확정을 취소할 수 없어요. 고쳐야 하면{' '}
+              <Link to="/payments?tab=history" className="text-indigo-600 hover:underline">
+                입금 내역
+              </Link>
+              에서 입금을 먼저 취소하세요
+            </p>
+          )}
           <Card title="청구 금액">
             <InfoList
               items={[
@@ -121,6 +134,13 @@ function InvoiceDetail({ partnerId, month }: { partnerId: string; month: string 
                     {formatWon(invoice.totalAmount)}
                   </span>,
                 ],
+                ['결제 기한', invoice.dueDate.slice(0, 10)],
+                ...(isConfirmed
+                  ? ([
+                      ['받은 금액', formatWon(invoice.paidAmount)],
+                      ['남은 금액', formatWon(invoice.totalAmount - invoice.paidAmount)],
+                    ] as [string, string][])
+                  : []),
                 [
                   '확정한 날',
                   invoice.confirmedAt

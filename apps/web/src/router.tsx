@@ -18,6 +18,8 @@ import PartnerDetailPage from '@/pages/PartnerDetailPage';
 import PartnerEditPage from '@/pages/PartnerEditPage';
 import PartnerNewPage from '@/pages/PartnerNewPage';
 import PartnersPage from '@/pages/PartnersPage';
+import PaymentNewPage from '@/pages/PaymentNewPage';
+import PaymentsPage from '@/pages/PaymentsPage';
 import ProductCategoriesPage from '@/pages/ProductCategoriesPage';
 import ProductEditPage from '@/pages/ProductEditPage';
 import ProductNewPage from '@/pages/ProductNewPage';
@@ -73,6 +75,8 @@ export const router = createBrowserRouter([
               { path: 'meter-readings', Component: MeterReadingsPage },
               { path: 'rental-invoices', Component: RentalInvoicesPage },
               { path: 'rental-invoices/:partnerId', Component: RentalInvoiceDetailPage },
+              { path: 'payments', Component: PaymentsPage },
+              { path: 'payments/new', Component: PaymentNewPage },
               { path: 'products', Component: ProductsPage },
               { path: 'products/new', Component: ProductNewPage },
               { path: 'products/categories', Component: ProductCategoriesPage },

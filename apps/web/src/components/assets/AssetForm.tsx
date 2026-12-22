@@ -6,6 +6,7 @@ import { dateOnly, type Asset, type AssetInput } from '@/api/assets';
 import { apiErrorMessage } from '@/api/error';
 import type { Partner } from '@/api/partners';
 import { productLabel, type Product } from '@/api/products';
+import AmountField from '@/components/form/AmountField';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
@@ -170,13 +171,12 @@ function AssetForm({ initial, defaultProductId = '', submitLabel, cancelTo, onSu
               name="purchasedAt"
               defaultValue={dateOnly(initial?.purchasedAt ?? null) ?? ''}
             />
-            <TextField
+            <AmountField
               label="매입가 (원)"
               name="purchasePrice"
               error={fieldErrors.purchasePrice}
               defaultValue={initial?.purchasePrice ?? ''}
-              inputMode="numeric"
-              placeholder="2500000"
+              placeholder="2,500,000"
             />
           </div>
           <label className="block space-y-2">

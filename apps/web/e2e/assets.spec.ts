@@ -97,6 +97,7 @@ test('품목만 골라 등록하면 상세로 간다', async ({ page }) => {
   await page.getByText('점검중', { exact: true }).click();
   await page.getByLabel('매입일').fill('2025-03-02');
   await page.getByLabel('매입가 (원)').fill('2500000');
+  await expect(page.getByLabel('매입가 (원)')).toHaveValue('2,500,000');
   await page.getByLabel('매입처').selectOption('partner-1');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 

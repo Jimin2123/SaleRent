@@ -9,6 +9,10 @@ interface InvoiceHead {
   partner: { id: string; name: string };
   status: RentalInvoiceStatus;
   confirmedAt: string | null;
+  // 결제 기한. 확정하기 전에는 지금의 계약과 회사 설정으로 계산한 값
+  dueDate: string;
+  // 확정한 청구서에 받은 돈
+  paidAmount: number;
   supplyAmount: number;
   vatAmount: number;
   totalAmount: number;
@@ -83,4 +87,10 @@ export const RENTAL_INVOICE_STATUS_LABEL: Record<RentalInvoiceStatus, string> = 
 // 확정할 수 있는 청구서인지
 export function isConfirmable(invoice: RentalInvoiceListItem) {
   return invoice.status === 'DRAFT' && invoice.missingCount === 0;
+}
+
+// 확정한 청구서의 돈을 얼마나 받았는지. 아직 받지 않았거나 확정 전이면 null
+export function paidLabel(invoice: Pick<InvoiceHead, 'paidAmount' | 'totalAmount'>) {
+  if (invoice.paidAmount === 0) return null;
+  return invoice.paidAmount >= invoice.totalAmount ? '완납' : '일부 입금';
 }
