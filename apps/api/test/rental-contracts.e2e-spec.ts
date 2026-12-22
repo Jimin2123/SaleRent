@@ -683,7 +683,10 @@ describe('렌탈 계약 (e2e)', () => {
           status: 'DRAFT',
           renewedFrom: { id: s.contract.id, contractNo: 'RC-000001' },
           items: [
-            { carryOver: { dispatchedAt: expect.any(String), monoStart: 100, colorStart: 20 }, carriedIn: false },
+            {
+              carryOver: { dispatchedAt: expect.any(String), monoStart: 100, colorStart: 20, lastReading: null },
+              carriedIn: false,
+            },
             { carryOver: null },
           ],
         });

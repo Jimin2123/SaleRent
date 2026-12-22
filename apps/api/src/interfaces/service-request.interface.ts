@@ -1,4 +1,5 @@
 import type { RentalContractItem, ServiceRequest, ServiceVisit } from '../generated/prisma/client.js';
+import type { LastReading } from './meter-reading.interface.js';
 
 // 담당하거나 처리한 직원. 정지·퇴사했어도 이름을 보여 준다
 type Member = { id: string; user: { name: string } };
@@ -48,6 +49,8 @@ export type ServiceRequestDetail = ServiceRequestItem & {
     | (ServiceRentalItem &
         Moves &
         Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded' | 'terminatedAt'> & {
+          // 검침한 적이 없으면 null
+          lastReading: LastReading | null;
           // 대신 나간 장비. 아직 없으면 null
           replacedBy: ({ id: string; asset: ServiceAsset } & Moves) | null;
         })

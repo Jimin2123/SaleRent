@@ -4,6 +4,7 @@ import type { Prisma, ServiceRequest } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentedItem, ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RentalContractsService } from '../rental-contracts/rental-contracts.service.js';
 import { RentalDispatchService } from '../rental-contracts/rental-dispatch.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { toDate } from '../utils/prisma.util.js';
@@ -63,6 +64,7 @@ export class ServiceRequestsService {
         monoIncluded: true,
         colorIncluded: true,
         terminatedAt: true,
+        readings: RentalContractsService.LAST_READING,
         replacedBy: {
           select: { id: true, asset: ServiceRequestsService.ASSET_SELECT, ...ServiceRequestsService.MOVE_SELECT },
         },
@@ -156,7 +158,9 @@ export class ServiceRequestsService {
       select: ServiceRequestsService.DETAIL_SELECT,
     });
     if (!request) throw new NotFoundException('AS 접수를 찾을 수 없습니다');
-    return request;
+    if (!request.rentalItem) return { ...request, rentalItem: null };
+    const { readings, ...rentalItem } = request.rentalItem;
+    return { ...request, rentalItem: { ...rentalItem, lastReading: readings[0] ?? null } };
   }
 
   async update(companyId: string, id: string, dto: UpdateServiceRequestDto): Promise<ServiceRequestDetail> {

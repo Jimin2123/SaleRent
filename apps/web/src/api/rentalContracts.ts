@@ -36,6 +36,13 @@ export interface RentalFee {
   colorUnitFee: number | null;
 }
 
+// 장비의 마지막 검침. 검침하지 않는 색은 null
+interface LastReading {
+  readOn: string;
+  mono: number | null;
+  color: number | null;
+}
+
 // 계약에 담은 장비 한 대. 요금 칸은 이번 달에 적용되는 요금
 export interface RentalContractItem extends RentalFee {
   id: string;
@@ -52,8 +59,15 @@ export interface RentalContractItem extends RentalFee {
   colorEnd: number | null;
   // 계약에서 빠진 날 (해지하거나 재계약으로 넘김)
   terminatedAt: string | null;
+  // 검침한 적이 없으면 null
+  lastReading: LastReading | null;
   // 재계약에서 아직 출고하지 않았고 이전 계약에서 나가 있는 장비면 그 출고 기록. 출고하면 반납 없이 넘어온다
-  carryOver: { dispatchedAt: string; monoStart: number | null; colorStart: number | null } | null;
+  carryOver: {
+    dispatchedAt: string;
+    monoStart: number | null;
+    colorStart: number | null;
+    lastReading: LastReading | null;
+  } | null;
   // 이전 계약에서 넘어온 장비, 새 계약으로 넘긴 장비
   carriedIn: boolean;
   carriedOut: boolean;
@@ -270,7 +284,7 @@ export type MoveItem = Pick<
   | 'monoEnd'
   | 'colorEnd'
 > &
-  Partial<Pick<RentalContractItem, 'carryOver'>>;
+  Partial<Pick<RentalContractItem, 'lastReading' | 'carryOver'>>;
 
 export const COUNTERS = [
   { color: 'mono', label: '흑백', included: 'monoIncluded', start: 'monoStart', end: 'monoEnd' },
@@ -285,9 +299,13 @@ export function meteredCounters(item: MoveItem) {
   return COUNTERS.filter((counter) => item[counter.included] !== null || item.carryOver?.[counter.start] != null);
 }
 
-// 새로 읽은 카운터가 이보다 작을 수 없는 값(앞선 출고 카운터). 처음 나가는 장비면 null
-export function previousCounter(item: MoveItem, kind: CounterKind, start: 'monoStart' | 'colorStart') {
-  return kind === 'end' ? item[start] : (item.carryOver?.[start] ?? null);
+// 새로 읽은 카운터가 이보다 작을 수 없는 값. 지난 검침, 없으면 출고 카운터. 처음 나가는 장비면 null
+export function previousCounter(item: MoveItem, kind: CounterKind, { color, start }: (typeof COUNTERS)[number]) {
+  const line = kind === 'end' ? item : item.carryOver;
+  const read = line?.lastReading?.[color];
+  if (read != null) return { label: '지난 검침', value: read };
+  const dispatched = line?.[start];
+  return dispatched != null ? { label: '출고 때', value: dispatched } : null;
 }
 
 export function counterFieldName(itemId: string, kind: CounterKind, color: 'mono' | 'color') {
@@ -300,18 +318,18 @@ export function readCounters(form: FormData, item: MoveItem, kind: CounterKind, 
   for (const counter of meteredCounters(item)) {
     const name = counterFieldName(item.id, kind, counter.color);
     const value = parseAmount(String(form.get(name) ?? ''));
-    const previous = previousCounter(item, kind, counter.start);
+    const previous = previousCounter(item, kind, counter);
     if (value === null) errors[name] = '카운터를 입력하세요';
     else if (Number.isNaN(value)) errors[name] = '0 이상 정수로 입력하세요 (9자리까지)';
-    else if (previous !== null && value < previous) {
-      errors[name] = `출고 때(${previous.toLocaleString('ko-KR')})보다 작을 수 없어요`;
+    else if (previous !== null && value < previous.value) {
+      errors[name] = `${previous.label}(${previous.value.toLocaleString('ko-KR')})보다 작을 수 없어요`;
     } else values[counter.color] = value;
   }
   return values;
 }
 
 // 출고일·반납일 칸의 오류. 없으면 undefined
-// after를 주면 그 장비가 마지막으로 나가거나 돌아온 날보다 빠를 수 없다
+// after를 주면 그 장비가 마지막으로 나가거나 돌아오거나 검침한 날보다 빠를 수 없다
 export function moveDateError(date: string, after: MoveItem[] = []) {
   if (!date) return '날짜를 입력하세요';
   if (date > today()) return '앞으로의 날짜는 넣을 수 없어요';
@@ -321,6 +339,14 @@ export function moveDateError(date: string, after: MoveItem[] = []) {
   }
   if (after.some((item) => item.carryOver && date < item.carryOver.dispatchedAt.slice(0, 10))) {
     return '이전 계약의 출고일보다 빠를 수 없어요';
+  }
+  if (
+    after.some(({ lastReading, carryOver }) => {
+      const readOn = (lastReading ?? carryOver?.lastReading)?.readOn;
+      return readOn && date < readOn.slice(0, 10);
+    })
+  ) {
+    return '마지막 검침일보다 빠를 수 없어요';
   }
 }
 

@@ -24,6 +24,13 @@ export class RentalContractsService {
   // 계약에서 쓰고 있는 장비 줄. 고장으로 회수해 대신할 장비를 기다리는 줄도 들어간다
   static readonly OPEN_ITEM = { terminatedAt: null, replacedBy: null } satisfies Prisma.RentalContractItemWhereInput;
 
+  // 마지막 검침 한 건
+  static readonly LAST_READING = {
+    select: { readOn: true, mono: true, color: true },
+    orderBy: { month: 'desc' },
+    take: 1,
+  } satisfies Prisma.RentalContractItem$readingsArgs;
+
   private static readonly LINK_SELECT = { select: { id: true, contractNo: true } };
 
   private static readonly DETAIL_INCLUDE = {
@@ -43,6 +50,7 @@ export class RentalContractsService {
         },
         site: { select: { id: true, name: true } },
         feeChanges: { orderBy: { effectiveMonth: 'asc' } },
+        readings: RentalContractsService.LAST_READING,
       },
       // 교체한 장비는 앞 장비 바로 다음에 보인다
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -136,6 +144,7 @@ export class RentalContractsService {
         contractId: { in: [contract.renewedFromId, renewedTo?.id].filter((x) => x != null) },
         dispatchedAt: { not: null },
       },
+      include: { readings: RentalContractsService.LAST_READING },
     });
     const previousLines = linked.filter((line) => line.contractId === contract.renewedFromId);
     const nextLines = linked.filter((line) => line.contractId === renewedTo?.id);
@@ -148,7 +157,7 @@ export class RentalContractsService {
     return {
       ...rest,
       renewedTo,
-      items: items.map(({ feeChanges, ...item }) => {
+      items: items.map(({ feeChanges, readings, ...item }) => {
         const previous = item.dispatchedAt
           ? undefined
           : previousLines.find((line) => line.assetId === item.assetId && !line.returnedAt);
@@ -159,8 +168,14 @@ export class RentalContractsService {
             { effectiveMonth: null, ...toFee(item) },
             ...feeChanges.map((change) => ({ effectiveMonth: change.effectiveMonth, ...toFee(change) })),
           ],
+          lastReading: readings[0] ?? null,
           carryOver: previous
-            ? { dispatchedAt: previous.dispatchedAt, monoStart: previous.monoStart, colorStart: previous.colorStart }
+            ? {
+                dispatchedAt: previous.dispatchedAt,
+                monoStart: previous.monoStart,
+                colorStart: previous.colorStart,
+                lastReading: previous.readings[0] ?? null,
+              }
             : null,
           carriedIn: previousLines.some((line) => isCarried(line, item)),
           carriedOut: nextLines.some((line) => isCarried(item, line)),
