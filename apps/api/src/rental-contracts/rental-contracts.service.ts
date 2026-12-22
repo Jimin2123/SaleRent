@@ -61,7 +61,7 @@ export class RentalContractsService {
       await this.assertItems(tx, companyId, partner.id, items);
       const company = await tx.company.findUniqueOrThrow({
         where: { id: companyId },
-        select: { prorationMethod: true },
+        select: { prorationMethod: true, inspectionMonths: true },
       });
       const contract = await tx.rentalContract.create({
         data: {
@@ -69,6 +69,7 @@ export class RentalContractsService {
           paymentMethod: dto.paymentMethod === undefined ? partner.defaultPaymentMethod : dto.paymentMethod,
           paymentDay: dto.paymentDay === undefined ? partner.defaultPaymentDay : dto.paymentDay,
           prorationMethod: dto.prorationMethod ?? company.prorationMethod,
+          inspectionMonths: dto.inspectionMonths === undefined ? company.inspectionMonths : dto.inspectionMonths,
           startDate: new Date(startDate),
           endDate: new Date(endDate),
           contractNo: await this.nextContractNo(tx, companyId),

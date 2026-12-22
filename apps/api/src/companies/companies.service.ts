@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
 
+import type { InspectionSettings } from '../interfaces/inspection.interface.js';
 import type { BillingSettings } from '../interfaces/rental-invoice.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { InspectionCycleDto } from './dto/inspection-cycle.dto.js';
 import { UpdateBillingSettingsDto } from './dto/update-billing-settings.dto.js';
 
 @Injectable()
 export class CompaniesService {
   private static readonly BILLING_SELECT = { prorationMethod: true, paymentDueMonth: true };
+  private static readonly INSPECTION_SELECT = { inspectionMonths: true };
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -23,6 +26,22 @@ export class CompaniesService {
       where: { id: companyId },
       data: dto,
       select: CompaniesService.BILLING_SELECT,
+    });
+  }
+
+  getInspectionSettings(companyId: string): Promise<InspectionSettings> {
+    return this.prisma.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: CompaniesService.INSPECTION_SELECT,
+    });
+  }
+
+  // 새로 등록하는 계약부터 쓴다
+  updateInspectionSettings(companyId: string, dto: InspectionCycleDto): Promise<InspectionSettings> {
+    return this.prisma.company.update({
+      where: { id: companyId },
+      data: { inspectionMonths: dto.inspectionMonths },
+      select: CompaniesService.INSPECTION_SELECT,
     });
   }
 }
