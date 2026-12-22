@@ -5,6 +5,7 @@ import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
 import type { Payment, PaymentList } from '@/api/payments';
 import PartnerSearchForm from '@/components/payments/PartnerSearchForm';
+import ReallocateForm from '@/components/payments/ReallocateForm';
 import Card from '@/components/ui/Card';
 import EmptyRow from '@/components/ui/EmptyRow';
 import MonthPicker from '@/components/ui/MonthPicker';
@@ -26,8 +27,12 @@ function PaymentHistoryPanel() {
     error,
     reload,
   } = useFetch<PaymentList>('/payments', { month, q, page, size: PAGE_SIZE }, '입금 내역을 불러오지 못했습니다');
+  // 청구서를 바꾸는 입금의 id
+  const [editing, setEditing] = useState<string | null>(null);
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const editingPayment = list?.items.find((payment) => payment.id === editing && !payment.canceledAt);
 
   const cancel = async (payment: Payment) => {
     const question = `${payment.partner.name}의 입금 ${formatWon(payment.amount)}을 취소할까요? 청구서에 쓴 돈이 되돌아가고, 취소한 입금은 다시 살릴 수 없어요`;
@@ -59,6 +64,17 @@ function PaymentHistoryPanel() {
       )}
       {!error && (
         <Card flush>
+          {editingPayment && (
+            <ReallocateForm
+              key={editingPayment.id}
+              payment={editingPayment}
+              onCancel={() => setEditing(null)}
+              onDone={() => {
+                setEditing(null);
+                reload();
+              }}
+            />
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold whitespace-nowrap text-slate-500">
@@ -86,15 +102,23 @@ function PaymentHistoryPanel() {
                       key={payment.id}
                       payment={payment}
                       actions={
-                        isManager && (
+                        <>
                           <TextButton
-                            onClick={() => void cancel(payment)}
-                            disabled={submitting}
-                            aria-label={`${payment.partner.name} ${formatWon(payment.amount)} 입금 취소`}
+                            onClick={() => setEditing(payment.id)}
+                            aria-label={`${payment.partner.name} ${formatWon(payment.amount)} 청구서 바꾸기`}
                           >
-                            취소
+                            청구서 바꾸기
                           </TextButton>
-                        )
+                          {isManager && (
+                            <TextButton
+                              onClick={() => void cancel(payment)}
+                              disabled={submitting}
+                              aria-label={`${payment.partner.name} ${formatWon(payment.amount)} 입금 취소`}
+                            >
+                              취소
+                            </TextButton>
+                          )}
+                        </>
                       }
                     />
                   ))

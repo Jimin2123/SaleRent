@@ -104,3 +104,17 @@ export interface PaymentList {
   page: number;
   size: number;
 }
+
+// 이미 기록한 입금을 다시 나눠 쓸 수 있는 청구서. 이 입금이 채운 금액은 되돌려 놓고 센다
+// 이 입금으로 다 받은 청구서는 미수 목록에 없어 입금 내역에서 가져온다
+export function allocatableInvoices(payment: Payment, receivable: ReceivableDetail): AllocatableInvoice[] {
+  const usedBy = new Map(payment.allocations.map(({ invoiceId, amount }) => [invoiceId, amount]));
+  const unpaid = receivable.invoices.map((invoice) => ({
+    ...invoice,
+    unpaidAmount: invoice.unpaidAmount + (usedBy.get(invoice.id) ?? 0),
+  }));
+  const paid = payment.allocations
+    .filter(({ invoiceId }) => !unpaid.some((invoice) => invoice.id === invoiceId))
+    .map(({ invoiceId, month, amount }) => ({ id: invoiceId, month, unpaidAmount: amount }));
+  return [...paid, ...unpaid].sort((a, b) => a.month.localeCompare(b.month));
+}

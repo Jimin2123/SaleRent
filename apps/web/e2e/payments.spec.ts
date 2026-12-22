@@ -237,3 +237,33 @@ test('직원에게는 입금 취소가 보이지 않는다', async ({ page }) =>
   await expect(page.getByRole('row', { name: /서윤치과/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /입금 취소/ })).toHaveCount(0);
 });
+
+test('남은 돈을 다른 청구서에 쓴다', async ({ page }) => {
+  let body: unknown;
+  await open(page, '/payments?tab=history', {
+    'GET /payments': paymentsOf([PAYMENT]),
+    // 10월은 이 입금으로 다 받아 미수 목록에 없다
+    'GET /receivables/partner-1': json({ ...DETAIL, invoices: [DETAIL.invoices[1]] }),
+    'PUT /payments/pay-1/allocations': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json(PAYMENT)(route);
+    },
+  });
+  await page.getByRole('button', { name: '서윤치과 150,000원 청구서 바꾸기' }).click();
+  const form = page.getByRole('form', { name: '청구서 바꾸기' });
+  await expect(form.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
+  await expect(form.getByRole('status')).toContainText('남는 돈 50,000원');
+  await form.getByLabel('2026년 10월에 쓸 금액').fill('100001');
+  await expect(form.getByText('100,000원까지 쓸 수 있어요')).toBeVisible();
+  await form.getByLabel('2026년 10월에 쓸 금액').fill('90000');
+  await form.getByLabel('2026년 11월에 쓸 금액').fill('60000');
+  await expect(form.getByRole('status')).toHaveText('남는 돈 0원');
+  await form.getByRole('button', { name: '저장' }).click();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({
+    allocations: [
+      { invoiceId: 'inv-10', amount: 90000 },
+      { invoiceId: 'inv-11', amount: 60000 },
+    ],
+  });
+});
