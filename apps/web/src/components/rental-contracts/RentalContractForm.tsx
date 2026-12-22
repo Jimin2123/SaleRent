@@ -21,6 +21,7 @@ import {
   type RentalContractDetail,
   type RentalContractInput,
 } from '@/api/rentalContracts';
+import AmountField from '@/components/form/AmountField';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FormSection from '@/components/form/FormSection';
 import SearchPicker from '@/components/form/SearchPicker';
@@ -230,12 +231,11 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
               inputMode="numeric"
               placeholder="25"
             />
-            <TextField
+            <AmountField
               label="보증금 (원)"
               name="deposit"
               error={fieldErrors.deposit}
               defaultValue={initial?.deposit || ''}
-              inputMode="numeric"
               placeholder="없으면 비워 두세요"
             />
           </div>

@@ -515,7 +515,7 @@ test('이전 계약 내용이 채워진 화면에서 재계약하고, 계속 쓰
   await expect(page.getByLabel(/^시작일/)).toHaveValue('2030-01-01');
   await expect(page.getByLabel(/^계약 기간/)).toHaveValue('36');
   await expect(page.getByRole('button', { name: '거래처 바꾸기' })).toHaveCount(0);
-  await expect(page.getByLabel('AS-00001 기본 임대료 (원)')).toHaveValue('80000');
+  await expect(page.getByLabel('AS-00001 기본 임대료 (원)')).toHaveValue('80,000');
   // 이미 해지한 장비는 담지 않는다
   await expect(page.getByLabel('AS-00002 기본 임대료 (원)')).toHaveCount(0);
   await page.getByLabel('AS-00001 기본 임대료 (원)').fill('70000');

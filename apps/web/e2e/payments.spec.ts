@@ -181,7 +181,7 @@ test('청구서마다 쓸 금액을 바꾸고, 넘치면 저장하지 않는다'
   expect(bodies).toMatchObject([
     { method: 'CASH', bankAccountId: null, allocations: [{ invoiceId: 'inv-11', amount: 30000 }] },
   ]);
-  await expect(page.getByLabel('금액 (원)')).toHaveValue('80000');
+  await expect(page.getByLabel('금액 (원)')).toHaveValue('80,000');
 
   await page.getByRole('button', { name: '오래된 순으로 다시 채우기' }).click();
   await expect(page.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('80,000');
@@ -268,4 +268,29 @@ test('남은 돈을 다른 청구서에 쓴다', async ({ page }) => {
       { invoiceId: 'inv-11', amount: 60000 },
     ],
   });
+});
+
+test('금액 칸은 입력하는 대로 쉼표가 들어가고, 가운데를 고쳐도 커서가 그대로다', async ({ page }) => {
+  await open(page, '/payments/new?partnerId=partner-1');
+  const amount = page.getByLabel('금액 (원)');
+  await amount.pressSequentially('1000');
+  await expect(amount).toHaveValue('1,000');
+  await amount.pressSequentially('00');
+  await expect(amount).toHaveValue('100,000');
+
+  await amount.press('Home');
+  await amount.press('ArrowRight');
+  await amount.pressSequentially('55');
+  await expect(amount).toHaveValue('15,500,000');
+  await amount.press('Backspace');
+  await amount.press('Backspace');
+  await expect(amount).toHaveValue('100,000');
+
+  await page.getByLabel('2026년 11월에 쓸 금액').fill('20000');
+  await expect(page.getByLabel('2026년 11월에 쓸 금액')).toHaveValue('20,000');
+  // 숫자가 아닌 글자는 지우지 않고 알려 준다
+  await amount.fill('5만원');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(amount).toHaveValue('5만원');
+  await expect(page.getByText('1 이상 정수로 입력하세요')).toBeVisible();
 });

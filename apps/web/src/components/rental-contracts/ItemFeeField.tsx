@@ -1,5 +1,5 @@
 import { itemFieldName, type ContractAsset, type ItemNumberField } from '@/api/rentalContracts';
-import TextField from '@/components/form/TextField';
+import AmountField from '@/components/form/AmountField';
 
 interface ItemFeeFieldProps {
   asset: ContractAsset;
@@ -15,7 +15,7 @@ function ItemFeeField({ asset, field, value, onChange, errors }: ItemFeeFieldPro
   const { label, placeholder } = FIELDS[field];
   const name = itemFieldName(asset.id, field);
   return (
-    <TextField
+    <AmountField
       label={label}
       aria-label={`${asset.assetNo} ${label}`}
       required={field === 'monthlyFee'}
@@ -23,14 +23,13 @@ function ItemFeeField({ asset, field, value, onChange, errors }: ItemFeeFieldPro
       error={errors[name]}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      inputMode="numeric"
       placeholder={placeholder}
     />
   );
 }
 
 const FIELDS: Record<ItemNumberField, { label: string; placeholder: string }> = {
-  monthlyFee: { label: '기본 임대료 (원)', placeholder: '80000' },
+  monthlyFee: { label: '기본 임대료 (원)', placeholder: '80,000' },
   monoIncluded: { label: '흑백 기본 매수', placeholder: '없으면 비워 두세요' },
   monoUnitFee: { label: '흑백 초과 단가 (원/장)', placeholder: '10' },
   colorIncluded: { label: '컬러 기본 매수', placeholder: '없으면 비워 두세요' },

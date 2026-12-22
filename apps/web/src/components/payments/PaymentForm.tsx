@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/api/partners';
 import { fillInOrder, readAllocations, type AllocationValues, type ReceivableDetail } from '@/api/payments';
 import { parseAmount, today } from '@/api/rentalContracts';
+import AmountField from '@/components/form/AmountField';
 import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
 import AllocationFields from '@/components/payments/AllocationFields';
@@ -107,14 +108,13 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
               max={today()}
               error={errors.receivedOn}
             />
-            <TextField
+            <AmountField
               label="금액 (원)"
               required
               name="amount"
               value={amountText}
               onChange={(e) => setAmountText(e.target.value)}
               error={errors.amount}
-              inputMode="numeric"
               placeholder="110,000"
             />
             <label className="block space-y-2">

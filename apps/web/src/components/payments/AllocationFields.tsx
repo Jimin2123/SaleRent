@@ -1,5 +1,5 @@
 import type { AllocatableInvoice, AllocationValues, readAllocations } from '@/api/payments';
-import TextField from '@/components/form/TextField';
+import AmountField from '@/components/form/AmountField';
 import { formatWon } from '@/utils/format';
 import { monthLabel } from '@/utils/month';
 
@@ -39,12 +39,11 @@ function AllocationFields({ invoices, values, result, onChange }: AllocationFiel
                 </p>
               </div>
               <div className="w-48">
-                <TextField
+                <AmountField
                   aria-label={`${label}에 쓸 금액`}
                   value={values[invoice.id] ?? ''}
                   onChange={(e) => onChange({ ...values, [invoice.id]: e.target.value })}
                   error={errors[invoice.id]}
-                  inputMode="numeric"
                   placeholder="0"
                   className="text-right tabular-nums"
                 />
