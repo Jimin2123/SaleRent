@@ -4,12 +4,14 @@ import type { Prisma, ServiceRequest } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { todayInKorea } from '../utils/date.util.js';
 import { toDate } from '../utils/prisma.util.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
+import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 
-// AS 접수. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 접수는 404
+// AS 접수와 방문 기록. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 접수는 404
 @Injectable()
 export class ServiceRequestsService {
   private static readonly MEMBER_SELECT = { select: { id: true, user: { select: { name: true } } } } as const;
@@ -37,6 +39,16 @@ export class ServiceRequestsService {
     ...ServiceRequestsService.ITEM_SELECT,
     actorMember: ServiceRequestsService.MEMBER_SELECT,
     closedByMember: ServiceRequestsService.MEMBER_SELECT,
+    visits: {
+      select: {
+        id: true,
+        visitedOn: true,
+        work: true,
+        createdAt: true,
+        actorMember: ServiceRequestsService.MEMBER_SELECT,
+      },
+      orderBy: [{ visitedOn: 'asc' }, { createdAt: 'asc' }],
+    },
   } satisfies Prisma.ServiceRequestSelect;
 
   constructor(private readonly prisma: PrismaService) {}
@@ -126,6 +138,27 @@ export class ServiceRequestsService {
         where: { id },
         data: { status: 'OPEN', closedAt: null, closedByMemberId: null },
       });
+    });
+    return this.get(companyId, id);
+  }
+
+  async addVisit(member: AuthMember, id: string, dto: CreateServiceVisitDto): Promise<ServiceRequestDetail> {
+    const { companyId, memberId: actorMemberId } = member;
+    if (dto.visitedOn > todayInKorea()) throw new BadRequestException('앞으로의 날짜로는 기록할 수 없습니다');
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockOpen(tx, companyId, id);
+      await tx.serviceVisit.create({
+        data: { work: dto.work, visitedOn: new Date(dto.visitedOn), requestId: id, companyId, actorMemberId },
+      });
+    });
+    return this.get(companyId, id);
+  }
+
+  async removeVisit(companyId: string, id: string, visitId: string): Promise<ServiceRequestDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockOpen(tx, companyId, id);
+      const { count } = await tx.serviceVisit.deleteMany({ where: { id: visitId, requestId: id } });
+      if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
     });
     return this.get(companyId, id);
   }

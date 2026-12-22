@@ -1,4 +1,4 @@
-import type { ServiceRequest } from '../generated/prisma/client.js';
+import type { ServiceRequest, ServiceVisit } from '../generated/prisma/client.js';
 
 // 담당하거나 처리한 직원. 정지·퇴사했어도 이름을 보여 준다
 type Member = { id: string; user: { name: string } };
@@ -29,4 +29,6 @@ export interface ServiceRequestList {
 export type ServiceRequestDetail = ServiceRequestItem & {
   actorMember: Member;
   closedByMember: Member | null;
+  // 방문한 날이 오래된 순
+  visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & { actorMember: Member })[];
 };

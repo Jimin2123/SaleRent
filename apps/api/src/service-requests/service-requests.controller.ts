@@ -1,15 +1,28 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
+import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 import { ServiceRequestsService } from './service-requests.service.js';
 
-// AS 접수. 회사 멤버 누구나
+// AS 접수와 방문 기록. 회사 멤버 누구나
 @UseGuards(CompanyGuard)
 @Controller('service-requests')
 export class ServiceRequestsController {
@@ -56,5 +69,24 @@ export class ServiceRequestsController {
   @HttpCode(200)
   reopen(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<ServiceRequestDetail> {
     return this.requests.reopen(member.companyId, id);
+  }
+
+  @Post(':id/visits')
+  addVisit(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateServiceVisitDto,
+  ): Promise<ServiceRequestDetail> {
+    return this.requests.addVisit(member, id, dto);
+  }
+
+  // 잘못 적은 방문 기록은 지우고 다시 적는다
+  @Delete(':id/visits/:visitId')
+  removeVisit(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('visitId', ParseUUIDPipe) visitId: string,
+  ): Promise<ServiceRequestDetail> {
+    return this.requests.removeVisit(member.companyId, id, visitId);
   }
 }

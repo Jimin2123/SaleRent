@@ -19,7 +19,7 @@ describe('AS 접수 (e2e)', () => {
   async function setup() {
     const company = await t.newCompany();
     const { token, companyId } = company;
-    const send = (method: 'post' | 'patch', path: string, body: Body = {}, as = token) =>
+    const send = (method: 'post' | 'patch' | 'delete', path: string, body: Body = {}, as = token) =>
       call(method, path, as, companyId).send(body);
     const make = async (path: string, body: Body) => (await send('post', path, body).expect(201)).body as Created;
     const category = await make('/product-categories', { name: '복합기' });
@@ -84,6 +84,7 @@ describe('AS 접수 (e2e)', () => {
         rentalItem: { id: s.item1.id, asset: { id: s.asset1.id }, site: { name: '접수처' } },
         closedAt: null,
         closedByMember: null,
+        visits: [],
       });
     });
 
@@ -147,6 +148,27 @@ describe('AS 접수 (e2e)', () => {
       await s.send('patch', `/service-requests/${id}`, { rentalItemId: s.item2.id }).expect(400);
     });
 
+    it('방문할 때마다 기록을 남기고, 잘못 적은 기록은 지운다', async () => {
+      const s = await setup();
+      const { id } = await s.received();
+      const visit = (body: Body) => s.send('post', `/service-requests/${id}/visits`, body);
+      await visit({ visitedOn: '2026-12-05', work: '정착기 교환' }).expect(201);
+      await visit({ visitedOn: '2026-12-03', work: '부품 주문' }).expect(201);
+      await visit({ visitedOn: '2999-01-01', work: '정착기 교환' }).expect(400);
+      await visit({ visitedOn: '2026-12-05', work: ' ' }).expect(400);
+      const { visits } = await s.get(id);
+      expect(visits).toMatchObject([
+        { visitedOn: '2026-12-03T00:00:00.000Z', work: '부품 주문', actorMember: { user: { name: '김대표' } } },
+        { visitedOn: '2026-12-05T00:00:00.000Z', work: '정착기 교환' },
+      ]);
+
+      // 다른 접수의 방문 기록은 지워지지 않는다
+      const other = await s.received();
+      await s.send('delete', `/service-requests/${other.id}/visits/${visits[0].id}`).expect(404);
+      await s.send('delete', `/service-requests/${id}/visits/${visits[0].id}`).expect(200);
+      expect((await s.get(id)).visits.map((row) => row.work)).toEqual(['정착기 교환']);
+    });
+
     it.each([
       ['complete', 'DONE'],
       ['cancel', 'CANCELED'],
@@ -154,6 +176,8 @@ describe('AS 접수 (e2e)', () => {
       const s = await setup();
       const { id } = await s.received();
       const path = `/service-requests/${id}`;
+      await s.send('post', `${path}/visits`, { visitedOn: '2026-12-05', work: '점검' }).expect(201);
+      const { visits } = await s.get(id);
       await s.send('post', `${path}/reopen`).expect(409);
 
       const closed = (await s.send('post', `${path}/${action}`).expect(200)).body as ServiceRequestDetail;
@@ -162,6 +186,8 @@ describe('AS 접수 (e2e)', () => {
       await s.send('post', `${path}/complete`).expect(409);
       await s.send('post', `${path}/cancel`).expect(409);
       await s.send('patch', path, { symptom: '줄 생김' }).expect(409);
+      await s.send('post', `${path}/visits`, { visitedOn: '2026-12-05', work: '점검' }).expect(409);
+      await s.send('delete', `${path}/visits/${visits[0].id}`).expect(409);
 
       const opened = await s.send('post', `${path}/reopen`).expect(200);
       expect(opened.body).toMatchObject({ status: 'OPEN', closedAt: null, closedByMember: null });
@@ -210,6 +236,7 @@ describe('AS 접수 (e2e)', () => {
     await call('get', `/service-requests/${id}`, b.token, b.companyId).expect(404);
     await b.send('patch', `/service-requests/${id}`, { symptom: '줄 생김' }).expect(404);
     await b.send('post', `/service-requests/${id}/complete`).expect(404);
+    await b.send('post', `/service-requests/${id}/visits`, { visitedOn: '2026-12-05', work: '점검' }).expect(404);
     await a.send('post', `/service-requests/${id}/complete`).expect(200);
     await b.send('post', `/service-requests/${id}/reopen`).expect(404);
   });
