@@ -341,6 +341,15 @@ describe('AS 접수 (e2e)', () => {
       expect(await s.ids('q=sn-1')).toEqual([first.id]);
     });
 
+    it('진행 중인 접수는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순으로 보여 준다', async () => {
+      const s = await setup();
+      const late = await s.received({ visitDueOn: '2026-12-28' });
+      const none = await s.received();
+      const early = await s.received({ visitDueOn: '2026-12-23' });
+      expect(await s.ids('status=OPEN')).toEqual([none.id, early.id, late.id]);
+      expect(await s.ids()).toEqual([early.id, none.id, late.id]);
+    });
+
     it('장비를 반납한 뒤에도 지난 접수가 남는다', async () => {
       const s = await setup();
       const { id } = await s.received({ rentalItemId: s.item1.id });

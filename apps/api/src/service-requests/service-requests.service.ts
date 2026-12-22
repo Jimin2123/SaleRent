@@ -100,7 +100,7 @@ export class ServiceRequestsService {
     return this.get(companyId, id);
   }
 
-  // 최근에 접수한 순
+  // 최근에 접수한 순. 진행 중인 접수만 볼 때는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순
   async list(companyId: string, query: ListServiceRequestsDto): Promise<ServiceRequestList> {
     const contains = { contains: query.q, mode: 'insensitive' as const };
     const where: Prisma.ServiceRequestWhereInput = {
@@ -121,7 +121,11 @@ export class ServiceRequestsService {
       this.prisma.serviceRequest.findMany({
         where,
         select: ServiceRequestsService.ITEM_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        orderBy: [
+          ...(query.status === 'OPEN' ? [{ visitDueOn: { sort: 'asc', nulls: 'first' } } as const] : []),
+          { createdAt: 'desc' },
+          { id: 'asc' },
+        ],
         skip: (query.page - 1) * query.size,
         take: query.size,
       }),
