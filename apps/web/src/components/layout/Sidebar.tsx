@@ -83,6 +83,21 @@ function Sidebar() {
           </svg>
           {!collapsed && <span>렌탈 계약</span>}
         </NavLink>
+        <NavLink to="/meter-readings" className={navLinkClass(collapsed)} title={collapsed ? '검침' : undefined}>
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5 flex-none"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m12 14 4-4" />
+            <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+          </svg>
+          {!collapsed && <span>검침</span>}
+        </NavLink>
         <NavLink to="/products" className={navLinkClass(collapsed)} title={collapsed ? '품목' : undefined}>
           <svg
             viewBox="0 0 24 24"

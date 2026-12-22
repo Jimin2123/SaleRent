@@ -12,6 +12,7 @@ import HomePage from '@/pages/HomePage';
 import InvitePage from '@/pages/InvitePage';
 import LoginPage from '@/pages/LoginPage';
 import MembersPage from '@/pages/MembersPage';
+import MeterReadingsPage from '@/pages/MeterReadingsPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import PartnerDetailPage from '@/pages/PartnerDetailPage';
 import PartnerEditPage from '@/pages/PartnerEditPage';
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
               { path: 'rental-contracts/new', Component: RentalContractNewPage },
               { path: 'rental-contracts/:id', Component: RentalContractDetailPage },
               { path: 'rental-contracts/:id/edit', Component: RentalContractEditPage },
+              { path: 'meter-readings', Component: MeterReadingsPage },
               { path: 'products', Component: ProductsPage },
               { path: 'products/new', Component: ProductNewPage },
               { path: 'products/categories', Component: ProductCategoriesPage },
