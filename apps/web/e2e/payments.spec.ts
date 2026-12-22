@@ -130,9 +130,11 @@ test('금액을 넣으면 오래된 청구서부터 채워 보여 주고, 그대
   await page.getByLabel('금액 (원)').fill('150,000');
   await expect(page.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
   await expect(page.getByLabel('2026년 11월에 쓸 금액')).toHaveValue('50,000');
-  await expect(page.getByRole('status')).toHaveText('남는 돈 0원');
+  await expect(page.getByRole('status')).toHaveText('청구서에 쓰고 남는 입금액 0원');
+  await expect(page.getByText('받을 돈 100,000원 · 저장하면 완납')).toBeVisible();
+  await expect(page.getByText('받을 돈 100,000원 · 저장하면 50,000원 더 받아야 해요')).toBeVisible();
   await page.getByLabel('금액 (원)').fill('230000');
-  await expect(page.getByRole('status')).toContainText('남는 돈 30,000원');
+  await expect(page.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 30,000원');
   await page.getByLabel('메모').fill('두 달 치');
   await page.getByRole('button', { name: '저장' }).click();
   await expect(page).toHaveURL('/payments?tab=history&month=2026-12');
@@ -171,7 +173,7 @@ test('청구서마다 쓸 금액을 바꾸고, 넘치면 저장하지 않는다'
   expect(bodies).toEqual([]);
 
   await page.getByLabel('2026년 10월에 쓸 금액').fill('');
-  await expect(page.getByRole('status')).toContainText('남는 돈 50,000원');
+  await expect(page.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 50,000원');
   await page.getByLabel('결제 수단').selectOption('현금');
   await expect(page.getByLabel('받은 계좌')).toHaveValue('');
   await save.click();
@@ -252,12 +254,12 @@ test('남은 돈을 다른 청구서에 쓴다', async ({ page }) => {
   await page.getByRole('button', { name: '서윤치과 150,000원 청구서 바꾸기' }).click();
   const form = page.getByRole('form', { name: '청구서 바꾸기' });
   await expect(form.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
-  await expect(form.getByRole('status')).toContainText('남는 돈 50,000원');
+  await expect(form.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 50,000원');
   await form.getByLabel('2026년 10월에 쓸 금액').fill('100001');
   await expect(form.getByText('100,000원까지 쓸 수 있어요')).toBeVisible();
   await form.getByLabel('2026년 10월에 쓸 금액').fill('90000');
   await form.getByLabel('2026년 11월에 쓸 금액').fill('60000');
-  await expect(form.getByRole('status')).toHaveText('남는 돈 0원');
+  await expect(form.getByRole('status')).toHaveText('청구서에 쓰고 남는 입금액 0원');
   await form.getByRole('button', { name: '저장' }).click();
   await expect(form).toHaveCount(0);
   expect(body).toEqual({
