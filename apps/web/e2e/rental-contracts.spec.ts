@@ -11,6 +11,8 @@ const SITES = [
   { id: 'site-2', name: '옛 별관', isActive: false },
 ];
 
+const FEE = { monthlyFee: 80000, monoIncluded: 3000, monoUnitFee: 10, colorIncluded: null, colorUnitFee: null };
+
 const CONTRACT = {
   id: 'contract-1',
   contractNo: 'RC-000001',
@@ -23,15 +25,16 @@ const CONTRACT = {
   deposit: 300000,
   memo: null,
   createdAt: '2026-12-22T01:00:00.000Z',
+  endedAt: null,
+  endReason: null,
+  renewedFrom: null,
+  renewedTo: null,
   partner: { id: 'partner-1', name: '서윤치과' },
   items: [
     {
       id: 'item-1',
-      monthlyFee: 80000,
-      monoIncluded: 3000,
-      monoUnitFee: 10,
-      colorIncluded: null,
-      colorUnitFee: null,
+      ...FEE,
+      fees: [{ effectiveMonth: null, ...FEE }],
       asset: ASSET_1,
       site: { id: 'site-1', name: '접수처' },
       dispatchedAt: null,
@@ -41,6 +44,10 @@ const CONTRACT = {
       monoEnd: null,
       colorEnd: null,
       replacesId: null,
+      terminatedAt: null as string | null,
+      carryOver: null,
+      carriedIn: false,
+      carriedOut: false,
     },
   ],
 };
@@ -312,9 +319,9 @@ test('대기 중인 장비를 골라 카운터를 넣고 출고한다', async ({
   });
 
   await page.goto('/rental-contracts/contract-1');
-  // 나간 장비가 없으면 반납·교체가 없다
+  // 작성 중인 계약에는 해지·교체가 없다
   await expect(page.getByRole('button', { name: '출고', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '반납' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '해지' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '교체' })).toHaveCount(0);
   await page.getByRole('button', { name: '출고', exact: true }).click();
 
@@ -339,52 +346,301 @@ test('대기 중인 장비를 골라 카운터를 넣고 출고한다', async ({
   await expect(page.getByRole('button', { name: '출고', exact: true })).toHaveCount(0);
 });
 
-test('반납하면 기록이 남고 임대료 합계에서 빠지며, 서버가 거절하면 입력이 남는다', async ({ page }) => {
+test('모두 해지하면 계약이 종료되고, 서버가 거절하면 입력이 남는다', async ({ page }) => {
   let contract: unknown = ACTIVE;
   let reject = true;
   let body: Record<string, unknown> | undefined;
   await mockApi(page, {
     ...loggedIn,
     'GET /rental-contracts/contract-1': (route: Route) => route.fulfill({ json: contract }),
-    'POST /rental-contracts/contract-1/return': (route: Route) => {
+    'POST /rental-contracts/contract-1/terminate': (route: Route) => {
       if (reject) return route.fulfill({ status: 400, json: { message: '지금 나가 있는 장비가 아닙니다' } });
       body = bodyOf(route);
+      const date = '2026-02-01T00:00:00.000Z';
       contract = {
         ...ACTIVE,
-        items: [{ ...OUT_ITEM, returnedAt: '2026-02-01T00:00:00.000Z', monoEnd: 4200 }],
+        status: 'ENDED',
+        endedAt: date,
+        endReason: '폐업',
+        items: [{ ...OUT_ITEM, returnedAt: date, terminatedAt: date, monoEnd: 4200 }],
       };
       return route.fulfill({ status: 201, json: contract });
     },
   });
 
   await page.goto('/rental-contracts/contract-1');
-  await page.getByRole('button', { name: '반납', exact: true }).click();
-  const form = page.getByRole('form', { name: '반납' });
-  const submit = () => form.getByRole('button', { name: '반납하기' }).click();
+  await page.getByRole('button', { name: '해지', exact: true }).click();
+  const form = page.getByRole('form', { name: '해지' });
+  const submit = () => form.getByRole('button', { name: '해지하기' }).click();
+  await expect(form).toContainText('계약이 종료돼요');
   await form.getByRole('checkbox').uncheck();
+  await expect(form).not.toContainText('계약이 종료돼요');
   await submit();
-  await expect(form).toContainText('반납할 장비를 고르세요');
+  await expect(form).toContainText('해지할 장비를 고르세요');
   await form.getByRole('checkbox').check();
-  await form.getByLabel(/^반납일/).fill('2026-01-09');
+  await form.getByLabel(/^해지일/).fill('2026-01-09');
   await form.getByLabel('AS-00001 흑백 카운터').fill('999');
   await submit();
-  await expect(form.getByLabel(/^반납일/)).toHaveAccessibleDescription('출고일보다 빠를 수 없어요');
+  await expect(form.getByLabel(/^해지일/)).toHaveAccessibleDescription('출고일보다 빠를 수 없어요');
   await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveAccessibleDescription(
     '출고 때(1,000)보다 작을 수 없어요',
   );
 
-  await form.getByLabel(/^반납일/).fill('2026-02-01');
+  await form.getByLabel(/^해지일/).fill('2026-02-01');
   await form.getByLabel('AS-00001 흑백 카운터').fill('4200');
+  await form.getByLabel('사유').fill('폐업');
   await submit();
   await expect(form.getByRole('alert')).toContainText('처리하지 못했습니다');
   await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveValue('4200');
   reject = false;
   await submit();
   const row = page.getByRole('row', { name: /AS-00001/ });
-  for (const text of ['2026-02-01', '흑백 4,200', '반납함']) await expect(row).toContainText(text);
-  expect(body).toEqual({ date: '2026-02-01', items: [{ itemId: 'item-1', mono: 4200 }] });
+  for (const text of ['2026-02-01', '흑백 4,200', '해지함']) await expect(row).toContainText(text);
+  expect(body).toEqual({ date: '2026-02-01', reason: '폐업', items: [{ itemId: 'item-1', mono: 4200 }] });
   await expect(page.getByRole('heading', { name: '장비 0대' })).toBeVisible();
-  await expect(row.getByRole('button')).toHaveText(['대체 장비 출고']);
+  await expect(page.getByRole('main')).toContainText('2026-02-01 · 폐업');
+  // 해지한 장비에는 교체도 대체 장비 출고도 없고, 끝난 계약은 재계약만 할 수 있다
+  await expect(row.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '해지', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '재계약' })).toBeVisible();
+});
+
+test('아직 나가지 않았거나 이미 반납한 장비는 카운터 없이 해지한다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': json({
+      ...ACTIVE,
+      items: [
+        OUT_ITEM,
+        { ...ITEM_1, id: 'item-2', asset: ASSET_2 },
+        {
+          ...OUT_ITEM,
+          id: 'item-3',
+          returnedAt: '2026-02-01T00:00:00.000Z',
+          monoEnd: 4200,
+          asset: { ...ASSET_2, id: 'asset-3', assetNo: 'AS-00003' },
+        },
+      ],
+    }),
+    'POST /rental-contracts/contract-1/terminate': (route: Route) => {
+      body = bodyOf(route);
+      return route.fulfill({ status: 201, json: ACTIVE });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '해지', exact: true }).click();
+  const form = page.getByRole('form', { name: '해지' });
+  await form.getByRole('checkbox', { name: /AS-00002/ }).check();
+  await form.getByRole('checkbox', { name: /AS-00003/ }).check();
+  await expect(form.getByLabel(/카운터$/)).toHaveCount(0);
+  await form.getByLabel(/^해지일/).fill('2026-01-31');
+  await form.getByRole('button', { name: '해지하기' }).click();
+  await expect(form.getByLabel(/^해지일/)).toHaveAccessibleDescription('반납일보다 빠를 수 없어요');
+  await form.getByLabel(/^해지일/).fill('2026-02-03');
+  await form.getByRole('button', { name: '해지하기' }).click();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({ date: '2026-02-03', items: [{ itemId: 'item-2' }, { itemId: 'item-3' }] });
+});
+
+test('늘릴 개월 수를 넣으면 새 만기일을 계산해 연장한다', async ({ page }) => {
+  const contract = { ...ACTIVE, startDate: '2027-01-31T00:00:00.000Z', endDate: '2027-02-28T00:00:00.000Z' };
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': json(contract),
+    'POST /rental-contracts/contract-1/extend': (route: Route) => {
+      body = bodyOf(route);
+      return route.fulfill({ status: 201, json: contract });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '연장', exact: true }).click();
+  const form = page.getByRole('form', { name: '연장' });
+  await form.getByRole('button', { name: '연장하기' }).click();
+  await expect(form.getByLabel(/^늘릴 기간/)).toHaveAccessibleDescription('1~999 사이 개월 수로 입력하세요');
+  await form.getByLabel(/^늘릴 기간/).fill('1');
+  // 시작일이 31일이라 2월 말일 다음 만기일은 3월 30일
+  await expect(form).toContainText('만기일 2027-02-28 → 2027-03-30');
+  await form.getByRole('button', { name: '연장하기' }).click();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({ endDate: '2027-03-30' });
+});
+
+test('이전 계약 내용이 채워진 화면에서 재계약하고, 계속 쓰는 장비는 반납 없이 출고한다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  let dispatched: Record<string, unknown> | undefined;
+  const ended = { ...OUT_ITEM, id: 'item-0', terminatedAt: '2026-02-01T00:00:00.000Z', asset: ASSET_2 };
+  const renewal = {
+    ...CONTRACT,
+    id: 'contract-2',
+    contractNo: 'RC-000002',
+    renewedFrom: { id: 'contract-1', contractNo: 'RC-000001' },
+    items: [
+      {
+        ...ITEM_1,
+        asset: OUT_ITEM.asset,
+        // 이전 계약에서만 컬러를 검침했다
+        carryOver: { dispatchedAt: '2026-01-10T00:00:00.000Z', monoStart: 1000, colorStart: 50 },
+      },
+    ],
+  };
+  let current: unknown = renewal;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': json({ ...ACTIVE, items: [ended, OUT_ITEM] }),
+    'POST /rental-contracts': (route: Route) => {
+      body = bodyOf(route);
+      return route.fulfill({ status: 201, json: renewal });
+    },
+    'GET /rental-contracts/contract-2': (route: Route) => route.fulfill({ json: current }),
+    'POST /rental-contracts/contract-2/dispatch': (route: Route) => {
+      dispatched = bodyOf(route);
+      current = { ...renewal, status: 'ACTIVE', items: [{ ...OUT_ITEM, carriedIn: true }] };
+      return route.fulfill({ status: 201, json: current });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('link', { name: '재계약' }).click();
+  await expect(page.getByRole('heading', { name: '재계약' })).toBeVisible();
+  await expect(page.getByLabel(/^시작일/)).toHaveValue('2030-01-01');
+  await expect(page.getByLabel(/^계약 기간/)).toHaveValue('36');
+  await expect(page.getByRole('button', { name: '거래처 바꾸기' })).toHaveCount(0);
+  await expect(page.getByLabel('AS-00001 기본 임대료 (원)')).toHaveValue('80000');
+  // 이미 해지한 장비는 담지 않는다
+  await expect(page.getByLabel('AS-00002 기본 임대료 (원)')).toHaveCount(0);
+  await page.getByLabel('AS-00001 기본 임대료 (원)').fill('70000');
+  await page.getByRole('button', { name: '등록', exact: true }).click();
+  await expect(page).toHaveURL('/rental-contracts/contract-2');
+  expect(body).toMatchObject({
+    renewedFromId: 'contract-1',
+    partnerId: 'partner-1',
+    startDate: '2030-01-01',
+    endDate: '2032-12-31',
+    items: [{ assetId: 'asset-1', siteId: 'site-1', monthlyFee: 70000 }],
+  });
+
+  await expect(page.getByRole('link', { name: 'RC-000001' })).toHaveAttribute('href', '/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '출고', exact: true }).click();
+  const form = page.getByRole('form', { name: '출고' });
+  await expect(form.getByRole('checkbox', { name: /AS-00001/ })).toBeChecked();
+  await expect(form).toContainText('반납 없이 이어 써요');
+  await form.getByLabel(/^출고일/).fill('2026-01-09');
+  await form.getByLabel('AS-00001 흑백 카운터').fill('999');
+  await form.getByLabel('AS-00001 컬러 카운터').fill('70');
+  await form.getByRole('button', { name: '출고하기' }).click();
+  await expect(form.getByLabel(/^출고일/)).toHaveAccessibleDescription('이전 계약의 출고일보다 빠를 수 없어요');
+  await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveAccessibleDescription(
+    '출고 때(1,000)보다 작을 수 없어요',
+  );
+  await form.getByLabel(/^출고일/).fill('2026-02-01');
+  await form.getByLabel('AS-00001 흑백 카운터').fill('4200');
+  await form.getByRole('button', { name: '출고하기' }).click();
+  // 넘어온 장비는 출고를 취소할 수 없다
+  const row = page.getByRole('row', { name: /AS-00001/ });
+  await expect(row).toContainText('이전 계약에서 이어 써요');
+  await expect(row.getByRole('button')).toHaveText(['교체']);
+  expect(dispatched).toEqual({ date: '2026-02-01', items: [{ itemId: 'item-1', mono: 4200, color: 70 }] });
+});
+
+test('재계약으로 넘긴 장비와 새 계약을 이전 계약에서 볼 수 있다', async ({ page }) => {
+  const date = '2026-02-01T00:00:00.000Z';
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': json({
+      ...ACTIVE,
+      status: 'ENDED',
+      endedAt: date,
+      endReason: '재계약',
+      renewedTo: { id: 'contract-2', contractNo: 'RC-000002' },
+      items: [{ ...OUT_ITEM, returnedAt: date, terminatedAt: date, monoEnd: 4200, carriedOut: true }],
+    }),
+  });
+  await page.goto('/rental-contracts/contract-1');
+  await expect(page.getByRole('row', { name: /AS-00001/ })).toContainText('재계약으로 넘김');
+  await expect(page.getByRole('link', { name: 'RC-000002' })).toHaveAttribute('href', '/rental-contracts/contract-2');
+  // 한 계약은 한 번만 재계약한다
+  await expect(page.getByRole('link', { name: '재계약' })).toHaveCount(0);
+});
+
+// 이번 달에서 n달 뒤 (YYYY-MM)
+const monthAfter = (n: number) => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth() + n, 1)).toISOString().slice(0, 7);
+};
+
+test('적용할 달을 골라 바꾼 장비의 요금만 보내고, 이력을 보여 준다', async ({ page }) => {
+  let contract: unknown = {
+    ...ACTIVE,
+    items: [OUT_ITEM, { ...OUT_ITEM, id: 'item-2', asset: { ...ASSET_2, status: 'RENTED' } }],
+  };
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': (route: Route) => route.fulfill({ json: contract }),
+    'POST /rental-contracts/contract-1/fees': (route: Route) => {
+      body = bodyOf(route);
+      const fees = [...ITEM_1.fees, { effectiveMonth: `${monthAfter(2)}-01T00:00:00.000Z`, ...FEE, monthlyFee: 90000 }];
+      contract = { ...ACTIVE, items: [{ ...OUT_ITEM, fees }] };
+      return route.fulfill({ status: 201, json: contract });
+    },
+  });
+
+  await page.goto('/rental-contracts/contract-1');
+  await expect(page.getByRole('table', { name: '요금 이력' })).toHaveCount(0);
+  await page.getByRole('button', { name: '요금 변경' }).click();
+  const form = page.getByRole('form', { name: '요금 변경' });
+  const submit = () => form.getByRole('button', { name: '요금 바꾸기' }).click();
+  await expect(form.getByLabel('적용 시작 월')).toHaveValue(monthAfter(1));
+  // 검침하지 않는 색은 칸이 없다
+  await expect(form.getByLabel('AS-00001 컬러 기본 매수')).toHaveCount(0);
+  await submit();
+  await expect(form).toContainText('바꾼 요금이 없어요');
+  await form.getByLabel('AS-00001 흑백 기본 매수').fill('');
+  await form.getByLabel('AS-00001 흑백 초과 단가 (원/장)').fill('');
+  await submit();
+  await expect(form.getByLabel('AS-00001 흑백 기본 매수')).toHaveAccessibleDescription('비워 둘 수 없어요');
+  expect(body).toBeUndefined();
+
+  await form.getByLabel('AS-00001 흑백 기본 매수').fill('3000');
+  await form.getByLabel('AS-00001 흑백 초과 단가 (원/장)').fill('10');
+  await form.getByLabel('AS-00001 기본 임대료 (원)').fill('90,000');
+  await form.getByLabel('적용 시작 월').selectOption(monthAfter(2));
+  await submit();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({ effectiveMonth: monthAfter(2), items: [{ itemId: 'item-1', ...FEE, monthlyFee: 90000 }] });
+  const history = page.getByRole('table', { name: '요금 이력' });
+  await expect(history.getByRole('row')).toHaveText([/적용 시작 월/, /처음.*80,000원/, /90,000원/]);
+  // 아직 적용 전이라 지금 임대료는 그대로다
+  await expect(page.getByRole('row', { name: /컬러 복합기/ })).toContainText('80,000원');
+});
+
+test('합산 계약은 나중 달에 정해 둔 요금과도 초과 단가가 맞아야 한다', async ({ page }) => {
+  const later = `${monthAfter(3)}-01T00:00:00.000Z`;
+  const fees = [...ITEM_1.fees, { effectiveMonth: later, ...FEE, monthlyFee: 70000 }];
+  const calls = await mockApi(page, {
+    ...loggedIn,
+    'GET /rental-contracts/contract-1': json({
+      ...ACTIVE,
+      allowanceMethod: 'POOLED',
+      items: [
+        { ...OUT_ITEM, fees },
+        { ...OUT_ITEM, id: 'item-2', asset: { ...ASSET_2, status: 'RENTED' } },
+      ],
+    }),
+  });
+  await page.goto('/rental-contracts/contract-1');
+  await page.getByRole('button', { name: '요금 변경' }).click();
+  const form = page.getByRole('form', { name: '요금 변경' });
+  await form.getByLabel('AS-00001 흑백 초과 단가 (원/장)').fill('12');
+  await form.getByLabel('AS-00002 흑백 초과 단가 (원/장)').fill('12');
+  await form.getByRole('button', { name: '요금 바꾸기' }).click();
+  const [year, month] = monthAfter(3).split('-').map(Number);
+  await expect(form).toContainText(`${year}년 ${month}월부터 적용하기로 한 요금과 초과 단가가 달라져요`);
+  expect(calls).not.toContain('POST /rental-contracts/contract-1/fees');
 });
 
 test('대기 중인 장비를 찾아 교체한다', async ({ page }) => {
@@ -480,7 +736,10 @@ test('출고 취소는 매니저 이상에게만, 교체로 나간 장비가 아
 
   await page.goto('/rental-contracts/contract-1');
   await expect(page.getByRole('button', { name: '교체', exact: true })).toHaveCount(2);
-  await expect(page.getByRole('button', { name: '출고 취소' })).toHaveCount(0);
+  for (const name of ['출고 취소', '해지', '연장', '요금 변경']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole('link', { name: '재계약' })).toBeVisible();
 
   role = 'MANAGER';
   await page.reload();

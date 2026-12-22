@@ -40,6 +40,7 @@ const loggedIn = {
   'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
   'GET /products': listOf([PRODUCT]),
   'GET /partners': listOf([{ id: 'partner-1', name: '한빛사무기' }]),
+  'GET /rental-contracts': listOf([]),
 };
 
 const staff = { 'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }) };
@@ -236,4 +237,32 @@ test('폐기한 자산에는 상태 변경 버튼이 없다', async ({ page }) =
   }
   // 폐기 취소는 정정으로
   await expect(page.getByRole('button', { name: '정정' })).toBeVisible();
+});
+
+const CONTRACT = {
+  id: 'contract-1',
+  contractNo: 'RC-000001',
+  status: 'ACTIVE',
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: '2999-12-31T00:00:00.000Z',
+  partner: { id: 'partner-1', name: '서윤치과' },
+  itemCount: 1,
+  monthlyFeeTotal: 80000,
+};
+
+test('자산 상세에서 그 장비의 계약을 본다', async ({ page }) => {
+  let query: URLSearchParams | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /assets/asset-1': json(ASSET),
+    'GET /assets/asset-1/histories': json([]),
+    'GET /rental-contracts': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return json({ items: [CONTRACT], total: 1, page: 1, size: 10 })(route);
+    },
+  });
+  await page.goto('/assets/asset-1');
+  await expect(page.getByRole('row', { name: /RC-000001/ })).toContainText('80,000원');
+  await expect(page.getByRole('link', { name: 'RC-000001' })).toHaveAttribute('href', '/rental-contracts/contract-1');
+  expect(query?.get('assetId')).toBe('asset-1');
 });

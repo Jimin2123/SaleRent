@@ -25,14 +25,20 @@ export interface RentalContractList {
   size: number;
 }
 
-// 계약에 담은 장비 한 대. 흑백·컬러 값이 null이면 그 카운터를 검침하지 않는다
-export interface RentalContractItem {
-  id: string;
+// 한 달에 적용하는 요금. 흑백·컬러 값이 null이면 그 카운터를 검침하지 않는다
+export interface RentalFee {
   monthlyFee: number;
   monoIncluded: number | null;
   monoUnitFee: number | null;
   colorIncluded: number | null;
   colorUnitFee: number | null;
+}
+
+// 계약에 담은 장비 한 대. 요금 칸은 이번 달에 적용되는 요금
+export interface RentalContractItem extends RentalFee {
+  id: string;
+  // 적용 월(그 달 1일) 순서의 모든 요금. 처음 정한 요금은 effectiveMonth가 null
+  fees: (RentalFee & { effectiveMonth: string | null })[];
   asset: ContractAsset & { status: AssetStatus };
   site: { id: string; name: string } | null;
   // 출고·반납한 날(YYYY-MM-DDT00:00:00.000Z)과 그때의 카운터. 아직이면 null
@@ -42,6 +48,13 @@ export interface RentalContractItem {
   returnedAt: string | null;
   monoEnd: number | null;
   colorEnd: number | null;
+  // 계약에서 빠진 날 (해지하거나 재계약으로 넘김)
+  terminatedAt: string | null;
+  // 재계약에서 아직 출고하지 않았고 이전 계약에서 나가 있는 장비면 그 출고 기록. 출고하면 반납 없이 넘어온다
+  carryOver: { dispatchedAt: string; monoStart: number | null; colorStart: number | null } | null;
+  // 이전 계약에서 넘어온 장비, 새 계약으로 넘긴 장비
+  carriedIn: boolean;
+  carriedOut: boolean;
   // 교체로 들어온 장비면 앞 장비의 줄
   replacesId: string | null;
 }
@@ -54,6 +67,11 @@ export interface RentalContractDetail extends RentalContractBase {
   deposit: number;
   memo: string | null;
   createdAt: string;
+  endedAt: string | null;
+  endReason: string | null;
+  // 재계약이면 이전 계약, 재계약한 계약이면 새 계약
+  renewedFrom: { id: string; contractNo: string } | null;
+  renewedTo: { id: string; contractNo: string } | null;
   items: RentalContractItem[];
 }
 
@@ -105,6 +123,31 @@ export function contractMonths(startDate: string, endDate: string) {
   return [months, months + 1].find((n) => n > 0 && endDateAfter(startDate, n) === endDate) ?? null;
 }
 
+// 지금 만기일에서 개월 수만큼 연장한 만기일. 시작일부터 세어 31일에 시작한 계약도 날짜가 밀리지 않는다
+export function extendedEndDate(startDate: string, endDate: string, months: number) {
+  const current = contractMonths(startDate, endDate);
+  return current ? endDateAfter(startDate, current + months) : endDateAfter(nextDay(endDate), months);
+}
+
+function nextDay(date: string) {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+// 폼에 넣는 개월 수 (1~999)
+export const MONTHS_PATTERN = /^[1-9]\d{0,2}$/;
+
+// 이번 달부터 count개월 (YYYY-MM)
+export function monthsFromNow(count: number) {
+  const [year, month] = today().split('-').map(Number);
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1 + i, 1)).toISOString().slice(0, 7));
+}
+
+// 그 달(YYYY-MM)에 적용되는 요금
+export function feeAt(item: RentalContractItem, month: string): RentalFee {
+  return item.fees.findLast((fee) => !fee.effectiveMonth || fee.effectiveMonth.slice(0, 7) <= month) ?? item;
+}
+
 // 입력 중인 장비의 숫자 칸
 export const ITEM_NUMBER_FIELDS = [
   'monthlyFee',
@@ -128,15 +171,35 @@ export function emptyItem(asset: ContractAsset): ItemDraft {
 }
 
 export function toItemDraft(item: RentalContractItem): ItemDraft {
+  return { asset: item.asset, siteId: item.site?.id ?? '', ...toFeeDraft(item) };
+}
+
+export function toFeeDraft(fee: RentalFee): Record<ItemNumberField, string> {
   const text = (value: number | null) => (value === null ? '' : String(value));
   return {
-    asset: item.asset,
-    siteId: item.site?.id ?? '',
-    monthlyFee: text(item.monthlyFee),
-    monoIncluded: text(item.monoIncluded),
-    monoUnitFee: text(item.monoUnitFee),
-    colorIncluded: text(item.colorIncluded),
-    colorUnitFee: text(item.colorUnitFee),
+    monthlyFee: text(fee.monthlyFee),
+    monoIncluded: text(fee.monoIncluded),
+    monoUnitFee: text(fee.monoUnitFee),
+    colorIncluded: text(fee.colorIncluded),
+    colorUnitFee: text(fee.colorUnitFee),
+  };
+}
+
+// 재계약 폼의 처음 값. 기간은 이전 계약이 끝난 다음 날부터 같은 개월 수로, 장비는 지금 쓰는 것만 담는다
+// 이미 종료한 계약이면 마지막에 쓰던 장비를 담는다
+export function renewalDraft(contract: RentalContractDetail): RentalContractDetail {
+  const startDate = nextDay(contract.endDate.slice(0, 10));
+  const months = contractMonths(contract.startDate.slice(0, 10), contract.endDate.slice(0, 10));
+  const items =
+    contract.status === 'ENDED'
+      ? contract.items.filter((item) => !contract.items.some((other) => other.replacesId === item.id))
+      : openItems(contract.items);
+  return {
+    ...contract,
+    startDate,
+    endDate: months ? endDateAfter(startDate, months) : '',
+    renewedFrom: { id: contract.id, contractNo: contract.contractNo },
+    items: items.filter((item) => item.asset.status !== 'SOLD' && item.asset.status !== 'DISPOSED'),
   };
 }
 
@@ -152,6 +215,16 @@ export function isOut(item: RentalContractItem) {
   return item.dispatchedAt !== null && item.returnedAt === null;
 }
 
+// 임대료를 받는 장비. 반납하거나 해지한 장비는 뺀다 (목록의 장비 수·합계와 같은 기준)
+export function isBilled(item: RentalContractItem) {
+  return !item.returnedAt && !item.terminatedAt;
+}
+
+// 계약에 남아 있는 장비. 반납하고 대신할 장비를 기다리는 줄도 들어간다
+export function openItems(items: RentalContractItem[]) {
+  return items.filter((item) => !item.terminatedAt && !items.some((other) => other.replacesId === item.id));
+}
+
 export const COUNTERS = [
   { color: 'mono', label: '흑백', included: 'monoIncluded', start: 'monoStart', end: 'monoEnd' },
   { color: 'color', label: '컬러', included: 'colorIncluded', start: 'colorStart', end: 'colorEnd' },
@@ -160,9 +233,14 @@ export const COUNTERS = [
 // 출고할 때(start)와 반납할 때(end) 읽은 카운터
 export type CounterKind = 'start' | 'end';
 
-// 이 장비에서 검침하는 색만
+// 이 장비에서 검침하는 색만. 이전 계약에서 넘어올 장비면 그 계약에서 검침하던 색도 넣는다
 export function meteredCounters(item: RentalContractItem) {
-  return COUNTERS.filter((counter) => item[counter.included] !== null);
+  return COUNTERS.filter((counter) => item[counter.included] !== null || item.carryOver?.[counter.start] != null);
+}
+
+// 새로 읽은 카운터가 이보다 작을 수 없는 값(앞선 출고 카운터). 처음 나가는 장비면 null
+export function previousCounter(item: RentalContractItem, kind: CounterKind, start: 'monoStart' | 'colorStart') {
+  return kind === 'end' ? item[start] : (item.carryOver?.[start] ?? null);
 }
 
 export function counterFieldName(itemId: string, kind: CounterKind, color: 'mono' | 'color') {
@@ -180,11 +258,11 @@ export function readCounters(
   for (const counter of meteredCounters(item)) {
     const name = counterFieldName(item.id, kind, counter.color);
     const value = parseAmount(String(form.get(name) ?? ''));
-    const start = item[counter.start] ?? 0;
+    const previous = previousCounter(item, kind, counter.start);
     if (value === null) errors[name] = '카운터를 입력하세요';
     else if (Number.isNaN(value)) errors[name] = '0 이상 정수로 입력하세요 (9자리까지)';
-    else if (kind === 'end' && value < start) {
-      errors[name] = `출고 때(${start.toLocaleString('ko-KR')})보다 작을 수 없어요`;
+    else if (previous !== null && value < previous) {
+      errors[name] = `출고 때(${previous.toLocaleString('ko-KR')})보다 작을 수 없어요`;
     } else values[counter.color] = value;
   }
   return values;
@@ -198,6 +276,9 @@ export function moveDateError(date: string, after: RentalContractItem[] = []) {
   if (after.some((item) => item.returnedAt && date < item.returnedAt.slice(0, 10))) return '반납일보다 빠를 수 없어요';
   if (after.some((item) => item.dispatchedAt && date < item.dispatchedAt.slice(0, 10))) {
     return '출고일보다 빠를 수 없어요';
+  }
+  if (after.some((item) => item.carryOver && date < item.carryOver.dispatchedAt.slice(0, 10))) {
+    return '이전 계약의 출고일보다 빠를 수 없어요';
   }
 }
 
@@ -234,4 +315,31 @@ export function validateItems(items: ItemDraft[], method: AllowanceMethod) {
     }
   }
   return errors;
+}
+
+// 합산 계약에서 이번에 바꾼 요금이 나중 달에 이미 정해 둔 요금과 초과 단가가 달라지면 그 달(YYYY-MM). 없으면 undefined
+export function feeChangeConflict(
+  contract: RentalContractDetail,
+  month: string,
+  changes: (RentalFee & { itemId: string })[],
+) {
+  if (contract.allowanceMethod !== 'POOLED') return undefined;
+  const items = openItems(contract.items);
+  const laterMonths = items
+    .flatMap((item) => item.fees.map((fee) => fee.effectiveMonth?.slice(0, 7) ?? ''))
+    .filter((later) => later > month)
+    .sort();
+  return laterMonths.find((later) => {
+    const fees = items.map((item) => {
+      const change = changes.find((c) => c.itemId === item.id);
+      const isOverridden = item.fees.some((fee) => {
+        const from = fee.effectiveMonth?.slice(0, 7) ?? '';
+        return from > month && from <= later;
+      });
+      return change && !isOverridden ? change : feeAt(item, later);
+    });
+    return (['monoUnitFee', 'colorUnitFee'] as const).some(
+      (unitFee) => new Set(fees.map((fee) => fee[unitFee]).filter((fee) => fee !== null)).size > 1,
+    );
+  });
 }

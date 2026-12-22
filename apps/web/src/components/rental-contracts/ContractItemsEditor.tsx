@@ -1,9 +1,9 @@
 import { ASSET_STATUS_LABEL, type Asset } from '@/api/assets';
 import type { PartnerSite } from '@/api/partners';
 import { productLabel } from '@/api/products';
-import { emptyItem, itemFieldName, type ItemDraft, type ItemNumberField } from '@/api/rentalContracts';
+import { emptyItem, type ItemDraft, type ItemNumberField } from '@/api/rentalContracts';
 import SearchPicker from '@/components/form/SearchPicker';
-import TextField from '@/components/form/TextField';
+import ItemFeeField from '@/components/rental-contracts/ItemFeeField';
 
 interface ContractItemsEditorProps {
   items: ItemDraft[];
@@ -19,17 +19,13 @@ function ContractItemsEditor({ items, sites, onChange, errors }: ContractItemsEd
   const update = (assetId: string, changes: Partial<ItemDraft>) =>
     onChange(items.map((item) => (item.asset.id === assetId ? { ...item, ...changes } : item)));
 
-  const numberField = (item: ItemDraft, field: ItemNumberField, label: string, placeholder: string) => (
-    <TextField
-      label={label}
-      aria-label={`${item.asset.assetNo} ${label}`}
-      required={field === 'monthlyFee'}
-      name={itemFieldName(item.asset.id, field)}
-      error={errors[itemFieldName(item.asset.id, field)]}
+  const feeField = (item: ItemDraft, field: ItemNumberField) => (
+    <ItemFeeField
+      asset={item.asset}
+      field={field}
       value={item[field]}
-      onChange={(e) => update(item.asset.id, { [field]: e.target.value })}
-      inputMode="numeric"
-      placeholder={placeholder}
+      onChange={(value) => update(item.asset.id, { [field]: value })}
+      errors={errors}
     />
   );
 
@@ -56,7 +52,7 @@ function ContractItemsEditor({ items, sites, onChange, errors }: ContractItemsEd
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {numberField(item, 'monthlyFee', '기본 임대료 (원)', '80000')}
+            {feeField(item, 'monthlyFee')}
             <label className="block space-y-2">
               <span className="block text-sm leading-none font-medium text-slate-950">설치 장소</span>
               <select
@@ -78,10 +74,10 @@ function ContractItemsEditor({ items, sites, onChange, errors }: ContractItemsEd
             </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {numberField(item, 'monoIncluded', '흑백 기본 매수', '없으면 비워 두세요')}
-            {numberField(item, 'monoUnitFee', '흑백 초과 단가 (원/장)', '10')}
-            {numberField(item, 'colorIncluded', '컬러 기본 매수', '없으면 비워 두세요')}
-            {numberField(item, 'colorUnitFee', '컬러 초과 단가 (원/장)', '100')}
+            {feeField(item, 'monoIncluded')}
+            {feeField(item, 'monoUnitFee')}
+            {feeField(item, 'colorIncluded')}
+            {feeField(item, 'colorUnitFee')}
           </div>
         </fieldset>
       ))}

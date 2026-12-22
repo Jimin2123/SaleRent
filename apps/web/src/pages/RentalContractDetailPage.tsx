@@ -1,13 +1,23 @@
-import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
-import { ALLOWANCE_METHOD_LABEL, contractMonths, isOut, type RentalContractItem } from '@/api/rentalContracts';
+import {
+  ALLOWANCE_METHOD_LABEL,
+  contractMonths,
+  isBilled,
+  openItems,
+  type RentalContractDetail,
+  type RentalContractItem,
+} from '@/api/rentalContracts';
 import ReasonForm from '@/components/assets/ReasonForm';
 import PageHeader from '@/components/layout/PageHeader';
+import ChangeFeesForm from '@/components/rental-contracts/ChangeFeesForm';
 import ContractItemsTable from '@/components/rental-contracts/ContractItemsTable';
+import ExtendContractForm from '@/components/rental-contracts/ExtendContractForm';
+import FeeHistoryTable from '@/components/rental-contracts/FeeHistoryTable';
 import MoveItemsForm from '@/components/rental-contracts/MoveItemsForm';
 import RentalContractStatusBadge from '@/components/rental-contracts/RentalContractStatusBadge';
 import ReplaceItemForm from '@/components/rental-contracts/ReplaceItemForm';
@@ -23,13 +33,15 @@ import { formatWon } from '@/utils/format';
 type Panel =
   | { type: 'cancel' }
   | { type: 'dispatch' }
-  | { type: 'return' }
+  | { type: 'terminate' }
+  | { type: 'extend' }
+  | { type: 'fees' }
   | { type: 'replace'; item: RentalContractItem }
   | { type: 'cancelDispatch'; item: RentalContractItem };
 
-// 계약 상세: 조건과 장비별 요금, 장비 출고·반납·교체. 계약 수정·취소는 작성 중일 때만, 출고 취소는 매니저 이상만
-function RentalContractDetailPage() {
-  const { id } = useParams();
+// 계약 상세: 조건과 장비별 요금, 장비 출고·교체, 해지·연장·재계약·요금 변경
+// 계약 수정·취소는 작성 중일 때만, 출고 취소·해지·연장·요금 변경은 매니저 이상만
+function ContractDetail({ id }: { id: string | undefined }) {
   const { contract, error, reload } = useRentalContract(id);
   const { isManager } = useCurrentMember();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -49,14 +61,11 @@ function RentalContractDetailPage() {
   const startDate = contract.startDate.slice(0, 10);
   const endDate = contract.endDate.slice(0, 10);
   const months = contractMonths(startDate, endDate);
-  // 반납한 장비의 임대료는 더 받지 않는다 (목록과 같은 기준)
-  const monthlyFeeTotal = contract.items
-    .filter((item) => !item.returnedAt)
-    .reduce((sum, item) => sum + item.monthlyFee, 0);
+  const monthlyFeeTotal = contract.items.filter(isBilled).reduce((sum, item) => sum + item.monthlyFee, 0);
 
-  const canDispatch = isDraft || contract.status === 'ACTIVE';
-  const waiting = canDispatch ? contract.items.filter((item) => !item.dispatchedAt) : [];
-  const out = contract.items.filter(isOut);
+  const isActive = contract.status === 'ACTIVE';
+  const canDispatch = isDraft || isActive;
+  const waiting = canDispatch ? contract.items.filter((item) => !item.dispatchedAt && !item.terminatedAt) : [];
 
   const close = () => setPanel(null);
   const done = () => {
@@ -97,9 +106,24 @@ function RentalContractDetailPage() {
                 </ButtonLink>
               </>
             )}
-            {out.length > 0 && (
-              <Button variant="outline" onClick={() => setPanel({ type: 'return' })}>
-                반납
+            {isActive && isManager && (
+              <>
+                <Button variant="outline" onClick={() => setPanel({ type: 'fees' })}>
+                  요금 변경
+                </Button>
+                <Button variant="outline" onClick={() => setPanel({ type: 'extend' })}>
+                  연장
+                </Button>
+              </>
+            )}
+            {(isActive || contract.status === 'ENDED') && !contract.renewedTo && (
+              <ButtonLink to={`/rental-contracts/new?from=${contract.id}`} variant="outline">
+                재계약
+              </ButtonLink>
+            )}
+            {isActive && isManager && (
+              <Button variant="outline" onClick={() => setPanel({ type: 'terminate' })}>
+                해지
               </Button>
             )}
             {waiting.length > 0 && <Button onClick={() => setPanel({ type: 'dispatch' })}>출고</Button>}
@@ -117,9 +141,18 @@ function RentalContractDetailPage() {
           onCancel={close}
         />
       )}
-      {panel?.type === 'return' && (
-        <MoveItemsForm key="return" contractId={contract.id} kind="end" items={out} onDone={done} onCancel={close} />
+      {panel?.type === 'terminate' && (
+        <MoveItemsForm
+          key="terminate"
+          contractId={contract.id}
+          kind="end"
+          items={openItems(contract.items)}
+          onDone={done}
+          onCancel={close}
+        />
       )}
+      {panel?.type === 'extend' && <ExtendContractForm contract={contract} onDone={done} onCancel={close} />}
+      {panel?.type === 'fees' && <ChangeFeesForm contract={contract} onDone={done} onCancel={close} />}
       {panel?.type === 'replace' && (
         <ReplaceItemForm
           key={panel.item.id}
@@ -176,17 +209,40 @@ function RentalContractDetailPage() {
             ['보증금', contract.deposit && formatWon(contract.deposit)],
             ['등록일', new Date(contract.createdAt).toLocaleDateString('ko-KR')],
             ['메모', contract.memo],
+            ...(contract.renewedFrom ? [['이전 계약', contractLink(contract.renewedFrom)] as [string, ReactNode]] : []),
+            ...(contract.renewedTo ? [['재계약', contractLink(contract.renewedTo)] as [string, ReactNode]] : []),
+            ...endInfo(contract),
           ]}
         />
       </Card>
 
       <ContractItemsTable
         items={contract.items}
-        onReplace={contract.status === 'ACTIVE' ? (item) => setPanel({ type: 'replace', item }) : undefined}
+        onReplace={isActive ? (item) => setPanel({ type: 'replace', item }) : undefined}
         onCancelDispatch={isManager ? (item) => setPanel({ type: 'cancelDispatch', item }) : undefined}
       />
+      <FeeHistoryTable items={contract.items} />
     </div>
   );
+}
+
+function contractLink(linked: { id: string; contractNo: string }) {
+  return (
+    <Link to={`/rental-contracts/${linked.id}`} className="text-indigo-600 hover:underline">
+      {linked.contractNo}
+    </Link>
+  );
+}
+
+// 종료한 날과 사유. 종료하지 않았으면 없다
+function endInfo({ endedAt, endReason }: RentalContractDetail): [string, ReactNode][] {
+  return endedAt ? [['종료', [endedAt.slice(0, 10), endReason].filter(Boolean).join(' · ')]] : [];
+}
+
+// 이전 계약·재계약 링크로 옮겨 가면 열어 둔 입력 창을 닫고 새로 시작한다
+function RentalContractDetailPage() {
+  const { id } = useParams();
+  return <ContractDetail key={id} id={id} />;
 }
 
 export default RentalContractDetailPage;

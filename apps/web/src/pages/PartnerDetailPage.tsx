@@ -9,6 +9,7 @@ import PartnerContactsPanel from '@/components/partners/PartnerContactsPanel';
 import PartnerInfo from '@/components/partners/PartnerInfo';
 import PartnerSitesPanel from '@/components/partners/PartnerSitesPanel';
 import PartnerStatusBadge from '@/components/partners/PartnerStatusBadge';
+import RelatedContracts from '@/components/rental-contracts/RelatedContracts';
 import ButtonLink from '@/components/ui/ButtonLink';
 import usePartner from '@/hooks/usePartner';
 import { useAuthStore } from '@/stores/authStore';
@@ -107,6 +108,7 @@ function PartnerDetailPage() {
           <PartnerContactsPanel partnerId={partner.id} contacts={partner.contacts} onChanged={reload} />
         )}
         {tab === 'sites' && <PartnerSitesPanel partnerId={partner.id} sites={partner.sites} onChanged={reload} />}
+        {tab === 'contracts' && <RelatedContracts partnerId={partner.id} />}
       </div>
     </div>
   );
@@ -116,6 +118,7 @@ const TABS = [
   { value: 'info', label: '기본 정보' },
   { value: 'contacts', label: '담당자' },
   { value: 'sites', label: '장소' },
+  { value: 'contracts', label: '계약' },
 ];
 
 const MANAGER_ROLES = ['OWNER', 'MANAGER'];

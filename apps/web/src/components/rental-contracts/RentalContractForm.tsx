@@ -9,6 +9,7 @@ import {
   contractMonths,
   endDateAfter,
   ITEM_NUMBER_FIELDS,
+  MONTHS_PATTERN,
   parseAmount,
   toItemDraft,
   validateItems,
@@ -30,7 +31,7 @@ import TextButton from '@/components/ui/TextButton';
 import usePartner from '@/hooks/usePartner';
 
 interface RentalContractFormProps {
-  // 주면 수정, 없으면 등록
+  // 폼의 처음 값. 수정할 계약이나 재계약할 내용. 없으면 빈 폼
   initial?: RentalContractDetail;
   submitLabel: string;
   cancelTo: string;
@@ -141,9 +142,12 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
               </span>
               <div className="flex h-10 items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 text-sm">
                 <span className="text-slate-950">{partner.name}</span>
-                <TextButton onClick={() => setPartner(null)} aria-label="거래처 바꾸기">
-                  바꾸기
-                </TextButton>
+                {/* 재계약은 거래처를 바꿀 수 없다 */}
+                {!initial?.renewedFrom && (
+                  <TextButton onClick={() => setPartner(null)} aria-label="거래처 바꾸기">
+                    바꾸기
+                  </TextButton>
+                )}
               </div>
               {partnerError && (
                 <p role="alert" className="text-sm text-red-500">
@@ -290,8 +294,5 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
     </form>
   );
 }
-
-// 1~999개월
-const MONTHS_PATTERN = /^[1-9]\d{0,2}$/;
 
 export default RentalContractForm;
