@@ -32,7 +32,10 @@ export type RentalContractDetail = RentalContract & {
     // 적용 월 순서의 모든 요금. 처음 정한 요금은 effectiveMonth가 null
     fees: (RentalFee & { effectiveMonth: Date | null })[];
     // 이전 계약에서 지금 나가 있는 장비면 그 출고 카운터. 출고하면 반납 없이 이 계약으로 넘어온다
-    carryOver: { monoStart: number | null; colorStart: number | null } | null;
+    carryOver: { dispatchedAt: Date | null; monoStart: number | null; colorStart: number | null } | null;
+    // 재계약으로 이전 계약에서 넘어온 장비, 새 계약으로 넘긴 장비
+    carriedIn: boolean;
+    carriedOut: boolean;
     asset: {
       id: string;
       assetNo: string;
