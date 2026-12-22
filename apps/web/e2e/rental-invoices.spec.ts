@@ -2,7 +2,15 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
-const HEAD = { status: 'DRAFT', confirmedAt: null, supplyAmount: 100000, vatAmount: 10000, totalAmount: 110000 };
+const HEAD = {
+  status: 'DRAFT',
+  confirmedAt: null,
+  dueDate: '2026-12-10T00:00:00.000Z',
+  paidAmount: 0,
+  supplyAmount: 100000,
+  vatAmount: 10000,
+  totalAmount: 110000,
+};
 const READY = { ...HEAD, partner: { id: 'partner-1', name: '서윤치과' }, deviceCount: 2, missingCount: 0 };
 const MISSING = { ...HEAD, partner: { id: 'partner-2', name: '한빛상사' }, deviceCount: 1, missingCount: 1 };
 const CONFIRMED = {
@@ -12,6 +20,7 @@ const CONFIRMED = {
   confirmedAt: '2026-12-02T01:00:00.000Z',
   deviceCount: 1,
   missingCount: 0,
+  paidAmount: 10000,
 };
 
 const listOf = (items: unknown[]) =>
@@ -110,6 +119,7 @@ test('이번 달이 열리고, 달·상태·검색 조건으로 다시 부른다
   await expect(page.getByRole('heading', { name: '2026년 12월' })).toBeVisible();
   await expect(page.getByText('3곳 중 1곳 확정 · 합계 330,000원')).toBeVisible();
   await expect(page.getByRole('row', { name: /한빛상사/ })).toContainText('검침 빠짐 1대');
+  await expect(page.getByRole('row', { name: /새봄학원/ })).toContainText('확정일부 입금');
   expect(queries.at(-1)?.get('month')).toBe('2026-12');
 
   await page.getByRole('button', { name: '이전 달' }).click();
@@ -225,4 +235,25 @@ test('직원에게는 확정과 확정 취소가 보이지 않는다', async ({ 
   await page.getByRole('link', { name: '서윤치과' }).click();
   await expect(page.getByText('RC-000001')).toBeVisible();
   await expect(page.getByRole('main').getByRole('button', { name: /확정/ })).toHaveCount(0);
+});
+
+test('입금이 기록된 청구서는 받은 금액을 보여 주고 확정을 취소할 수 없다', async ({ page }) => {
+  const confirmed = { ...DETAIL, status: 'CONFIRMED', confirmedAt: '2026-12-02T01:00:00.000Z' };
+  let paidAmount = 0;
+  await open(page, '/rental-invoices/partner-1?month=2026-11', {
+    'GET /rental-invoices/partner-1': (route: Route) => json({ ...confirmed, paidAmount })(route),
+  });
+  await expect(page.getByRole('button', { name: '확정 취소' })).toBeEnabled();
+  await expect(page.getByRole('main')).toContainText('결제 기한2026-12-10받은 금액0원남은 금액110,000원');
+  await expect(page.getByRole('link', { name: '입금 기록' })).toHaveAttribute(
+    'href',
+    '/payments/new?partnerId=partner-1',
+  );
+
+  paidAmount = 110000;
+  await page.reload();
+  await expect(page.getByText('완납')).toBeVisible();
+  await expect(page.getByRole('button', { name: '확정 취소' })).toBeDisabled();
+  await expect(page.getByText('입금이 기록되어 확정을 취소할 수 없어요')).toBeVisible();
+  await expect(page.getByRole('link', { name: '입금 기록' })).toHaveCount(0);
 });

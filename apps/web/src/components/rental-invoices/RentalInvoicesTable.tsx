@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 
-import { isConfirmable, type RentalInvoiceList } from '@/api/rentalInvoices';
+import { isConfirmable, paidLabel, type RentalInvoiceList } from '@/api/rentalInvoices';
 import RentalInvoiceStatusBadge from '@/components/rental-invoices/RentalInvoiceStatusBadge';
 import EmptyRow from '@/components/ui/EmptyRow';
 import { formatWon } from '@/utils/format';
@@ -83,7 +83,11 @@ function RentalInvoicesTable({ list, month, emptyText, selected, onSelect }: Ren
                   <td className="px-4 py-3 text-right text-slate-500 tabular-nums">{formatWon(invoice.vatAmount)}</td>
                   <td className="px-4 py-3 text-right font-medium tabular-nums">{formatWon(invoice.totalAmount)}</td>
                   <td className="px-4 py-3">
-                    <RentalInvoiceStatusBadge status={invoice.status} missingCount={invoice.missingCount} />
+                    <RentalInvoiceStatusBadge
+                      status={invoice.status}
+                      missingCount={invoice.missingCount}
+                      paid={paidLabel(invoice)}
+                    />
                   </td>
                 </tr>
               );
