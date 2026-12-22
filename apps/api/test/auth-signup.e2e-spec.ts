@@ -9,6 +9,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configs/app.config.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { isUniqueViolation } from './../src/utils/prisma.util.js';
+import { listenLocal } from './helpers/listen.js';
 
 const SIGNUP = '/api/v1/auth/signup';
 
@@ -61,7 +62,7 @@ describe('POST /auth/signup (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await listenLocal(app);
     prisma = app.get(PrismaService);
   });
 

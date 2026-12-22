@@ -10,13 +10,14 @@ import { TokenService } from './../../src/auth/token.service.js';
 import { configureApp } from './../../src/configs/app.config.js';
 import type { MemberRole } from './../../src/generated/prisma/enums.js';
 import { PrismaService } from './../../src/prisma/prisma.service.js';
+import { listenLocal } from './listen.js';
 
 // 회사 데이터 API e2e용 앱. 회사·직원을 만들고, 끝나면 만든 것을 모두 지운다
 export async function createCompanyApp() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
-  await app.init();
+  await listenLocal(app);
   const prisma = app.get(PrismaService);
   const tokens = app.get(TokenService);
   const userIds: string[] = [];
