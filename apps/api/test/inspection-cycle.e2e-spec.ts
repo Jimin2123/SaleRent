@@ -96,4 +96,33 @@ describe('정기점검 주기 (e2e)', () => {
     const other = await setup();
     await other.send('post', path, { inspectionMonths: 3 }).expect(404);
   });
+
+  it('점검할 날은 점검하는 계약에만 남고, 1~31일만 받는다', async () => {
+    const s = await setup();
+    await s.send('patch', '/company/inspection-settings', { inspectionMonths: 3 }).expect(200);
+    expect(await s.newContract({ inspectionDay: 15 })).toMatchObject({ inspectionMonths: 3, inspectionDay: 15 });
+    expect(await s.newContract({ inspectionMonths: null, inspectionDay: 15 })).toMatchObject({ inspectionDay: null });
+
+    const contract = await s.newContract({ inspectionDay: 15 });
+    const path = `/rental-contracts/${contract.id}`;
+    const patch = async (body: Body) => (await s.send('patch', path, body).expect(200)).body as Body;
+    expect(await patch({ memo: '3층' })).toMatchObject({ inspectionMonths: 3, inspectionDay: 15 });
+    expect(await patch({ inspectionMonths: null })).toMatchObject({ inspectionMonths: null, inspectionDay: null });
+    expect(await patch({ inspectionDay: 20 })).toMatchObject({ inspectionDay: null });
+
+    await t.prisma.rentalContract.update({ where: { id: contract.id }, data: { status: 'ACTIVE' } });
+    const change = (body: Body) => s.send('post', `${path}/inspection-cycle`, body);
+    expect((await change({ inspectionMonths: 1, inspectionDay: 31 }).expect(201)).body).toMatchObject({
+      inspectionMonths: 1,
+      inspectionDay: 31,
+    });
+    expect((await change({ inspectionMonths: 2 }).expect(201)).body).toMatchObject({ inspectionDay: 31 });
+    expect((await change({ inspectionMonths: 2, inspectionDay: null }).expect(201)).body).toMatchObject({
+      inspectionMonths: 2,
+      inspectionDay: null,
+    });
+    await change({ inspectionMonths: 2, inspectionDay: 5 }).expect(201);
+    expect((await change({ inspectionMonths: null }).expect(201)).body).toMatchObject({ inspectionDay: null });
+    for (const inspectionDay of [0, 32, 1.5, '3']) await change({ inspectionMonths: 1, inspectionDay }).expect(400);
+  });
 });
