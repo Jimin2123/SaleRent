@@ -201,11 +201,12 @@ describe('AS 접수 (e2e)', () => {
     });
   });
 
-  describe('회수', () => {
+  describe('회수와 교체', () => {
     // 흑백만 검침하는 장비가 카운터 100으로 나가 있고, 그 장비로 접수했다
     async function setupMetered() {
       const s = await setup();
       const asset3 = await s.make('/assets', { productId: s.product.id });
+      const spare = await s.make('/assets', { productId: s.product.id });
       const contract = await s.make('/rental-contracts', {
         partnerId: s.partner.id,
         startDate: '2026-10-01',
@@ -220,7 +221,7 @@ describe('AS 접수 (e2e)', () => {
         })
         .expect(201);
       const request = await s.received({ rentalItemId: item.id, symptom: '정착기 고장' });
-      const act = (action: 'return' | 'complete', body: Body = {}, as = s.token) =>
+      const act = (action: 'return' | 'replace' | 'complete', body: Body = {}, as = s.token) =>
         s.send('post', `/service-requests/${request.id}/${action}`, body, as);
       const contractOf = async () =>
         (await call('get', `/rental-contracts/${contract.id}`, s.token, s.companyId).expect(200)).body as Body;
@@ -228,35 +229,94 @@ describe('AS 접수 (e2e)', () => {
         t.prisma.assetStatusHistory.findFirst({ where: { assetId }, orderBy: { createdAt: 'desc' } });
       const status = async (assetId: string) =>
         (await t.prisma.asset.findUniqueOrThrow({ where: { id: assetId } })).status;
-      return { ...s, asset3, contract, item, request, act, contractOf, history, status };
+      return { ...s, asset3, spare, contract, item, request, act, contractOf, history, status };
     }
 
-    it('직원이 고장 난 장비만 회수한다', async () => {
+    const EXCHANGE = { date: '2026-12-10', returned: { mono: 500 }, dispatched: { mono: 7 } };
+
+    it('직원이 교체하면 계약의 장비도 함께 바뀌고 이력에 증상이 남는다', async () => {
+      const s = await setupMetered();
+      const staff = await t.newMember(s.companyId, 'STAFF');
+      const res = await s.act('replace', { ...EXCHANGE, assetId: s.spare.id }, staff).expect(200);
+      expect(res.body).toMatchObject({
+        status: 'OPEN',
+        rentalItem: {
+          id: s.item.id,
+          asset: { id: s.asset3.id },
+          monoIncluded: 3000,
+          colorIncluded: null,
+          returnedAt: '2026-12-10T00:00:00.000Z',
+          monoEnd: 500,
+          replacedBy: { asset: { id: s.spare.id }, dispatchedAt: '2026-12-10T00:00:00.000Z', monoStart: 7 },
+        },
+      });
+      expect(await s.contractOf()).toMatchObject({
+        status: 'ACTIVE',
+        items: [
+          { id: s.item.id, asset: { status: 'INSPECTING' } },
+          { replacesId: s.item.id, monthlyFee: 80000, asset: { id: s.spare.id, status: 'RENTED' } },
+        ],
+      });
+      expect(await s.history(s.asset3.id)).toMatchObject({ reason: '교체: 정착기 고장', sourceId: s.contract.id });
+      expect(await s.history(s.spare.id)).toMatchObject({ reason: '교체: 정착기 고장' });
+    });
+
+    it('직원이 장비만 먼저 회수하고, 나중에 대체 장비를 보낸다', async () => {
       const s = await setupMetered();
       const staff = await t.newMember(s.companyId, 'STAFF');
       await s.act('return', { date: '2026-12-10' }, staff).expect(400);
       await s.act('return', { date: '2026-12-10', mono: 99 }, staff).expect(400);
       const returned = await s.act('return', { date: '2026-12-10', mono: 500 }, staff).expect(200);
       expect(returned.body).toMatchObject({
-        rentalItem: { returnedAt: '2026-12-10T00:00:00.000Z', monoEnd: 500, terminatedAt: null },
+        rentalItem: { returnedAt: '2026-12-10T00:00:00.000Z', monoEnd: 500, terminatedAt: null, replacedBy: null },
       });
       expect(await s.contractOf()).toMatchObject({ status: 'ACTIVE' });
       expect(await s.history(s.asset3.id)).toMatchObject({ toStatus: 'INSPECTING', reason: 'AS 회수: 정착기 고장' });
       await s.act('return', { date: '2026-12-10', mono: 500 }, staff).expect(400);
+
+      const body = { date: '2026-12-12', assetId: s.spare.id, dispatched: { mono: 7 } };
+      const sent = await s.act('replace', body, staff).expect(200);
+      expect(sent.body).toMatchObject({
+        rentalItem: { replacedBy: { asset: { id: s.spare.id }, dispatchedAt: '2026-12-12T00:00:00.000Z' } },
+      });
+      await s.act('replace', body, staff).expect(400);
     });
 
-    it('끝난 접수, 임대 장비가 없는 접수, 다른 회사의 접수로는 할 수 없다', async () => {
+    it('수리한 같은 장비를 다시 보낸다', async () => {
+      const s = await setupMetered();
+      await s.act('return', { date: '2026-12-10', mono: 500 }).expect(200);
+      const body = { date: '2026-12-12', assetId: s.asset3.id, dispatched: { mono: 505 } };
+      // 점검을 마치기 전에는 나갈 수 없다
+      await s.act('replace', body).expect(400);
+      await s.send('post', `/assets/${s.asset3.id}/status`, { status: 'AVAILABLE' }).expect(201);
+      await s.act('replace', body).expect(200);
+      expect(await s.status(s.asset3.id)).toBe('RENTED');
+    });
+
+    it('증상이 길어도 처리되고, 새 장비가 잘못되면 회수도 남지 않는다', async () => {
+      const s = await setupMetered();
+      await s.send('patch', `/service-requests/${s.request.id}`, { symptom: '가'.repeat(500) }).expect(200);
+      await s.act('replace', { ...EXCHANGE, assetId: s.spare.id, dispatched: {} }).expect(400);
+      expect(await s.status(s.asset3.id)).toBe('RENTED');
+      await s.act('replace', { ...EXCHANGE, assetId: s.spare.id }).expect(200);
+    });
+
+    it('끝난 접수, 임대 장비가 없는 접수, 다른 회사의 접수와 장비로는 할 수 없다', async () => {
       const s = await setupMetered();
       const back = { date: '2026-12-10', mono: 500 };
       const general = await s.received();
       await s.send('post', `/service-requests/${general.id}/return`, back).expect(400);
+      await s.send('post', `/service-requests/${general.id}/replace`, { ...EXCHANGE, assetId: s.spare.id }).expect(400);
 
       const other = await setup();
       const path = `/service-requests/${s.request.id}`;
       await other.send('post', `${path}/return`, back).expect(404);
+      await other.send('post', `${path}/replace`, { ...EXCHANGE, assetId: s.spare.id }).expect(404);
+      await s.act('replace', { ...EXCHANGE, assetId: other.asset1.id }).expect(404);
 
       await s.act('complete').expect(200);
       await s.act('return', back).expect(409);
+      await s.act('replace', { ...EXCHANGE, assetId: s.spare.id }).expect(409);
       expect(await s.status(s.asset3.id)).toBe('RENTED');
     });
   });

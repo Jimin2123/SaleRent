@@ -10,6 +10,7 @@ import { toDate } from '../utils/prisma.util.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
 import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
+import { ReplaceServiceItemDto } from './dto/replace-service-item.dto.js';
 import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 
@@ -60,6 +61,9 @@ export class ServiceRequestsService {
         monoIncluded: true,
         colorIncluded: true,
         terminatedAt: true,
+        replacedBy: {
+          select: { id: true, asset: ServiceRequestsService.ASSET_SELECT, ...ServiceRequestsService.MOVE_SELECT },
+        },
       },
     },
     visits: {
@@ -199,11 +203,19 @@ export class ServiceRequestsService {
     return this.get(member.companyId, id);
   }
 
+  async replace(member: AuthMember, id: string, dto: ReplaceServiceItemDto): Promise<ServiceRequestDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      const { itemId, contractId, symptom } = await this.lockWithItem(tx, member.companyId, id);
+      await this.dispatches.replaceItem(tx, member, contractId, itemId, { ...dto, reason: symptom });
+    });
+    return this.get(member.companyId, id);
+  }
+
   // 끝나지 않은 접수를 잠그고 고장 난 장비의 계약 줄을 찾는다. 증상은 자산 이력의 사유 칸에 들어가게 줄인다
   private async lockWithItem(tx: Prisma.TransactionClient, companyId: string, id: string) {
     const request = await this.lockOpen(tx, companyId, id);
     if (!request.rentalItemId) {
-      throw new BadRequestException('임대 장비를 고른 AS 접수만 회수할 수 있습니다');
+      throw new BadRequestException('임대 장비를 고른 AS 접수만 회수하거나 교체할 수 있습니다');
     }
     const { contractId } = await tx.rentalContractItem.findUniqueOrThrow({
       where: { id: request.rentalItemId },

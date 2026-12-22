@@ -40,9 +40,15 @@ export interface ServiceRequestList {
 export type ServiceRequestDetail = ServiceRequestItem & {
   actorMember: Member;
   closedByMember: Member | null;
-  // 회수에 필요한 값. 기본 매수가 null인 색은 카운터를 넣지 않는다
+  // 회수·교체에 필요한 값. 기본 매수가 null인 색은 카운터를 넣지 않는다
   rentalItem:
-    (ServiceRentalItem & Moves & Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded' | 'terminatedAt'>) | null;
+    | (ServiceRentalItem &
+        Moves &
+        Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded' | 'terminatedAt'> & {
+          // 대신 나간 장비. 아직 없으면 null
+          replacedBy: ({ id: string; asset: ServiceAsset } & Moves) | null;
+        })
+    | null;
   // 방문한 날이 오래된 순
   visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & { actorMember: Member })[];
 };
