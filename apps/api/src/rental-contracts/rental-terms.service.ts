@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { InspectionCycleDto } from '../companies/dto/inspection-cycle.dto.js';
 import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { RentalContractDetail } from '../interfaces/rental-contract.interface.js';
@@ -10,7 +11,7 @@ import { ChangeFeesDto } from './dto/change-fees.dto.js';
 import { ExtendContractDto } from './dto/extend-contract.dto.js';
 import { RentalContractsService } from './rental-contracts.service.js';
 
-// 진행 중인 계약의 조건 변경 (연장, 요금 변경). 작성 중이면 계약 수정으로 바꾼다
+// 진행 중인 계약의 조건 변경 (연장, 요금, 계산 방식, 점검 주기). 작성 중이면 계약 수정으로 바꾼다
 @Injectable()
 export class RentalTermsService {
   constructor(
@@ -33,6 +34,18 @@ export class RentalTermsService {
     await this.prisma.$transaction(async (tx) => {
       await this.contracts.lockActive(tx, companyId, contractId);
       await tx.rentalContract.update({ where: { id: contractId }, data: { prorationMethod: dto.prorationMethod } });
+    });
+    return this.contracts.get(companyId, contractId);
+  }
+
+  async changeInspectionCycle(
+    companyId: string,
+    contractId: string,
+    dto: InspectionCycleDto,
+  ): Promise<RentalContractDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.contracts.lockActive(tx, companyId, contractId);
+      await tx.rentalContract.update({ where: { id: contractId }, data: { inspectionMonths: dto.inspectionMonths } });
     });
     return this.contracts.get(companyId, contractId);
   }

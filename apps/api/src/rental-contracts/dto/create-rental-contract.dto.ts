@@ -62,6 +62,13 @@ export class CreateRentalContractDto {
   @IsEnum(ProrationMethod)
   prorationMethod?: ProrationMethod;
 
+  // 정기점검 주기(개월). 보내지 않으면 회사 기본값, null이면 점검하지 않는다
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  inspectionMonths?: number | null;
+
   // 보증금 (원 단위). 보내지 않으면 0
   @ValidateIf((o: CreateRentalContractDto) => o.deposit !== undefined)
   @IsInt()

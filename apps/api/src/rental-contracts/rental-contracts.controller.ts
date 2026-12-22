@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 
+import { InspectionCycleDto } from '../companies/dto/inspection-cycle.dto.js';
 import { ProrationMethodDto } from '../companies/dto/proration-method.dto.js';
 import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { Roles } from '../decorators/roles.decorator.js';
@@ -115,6 +116,16 @@ export class RentalContractsController {
     @Body() dto: ProrationMethodDto,
   ): Promise<RentalContractDetail> {
     return this.terms.changeProration(member.companyId, id, dto);
+  }
+
+  @Roles('MANAGER')
+  @Post(':id/inspection-cycle')
+  changeInspectionCycle(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: InspectionCycleDto,
+  ): Promise<RentalContractDetail> {
+    return this.terms.changeInspectionCycle(member.companyId, id, dto);
   }
 
   @Post(':id/items/:itemId/replace')

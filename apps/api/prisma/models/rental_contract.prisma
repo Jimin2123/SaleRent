@@ -24,6 +24,9 @@ model RentalContract {
   // 달 중간에 시작하거나 끝난 장비를 계산하는 방식. 등록할 때 회사 기본값을 복사
   prorationMethod ProrationMethod @default(DAILY) @map("proration_method")
 
+  // 정기점검 주기(개월, 1~60). null이면 점검하지 않음. 등록할 때 회사 기본값을 복사 (raw SQL CHECK)
+  inspectionMonths Int? @map("inspection_months") @db.SmallInt
+
   deposit   Int      @default(0) // 보증금 (원 단위)
   memo      String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
