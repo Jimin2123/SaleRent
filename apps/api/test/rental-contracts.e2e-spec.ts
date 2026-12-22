@@ -488,6 +488,59 @@ describe('렌탈 계약 (e2e)', () => {
       await s.send(`/items/${items[1].id}/cancel-dispatch`, {}).expect(400);
     });
 
+    it('먼저 반납한 장비 대신 나중에 다른 장비를 같은 장소와 요금으로 내보낸다', async () => {
+      const s = await setupContract();
+      await s.send('/dispatch', s.out).expect(201);
+      await s
+        .send('/return', { date: '2026-12-10', items: [{ itemId: s.item1.id, mono: 500, color: 30 }] })
+        .expect(201);
+      const asset3 = await s.make('/assets', { productId: s.product.id });
+      const path = `/items/${s.item1.id}/replace`;
+      const body = { date: '2026-12-12', assetId: asset3.id, dispatched: { mono: 7, color: 0 } };
+      await s.send(path, { ...body, returned: { mono: 500, color: 30 } }).expect(400);
+      await s.send(path, { ...body, date: '2026-12-09' }).expect(400);
+      // 점검 중인 장비는 아직 나갈 수 없다
+      await s.send(path, { ...body, assetId: s.asset1.id }).expect(400);
+      await t.prisma.rentalContract.update({ where: { id: s.contract.id }, data: { status: 'ENDED' } });
+      await s.send(path, body).expect(400);
+      await t.prisma.rentalContract.update({ where: { id: s.contract.id }, data: { status: 'ACTIVE' } });
+
+      const res = await s.send(path, body).expect(201);
+      expect((res.body as { items: Created[] }).items).toMatchObject([
+        { id: s.item1.id, returnedAt: '2026-12-10T00:00:00.000Z', monoEnd: 500, asset: { status: 'INSPECTING' } },
+        {
+          replacesId: s.item1.id,
+          dispatchedAt: '2026-12-12T00:00:00.000Z',
+          monoStart: 7,
+          monthlyFee: 80000,
+          site: { id: s.site.id },
+          asset: { id: asset3.id, status: 'RENTED' },
+        },
+        { id: s.item2.id },
+      ]);
+      // 한 장비는 한 번만 대신할 수 있다
+      const asset4 = await s.make('/assets', { productId: s.product.id });
+      await s.send(path, { ...body, assetId: asset4.id }).expect(400);
+      expect(await s.status(asset4.id)).toBe('AVAILABLE');
+    });
+
+    it('수리를 마친 같은 장비를 다시 내보낼 수 있고, 나가 있는 장비의 교체에는 반납 카운터가 필요하다', async () => {
+      const s = await setupContract();
+      await s.send('/dispatch', s.out).expect(201);
+      const path = `/items/${s.item1.id}/replace`;
+      const body = { date: '2026-12-12', assetId: s.asset2.id, dispatched: { mono: 500, color: 30 } };
+      await s.send(path, body).expect(400);
+      expect(await s.status(s.asset1.id)).toBe('RENTED');
+      await s
+        .send('/return', { date: '2026-12-10', items: [{ itemId: s.item1.id, mono: 500, color: 30 }] })
+        .expect(201);
+      await call('post', `/assets/${s.asset1.id}/status`, s.token, s.companyId)
+        .send({ status: 'AVAILABLE' })
+        .expect(201);
+      await s.send(path, { ...body, assetId: s.asset1.id }).expect(201);
+      expect(await s.status(s.asset1.id)).toBe('RENTED');
+    });
+
     it('출고 취소는 매니저부터 할 수 있고, 나간 장비가 없으면 계약이 다시 작성 중이 된다', async () => {
       const s = await setupContract();
       const staff = await t.newMember(s.companyId, 'STAFF');

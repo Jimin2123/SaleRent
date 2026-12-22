@@ -35,6 +35,15 @@ export interface RentalContractItem {
   colorUnitFee: number | null;
   asset: ContractAsset & { status: AssetStatus };
   site: { id: string; name: string } | null;
+  // 출고·반납한 날(YYYY-MM-DDT00:00:00.000Z)과 그때의 카운터. 아직이면 null
+  dispatchedAt: string | null;
+  monoStart: number | null;
+  colorStart: number | null;
+  returnedAt: string | null;
+  monoEnd: number | null;
+  colorEnd: number | null;
+  // 교체로 들어온 장비면 앞 장비의 줄
+  replacesId: string | null;
 }
 
 // GET /rental-contracts/:id
@@ -68,11 +77,15 @@ export const ALLOWANCE_METHOD_LABEL: Record<AllowanceMethod, string> = {
   POOLED: '계약 합산',
 };
 
+// 오늘 (YYYY-MM-DD)
+export function today() {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 // 만기가 지났는데 아직 진행 중인 계약. 자동으로 종료하지 않아서 화면에 표시한다
 export function isExpired(contract: Pick<RentalContractBase, 'status' | 'endDate'>) {
-  const now = new Date();
-  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  return contract.status === 'ACTIVE' && contract.endDate.slice(0, 10) < today;
+  return contract.status === 'ACTIVE' && contract.endDate.slice(0, 10) < today();
 }
 
 // 시작일부터 개월 수만큼 빌려줄 때의 만기일 (예: 2027-01-01부터 36개월이면 2029-12-31)
@@ -132,6 +145,60 @@ export function parseAmount(value: string) {
   const digits = value.replace(/,/g, '').trim();
   if (!digits) return null;
   return /^\d{1,9}$/.test(digits) ? Number(digits) : NaN;
+}
+
+// 지금 거래처에 나가 있는 장비
+export function isOut(item: RentalContractItem) {
+  return item.dispatchedAt !== null && item.returnedAt === null;
+}
+
+export const COUNTERS = [
+  { color: 'mono', label: '흑백', included: 'monoIncluded', start: 'monoStart', end: 'monoEnd' },
+  { color: 'color', label: '컬러', included: 'colorIncluded', start: 'colorStart', end: 'colorEnd' },
+] as const;
+
+// 출고할 때(start)와 반납할 때(end) 읽은 카운터
+export type CounterKind = 'start' | 'end';
+
+// 이 장비에서 검침하는 색만
+export function meteredCounters(item: RentalContractItem) {
+  return COUNTERS.filter((counter) => item[counter.included] !== null);
+}
+
+export function counterFieldName(itemId: string, kind: CounterKind, color: 'mono' | 'color') {
+  return `${kind}-${color}-${itemId}`;
+}
+
+// 폼에서 이 장비의 카운터를 읽는다. 잘못 넣은 칸은 errors에 칸 이름별로 담는다 (API와 같은 규칙)
+export function readCounters(
+  form: FormData,
+  item: RentalContractItem,
+  kind: CounterKind,
+  errors: Record<string, string>,
+) {
+  const values: { mono?: number; color?: number } = {};
+  for (const counter of meteredCounters(item)) {
+    const name = counterFieldName(item.id, kind, counter.color);
+    const value = parseAmount(String(form.get(name) ?? ''));
+    const start = item[counter.start] ?? 0;
+    if (value === null) errors[name] = '카운터를 입력하세요';
+    else if (Number.isNaN(value)) errors[name] = '0 이상 정수로 입력하세요 (9자리까지)';
+    else if (kind === 'end' && value < start) {
+      errors[name] = `출고 때(${start.toLocaleString('ko-KR')})보다 작을 수 없어요`;
+    } else values[counter.color] = value;
+  }
+  return values;
+}
+
+// 출고일·반납일 칸의 오류. 없으면 undefined
+// after를 주면 그 장비가 마지막으로 나가거나 돌아온 날보다 빠를 수 없다
+export function moveDateError(date: string, after: RentalContractItem[] = []) {
+  if (!date) return '날짜를 입력하세요';
+  if (date > today()) return '앞으로의 날짜는 넣을 수 없어요';
+  if (after.some((item) => item.returnedAt && date < item.returnedAt.slice(0, 10))) return '반납일보다 빠를 수 없어요';
+  if (after.some((item) => item.dispatchedAt && date < item.dispatchedAt.slice(0, 10))) {
+    return '출고일보다 빠를 수 없어요';
+  }
 }
 
 // 장비 칸의 오류를 칸 이름별로 모은다 (API와 같은 규칙)
