@@ -1,0 +1,42 @@
+// AS 접수 한 건. 고장 전화를 받은 때부터 끝날 때까지
+model ServiceRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  symptom      String               @db.VarChar(500) // 고장 증상이나 요청한 일
+  contactName  String?              @map("contact_name") @db.VarChar(50) // 연락할 사람
+  contactPhone String?              @map("contact_phone") @db.VarChar(20)
+  visitDueOn   DateTime?            @map("visit_due_on") @db.Date // 방문 예정일
+  status       ServiceRequestStatus @default(OPEN)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // 완료하거나 취소한 때와 직원. OPEN이면 둘 다 없고, 아니면 둘 다 있음 (raw SQL CHECK)
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  companyId        String              @map("company_id") @db.Uuid
+  company          Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partnerId        String              @map("partner_id") @db.Uuid
+  partner          Partner             @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_partner")
+  // 고장 난 임대 장비의 계약 줄. 우리가 빌려준 장비가 아니면 null
+  rentalItemId     String?             @map("rental_item_id") @db.Uuid
+  rentalItem       RentalContractItem? @relation(fields: [rentalItemId, companyId, partnerId], references: [id, companyId, partnerId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_rental_item")
+  // 담당 직원. 아직 정하지 않았으면 null
+  assigneeMemberId String?             @map("assignee_member_id") @db.Uuid
+  assigneeMember   CompanyMember?      @relation("ServiceRequestAssignee", fields: [assigneeMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_assignee")
+  // 접수한 직원
+  actorMemberId    String              @map("actor_member_id") @db.Uuid
+  actorMember      CompanyMember       @relation("ServiceRequestActor", fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_actor")
+  closedByMemberId String?             @map("closed_by_member_id") @db.Uuid
+  closedByMember   CompanyMember?      @relation("ServiceRequestCloser", fields: [closedByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_closed_by")
+  visits           ServiceVisit[]
+
+  // 복합 FK 대상 (방문 기록이 같은 사업자의 접수만 가리키도록)
+  @@unique([id, companyId], map: "uk_service_requests_id_company")
+  @@index([companyId, status, createdAt], map: "idx_service_requests_company_status_created")
+  @@index([partnerId], map: "idx_service_requests_partner")
+  @@index([rentalItemId], map: "idx_service_requests_rental_item")
+  @@index([assigneeMemberId], map: "idx_service_requests_assignee")
+  @@index([actorMemberId], map: "idx_service_requests_actor")
+  @@index([closedByMemberId], map: "idx_service_requests_closed_by")
+  @@map("service_requests")
+}

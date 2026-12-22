@@ -176,6 +176,9 @@ export class RentalDispatchService {
       if ((await tx.rentalMeterReading.count({ where: { itemId: item.id } })) > 0) {
         throw new BadRequestException('검침한 장비는 출고를 취소할 수 없습니다. 검침을 먼저 지우세요');
       }
+      if ((await tx.serviceRequest.count({ where: { rentalItemId: item.id } })) > 0) {
+        throw new BadRequestException('AS를 접수한 장비는 출고를 취소할 수 없습니다');
+      }
       await this.assetStatus.revertByContract(tx, member, item.assetId, {
         contractId: contract.id,
         reason: dto.reason ? `출고 취소: ${dto.reason}` : '출고 취소',
