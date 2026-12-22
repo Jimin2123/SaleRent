@@ -114,6 +114,22 @@ function Sidebar() {
           </svg>
           {!collapsed && <span>청구서</span>}
         </NavLink>
+        <NavLink to="/payments" className={navLinkClass(collapsed)} title={collapsed ? '수납' : undefined}>
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5 flex-none"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="20" height="12" x="2" y="6" rx="2" />
+            <circle cx="12" cy="12" r="2" />
+            <path d="M6 12h.01M18 12h.01" />
+          </svg>
+          {!collapsed && <span>수납</span>}
+        </NavLink>
         <NavLink to="/products" className={navLinkClass(collapsed)} title={collapsed ? '품목' : undefined}>
           <svg
             viewBox="0 0 24 24"
