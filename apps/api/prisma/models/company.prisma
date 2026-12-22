@@ -28,6 +28,7 @@ model Company {
 
   companyInvitations CompanyInvitation[]
   companyMembers     CompanyMember[]
+  bankAccounts       CompanyBankAccount[]
   productCategories  ProductCategory[]
   products           Product[]
   assets             Asset[]

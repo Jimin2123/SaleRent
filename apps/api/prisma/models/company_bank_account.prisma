@@ -1,0 +1,23 @@
+// 거래처에게 돈을 받는 우리 회사의 입금 계좌
+// 같은 은행의 같은 계좌번호는 회사에 하나만 (하이픈은 빼고 비교, raw SQL 표현식 UNIQUE)
+model CompanyBankAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  bankName      String  @map("bank_name") @db.VarChar(30)
+  accountNumber String  @map("account_number") @db.VarChar(30) // 숫자와 하이픈. 입력한 모양 그대로 보여 줌
+  accountHolder String  @map("account_holder") @db.VarChar(50) // 예금주
+  alias         String? @db.VarChar(50) // 구분하기 쉬운 이름 (예: 렌탈료 전용)
+  // 입금을 기록할 때 처음 골라져 있는 계좌. 회사에 하나 이하 (raw SQL 부분 UNIQUE), 사용 중인 계좌만 (raw SQL CHECK)
+  isPrimary     Boolean @default(false) @map("is_primary")
+  // 더 쓰지 않으면 삭제하지 않고 false (지난 입금 기록에서 계속 참조)
+  isActive      Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  companyId String  @map("company_id") @db.Uuid
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId], map: "idx_company_bank_accounts_company")
+  @@map("company_bank_accounts")
+}
