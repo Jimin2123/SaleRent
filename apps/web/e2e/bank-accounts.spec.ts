@@ -26,6 +26,7 @@ async function openSettings(page: Page, handlers: ApiHandlers = {}) {
     'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
     'GET /auth/me/accounts': json([]),
     'GET /company/billing-settings': json({ prorationMethod: 'DAILY' }),
+    'GET /company/inspection-settings': json({ inspectionMonths: null }),
     'GET /company/bank-accounts': json([KOOKMIN, SHINHAN, STOPPED]),
     ...handlers,
   });

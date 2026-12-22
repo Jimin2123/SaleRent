@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { dateOnly } from '@/api/assets';
 import { apiErrorMessage } from '@/api/error';
+import { INSPECTION_MONTHS_ERROR, parseInspectionMonths, type InspectionSettings } from '@/api/inspections';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
 import {
   ALLOWANCE_METHOD_LABEL,
@@ -26,6 +27,7 @@ import ChoiceOption from '@/components/form/ChoiceOption';
 import FormSection from '@/components/form/FormSection';
 import SearchPicker from '@/components/form/SearchPicker';
 import TextField from '@/components/form/TextField';
+import InspectionMonthsField from '@/components/inspections/InspectionMonthsField';
 import ContractItemsEditor from '@/components/rental-contracts/ContractItemsEditor';
 import ProrationMethodField from '@/components/rental-contracts/ProrationMethodField';
 import Button from '@/components/ui/Button';
@@ -59,6 +61,9 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
   const [pickedProration, setPickedProration] = useState<ProrationMethod | undefined>(initial?.prorationMethod);
   const { data: settings } = useFetch<BillingSettings>('/company/billing-settings', {}, '');
   const prorationMethod = pickedProration ?? settings?.prorationMethod;
+  const [pickedInspection, setPickedInspection] = useState(initial && String(initial.inspectionMonths ?? ''));
+  const { data: inspection } = useFetch<InspectionSettings>('/company/inspection-settings', {}, '');
+  const inspectionText = pickedInspection ?? (inspection ? String(inspection.inspectionMonths ?? '') : undefined);
   const [items, setItems] = useState<ItemDraft[]>(initial?.items.map(toItemDraft) ?? []);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -101,12 +106,15 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
     const field = (name: string) => String(form.get(name) ?? '').trim();
     const deposit = parseAmount(field('deposit'));
 
+    const inspectionMonths = inspectionText === undefined ? undefined : parseInspectionMonths(inspectionText);
+
     const errors = validateItems(items, method);
     if (!partner) errors.partnerId = '거래처를 고르세요';
     if (!startDate) errors.startDate = '시작일을 입력하세요';
     if (!MONTHS_PATTERN.test(months)) errors.months = '1~999 사이 개월 수로 입력하세요';
     if (paymentDay && !/^([1-9]|[12]\d|3[01])$/.test(paymentDay)) errors.paymentDay = '1~31 사이로 입력하세요';
     if (Number.isNaN(deposit)) errors.deposit = '0 이상 정수로 입력하세요 (9자리까지)';
+    if (Number.isNaN(inspectionMonths)) errors.inspectionMonths = INSPECTION_MONTHS_ERROR;
     if (items.length === 0) errors.items = '장비를 하나 이상 담으세요';
     if (!showErrors(e.currentTarget, errors)) return;
 
@@ -121,6 +129,7 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
         paymentDay: paymentDay ? Number(paymentDay) : null,
         allowanceMethod: method,
         prorationMethod,
+        inspectionMonths,
         deposit: deposit ?? 0,
         memo: field('memo') || null,
         items: items.map((item) => ({
@@ -237,6 +246,11 @@ function RentalContractForm({ initial, submitLabel, cancelTo, onSubmit }: Rental
               error={fieldErrors.deposit}
               defaultValue={initial?.deposit || ''}
               placeholder="없으면 비워 두세요"
+            />
+            <InspectionMonthsField
+              value={inspectionText ?? ''}
+              onChange={setPickedInspection}
+              error={fieldErrors.inspectionMonths}
             />
           </div>
         </FormSection>

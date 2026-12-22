@@ -67,6 +67,8 @@ export interface RentalContractDetail extends RentalContractBase {
   paymentDay: number | null;
   allowanceMethod: AllowanceMethod;
   prorationMethod: ProrationMethod;
+  // 정기점검 주기(개월). null이면 점검하지 않는다
+  inspectionMonths: number | null;
   deposit: number;
   memo: string | null;
   createdAt: string;
