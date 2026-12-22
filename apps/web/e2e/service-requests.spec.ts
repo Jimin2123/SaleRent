@@ -10,6 +10,10 @@ const RENTAL_ITEM = {
   asset: { id: 'asset-1', assetNo: 'AS-00001', product: PRODUCT },
   site: { id: 'site-1', name: '접수처' },
 };
+const RENTED_ITEMS = [
+  { ...RENTAL_ITEM, asset: { ...RENTAL_ITEM.asset, serialNo: 'SN-1' } },
+  { ...RENTAL_ITEM, id: 'item-2', asset: { ...RENTAL_ITEM.asset, id: 'asset-2', assetNo: 'AS-00002', serialNo: null } },
+];
 const VISIT = {
   id: 'visit-1',
   visitedOn: '2026-12-21T00:00:00.000Z',
@@ -51,6 +55,7 @@ async function open(page: Page, path: string, handlers: ApiHandlers = {}) {
     'GET /members': json([member('member-1', '이직원'), member('member-3', '박정지', 'SUSPENDED')]),
     'GET /partners': listOf([PARTNER]),
     'GET /partners/partner-1': json({ ...PARTNER, contacts: [], sites: [] }),
+    'GET /service-requests/rented-items': json(RENTED_ITEMS),
     'GET /service-requests/request-1': json(REQUEST),
     ...handlers,
   });
@@ -97,6 +102,108 @@ test('진행 중인 AS가 먼저 보이고 상태, 담당, 검색어로 찾는�
 
   await page.getByRole('row', { name: /종이가 자꾸/ }).click();
   await expect(page).toHaveURL('/service-requests/request-1');
+});
+
+test('거래처에 나가 있는 장비를 골라 접수한다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  let rentedQuery: URLSearchParams | undefined;
+  await open(page, '/service-requests/new', {
+    'GET /service-requests/rented-items': (route: Route) => {
+      rentedQuery = new URL(route.request().url()).searchParams;
+      return json(RENTED_ITEMS)(route);
+    },
+    'POST /service-requests': (route: Route) => {
+      body = bodyOf(route);
+      return json(REQUEST, 201)(route);
+    },
+  });
+  await page.getByRole('textbox', { name: '거래처' }).fill('서윤');
+  await page.getByRole('textbox', { name: '거래처' }).press('Enter');
+  await page.getByRole('button', { name: '서윤치과' }).click();
+
+  await page.getByRole('button', { name: '접수', exact: true }).click();
+  await expect(page.getByText('고장 난 장비를 고르세요')).toBeVisible();
+  await expect(page.getByText('증상을 입력하세요')).toBeVisible();
+  expect(body).toBeUndefined();
+  expect(rentedQuery?.get('partnerId')).toBe('partner-1');
+
+  await page.getByRole('radio', { name: 'AS-00001 · 컬러 복합기 (A3) · SN-1 · 접수처' }).check();
+  await page.getByRole('textbox', { name: '증상' }).fill(' 종이가 자꾸 걸려요 ');
+  await page.getByRole('textbox', { name: '이름' }).fill('김실장');
+  await page.getByRole('textbox', { name: '전화번호' }).fill('01012345678');
+  // 정지한 직원은 담당으로 고를 수 없다
+  await expect(page.getByRole('option', { name: '박정지' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: '담당 직원' }).selectOption('이직원');
+  await page.getByLabel('방문 예정일').fill('2026-12-24');
+  await page.getByRole('button', { name: '접수', exact: true }).click();
+
+  await expect(page).toHaveURL('/service-requests/request-1');
+  expect(body).toEqual({
+    partnerId: 'partner-1',
+    rentalItemId: 'item-1',
+    symptom: '종이가 자꾸 걸려요',
+    contactName: '김실장',
+    contactPhone: '010-1234-5678',
+    assigneeMemberId: 'member-1',
+    visitDueOn: '2026-12-24',
+  });
+});
+
+test('임대 장비가 아니면 증상만 적어 접수한다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  await open(page, '/service-requests/new?partnerId=partner-1', {
+    'GET /service-requests/rented-items': json([]),
+    'POST /service-requests': (route: Route) => {
+      body = bodyOf(route);
+      return json({ message: '거래처를 찾을 수 없습니다' }, 404)(route);
+    },
+  });
+  await expect(page.getByText('이 거래처에 나가 있는 임대 장비가 없어요')).toBeVisible();
+  await page.getByRole('radio', { name: '우리가 빌려준 장비가 아니에요' }).check();
+  await page.getByRole('textbox', { name: '증상' }).fill('연결 안 됨');
+  await page.getByRole('button', { name: '접수', exact: true }).click();
+
+  // 실패하면 적은 내용을 두고 이유를 보여 준다
+  await expect(page.getByRole('alert')).toHaveText('거래처를 찾을 수 없습니다');
+  await expect(page.getByRole('textbox', { name: '증상' })).toHaveValue('연결 안 됨');
+  expect(body).toEqual({
+    partnerId: 'partner-1',
+    rentalItemId: null,
+    symptom: '연결 안 됨',
+    contactName: null,
+    contactPhone: null,
+    assigneeMemberId: null,
+    visitDueOn: null,
+  });
+});
+
+test('접수 내용을 고친다. 이미 회수한 장비와 퇴사한 담당은 그대로 둘 수 있다', async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  await open(page, '/service-requests/request-1', {
+    'GET /members': json([]),
+    'GET /service-requests/rented-items': json([RENTED_ITEMS[1]]),
+    'PATCH /service-requests/request-1': (route: Route) => {
+      body = bodyOf(route);
+      return json(REQUEST)(route);
+    },
+  });
+  await page.getByRole('link', { name: '수정' }).click();
+  await expect(page.getByRole('radio', { name: /AS-00001/ })).toBeChecked();
+  await expect(page.getByRole('combobox', { name: '담당 직원' })).toHaveValue('member-1');
+  await page.getByRole('textbox', { name: '증상' }).fill('줄이 생겨요');
+  await page.getByRole('textbox', { name: '이름' }).fill('');
+  await page.getByLabel('방문 예정일').fill('');
+  await page.getByRole('button', { name: '저장' }).click();
+
+  await expect(page).toHaveURL('/service-requests/request-1');
+  expect(body).toEqual({
+    rentalItemId: 'item-1',
+    symptom: '줄이 생겨요',
+    contactName: null,
+    contactPhone: '010-1234-5678',
+    assigneeMemberId: 'member-1',
+    visitDueOn: null,
+  });
 });
 
 test('방문한 날과 한 일을 적고, 잘못 적은 기록은 지운다', async ({ page }) => {
@@ -172,4 +279,10 @@ test('다른 직원이 먼저 끝낸 접수를 취소하면 이유와 바뀐 상
   await page.getByRole('button', { name: '접수 취소' }).click();
   await expect(page.getByRole('alert')).toHaveText('이미 끝난 AS 접수입니다. 고치려면 다시 여세요');
   await expect(page.getByRole('button', { name: '다시 열기' })).toBeVisible();
+});
+
+test('끝난 접수의 수정 주소로 들어가면 고칠 수 없다고 알려 준다', async ({ page }) => {
+  await open(page, '/service-requests/request-1/edit', { 'GET /service-requests/request-1': json(DONE) });
+  await expect(page.getByRole('alert')).toHaveText('끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
+  await expect(page.getByRole('textbox', { name: '증상' })).toHaveCount(0);
 });
