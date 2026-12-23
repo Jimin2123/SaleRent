@@ -26,6 +26,7 @@ model Product {
 
   inventoryStock InventoryStock?
   stockMovements StockMovement[]
+  saleItems      SaleItem[]
 
   @@unique([id, companyId], map: "uk_products_id_company")
   @@index([companyId, categoryId], map: "idx_products_company_category")

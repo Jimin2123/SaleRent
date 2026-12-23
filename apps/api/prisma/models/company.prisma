@@ -22,6 +22,8 @@ model Company {
   prorationMethod  ProrationMethod @default(DAILY) @map("proration_method")
   // 청구서를 확정할 때 결제 기한을 정하는 기준. 이미 확정한 청구서는 바뀌지 않음
   paymentDueMonth  PaymentDueMonth @default(NEXT_MONTH) @map("payment_due_month")
+  // 판매 단가에 부가세가 들어 있는지. 이미 등록한 판매는 바뀌지 않음
+  saleVatIncluded  Boolean         @default(false) @map("sale_vat_included")
   // 새 계약에 복사하는 정기점검 주기(개월, 1~60). null이면 점검하지 않음 (raw SQL CHECK)
   inspectionMonths Int?            @map("inspection_months") @db.SmallInt
 
@@ -41,6 +43,7 @@ model Company {
   rentalInvoices     RentalInvoice[]
   payments           Payment[]
   serviceRequests    ServiceRequest[]
+  sales              Sale[]
 
   @@index([name], map: "idx_companies_name")
   @@index([businessRegistrationNo], map: "idx_companies_biz_reg_no")

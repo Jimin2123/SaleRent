@@ -54,6 +54,7 @@ model Partner {
   rentalInvoices  RentalInvoice[]
   payments        Payment[]
   serviceRequests ServiceRequest[]
+  sales           Sale[]
 
   // 복합 FK 대상 (담당자·장소·거래 문서가 같은 사업자의 거래처만 가리키도록)
   @@unique([id, companyId], map: "uk_partners_id_company")

@@ -1,0 +1,24 @@
+// 판매한 품목 한 줄
+model SaleItem {
+  id String @id @default(uuid()) @db.Uuid
+
+  quantity  Int // 1 이상, 장비면 1 (raw SQL CHECK)
+  unitPrice Int @map("unit_price") // 단가. 부가세가 들어 있는지는 판매의 vatIncluded
+  amount    Int // 수량 × 단가 (raw SQL CHECK)
+  sortOrder Int @map("sort_order") // 화면에 보여 주는 순서
+
+  companyId String  @map("company_id") @db.Uuid
+  saleId    String  @map("sale_id") @db.Uuid
+  sale      Sale    @relation(fields: [saleId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sale_items_sale")
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sale_items_product")
+  // 한 대씩 관리하는 품목이면 판매한 장비
+  assetId   String? @map("asset_id") @db.Uuid
+  asset     Asset?  @relation(fields: [assetId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sale_items_asset")
+
+  // 한 판매에 같은 장비는 한 번만
+  @@unique([saleId, assetId], map: "uk_sale_items_sale_asset")
+  @@index([productId], map: "idx_sale_items_product")
+  @@index([assetId], map: "idx_sale_items_asset")
+  @@map("sale_items")
+}
