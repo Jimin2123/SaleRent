@@ -1,0 +1,225 @@
+import type { SaleDetail, SaleList } from './../src/interfaces/sale.interface.js';
+import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
+
+describe('판매 (e2e)', () => {
+  let t: CompanyApp;
+  let call: CompanyApp['call'];
+
+  type Body = Record<string, unknown>;
+
+  beforeAll(async () => {
+    t = await createCompanyApp();
+    ({ call } = t);
+  });
+
+  afterAll(() => t.close());
+
+  // 토너 10개, 복합기 한 대, 설치비, 거래처가 있는 회사
+  async function setup() {
+    const company = await t.newCompany();
+    const { token, companyId } = company;
+    const send = (method: 'post' | 'patch', path: string, body: Body, as = token) =>
+      call(method, path, as, companyId).send(body);
+    const create = async (path: string, body: Body) =>
+      ((await send('post', path, body).expect(201)).body as { id: string }).id;
+    const categoryId = await create('/product-categories', { name: '사무기기' });
+    const newProduct = (name: string, productType: string, trackingType: string, override: Body = {}) =>
+      create('/products', { name, categoryId, productType, trackingType, isSellable: true, ...override });
+    const tonerId = await newProduct('검정 토너', 'CONSUMABLE', 'QUANTITY');
+    await send('post', `/stocks/${tonerId}/adjustments`, { reason: 'ADJUSTMENT', quantityDelta: 10 }).expect(201);
+    const machineId = await newProduct('복합기', 'EQUIPMENT', 'SERIAL', { isRentable: true });
+    const newAsset = () => create('/assets', { productId: machineId });
+    const assetId = await newAsset();
+    const setupFeeId = await newProduct('설치비', 'SERVICE', 'NONE');
+    const partnerId = await create('/partners', { partyType: 'BUSINESS', name: '가나상사' });
+
+    const toner = { productId: tonerId, quantity: 2, unitPrice: 50000 };
+    const machine = { assetId, quantity: 1, unitPrice: 800000 };
+    const sell = (override: Body = {}, as = token) =>
+      send('post', '/sales', { partnerId, soldOn: '2026-12-01', items: [toner], ...override }, as);
+    const sold = async (override: Body = {}) => (await sell(override).expect(201)).body as SaleDetail;
+    const list = async (query = '') =>
+      (await call('get', `/sales?${query}`, token, companyId).expect(200)).body as SaleList;
+    const stock = async () => {
+      const row = await t.prisma.inventoryStock.findUniqueOrThrow({ where: { productId: tonerId } });
+      const sum = await t.prisma.stockMovement.aggregate({
+        where: { productId: tonerId },
+        _sum: { quantityDelta: true },
+      });
+      expect(sum._sum.quantityDelta).toBe(row.quantity);
+      return row.quantity;
+    };
+    const assetStatus = async (id = assetId) => (await t.prisma.asset.findUniqueOrThrow({ where: { id } })).status;
+    return {
+      ...company,
+      send,
+      newProduct,
+      newAsset,
+      tonerId,
+      machineId,
+      assetId,
+      setupFeeId,
+      partnerId,
+      toner,
+      machine,
+      sell,
+      sold,
+      list,
+      stock,
+      assetStatus,
+    };
+  }
+
+  it('등록하면 바로 출고되어 재고가 줄고 장비는 판매완료가 된다', async () => {
+    const s = await setup();
+    const sale = await s.sold({
+      memo: ' 급함 ',
+      items: [s.toner, s.machine, { productId: s.setupFeeId, quantity: 1, unitPrice: 30000 }],
+    });
+    expect(sale).toMatchObject({
+      saleNo: 'SL-000001',
+      status: 'SHIPPED',
+      soldOn: '2026-12-01T00:00:00.000Z',
+      shippedOn: '2026-12-01T00:00:00.000Z',
+      vatIncluded: false,
+      supplyAmount: 930000,
+      vatAmount: 93000,
+      totalAmount: 1023000,
+      memo: '급함',
+      partner: { name: '가나상사' },
+      actorMember: { user: { name: '김대표' } },
+      items: [
+        { product: { name: '검정 토너' }, asset: null, quantity: 2, unitPrice: 50000, amount: 100000 },
+        { product: { name: '복합기' }, asset: { id: s.assetId, assetNo: 'AS-00001' }, amount: 800000 },
+        { product: { name: '설치비' }, asset: null, amount: 30000 },
+      ],
+    });
+    expect(await s.stock()).toBe(8);
+    expect(await s.assetStatus()).toBe('SOLD');
+    const history = await t.prisma.assetStatusHistory.findFirstOrThrow({
+      where: { assetId: s.assetId, toStatus: 'SOLD' },
+    });
+    expect(history).toMatchObject({ fromStatus: 'AVAILABLE', sourceType: 'SALES_ORDER', sourceId: sale.id });
+    expect((await s.sold()).saleNo).toBe('SL-000002');
+  });
+
+  it('나중에 출고하면 출고할 때 재고와 장비 상태가 바뀐다', async () => {
+    const s = await setup();
+    const sale = await s.sold({ shipLater: true, items: [s.toner, s.machine] });
+    expect(sale).toMatchObject({ status: 'WAITING', shippedOn: null });
+    expect(await s.stock()).toBe(10);
+    expect(await s.assetStatus()).toBe('AVAILABLE');
+
+    const path = `/sales/${sale.id}/ship`;
+    await s.send('post', path, { shippedOn: '2026-11-30' }).expect(400);
+    await s.send('post', path, { shippedOn: '2099-01-01' }).expect(400);
+    const staff = await t.newMember(s.companyId, 'STAFF');
+    const res = await s.send('post', path, { shippedOn: '2026-12-03' }, staff).expect(200);
+    expect(res.body).toMatchObject({ status: 'SHIPPED', shippedOn: '2026-12-03T00:00:00.000Z' });
+    expect(await s.stock()).toBe(8);
+    expect(await s.assetStatus()).toBe('SOLD');
+    await s.send('post', path, { shippedOn: '2026-12-03' }).expect(409);
+    expect(await s.stock()).toBe(8);
+  });
+
+  it('한 줄이라도 출고할 수 없으면 아무것도 바꾸지 않는다', async () => {
+    const s = await setup();
+    const res = await s.sell({ items: [s.machine, { ...s.toner, quantity: 11 }] }).expect(400);
+    expect((res.body as Body).message).toBe('검정 토너: 재고가 부족합니다 (지금 10개)');
+    expect(await s.assetStatus()).toBe('AVAILABLE');
+    await t.prisma.asset.update({ where: { id: s.assetId }, data: { status: 'INSPECTING' } });
+    await s.sell({ items: [s.toner, s.machine] }).expect(400);
+    expect(await s.stock()).toBe(10);
+    expect((await s.list()).total).toBe(0);
+  });
+
+  it('동시에 팔아도 재고가 0보다 작아지지 않고, 장비 한 대는 한 번만 팔린다', async () => {
+    const s = await setup();
+    const toners = await Promise.all([1, 2, 3].map(() => s.sell({ items: [{ ...s.toner, quantity: 4 }] })));
+    expect(toners.map((res) => res.status).sort()).toEqual([201, 201, 400]);
+    expect(await s.stock()).toBe(2);
+    const machines = await Promise.all([1, 2, 3].map(() => s.sell({ items: [s.machine] })));
+    expect(machines.map((res) => res.status).sort()).toEqual([201, 400, 400]);
+    const { items } = await s.list();
+    expect(new Set(items.map((sale) => sale.saleNo)).size).toBe(3);
+  });
+
+  it('거래처 없이 팔면 바로 받은 방법을 남긴다', async () => {
+    const s = await setup();
+    await s.sell({ partnerId: null }).expect(400);
+    expect(await s.sold({ partnerId: null, paymentMethod: 'CASH' })).toMatchObject({
+      partner: null,
+      paymentMethod: 'CASH',
+      dueDate: null,
+    });
+  });
+
+  it('결제 기한은 거래처 결제일과 회사 설정을 따르고, 판매일보다 빠르지 않다', async () => {
+    const s = await setup();
+    const soldOn = '2026-11-15';
+    expect((await s.sold({ soldOn })).dueDate).toBe('2026-12-31T00:00:00.000Z');
+    await s.send('patch', `/partners/${s.partnerId}`, { defaultPaymentDay: 10 }).expect(200);
+    expect((await s.sold({ soldOn })).dueDate).toBe('2026-12-10T00:00:00.000Z');
+    await s.send('patch', '/company/billing-settings', { paymentDueMonth: 'SAME_MONTH' }).expect(200);
+    expect((await s.sold({ soldOn })).dueDate).toBe('2026-11-15T00:00:00.000Z');
+  });
+
+  it.each([
+    ['품목 없음', () => ({ items: [] })],
+    ['앞으로의 날짜', () => ({ soldOn: '2099-01-01' })],
+    ['수량 0', (s: Setup) => ({ items: [{ ...s.toner, quantity: 0 }] })],
+    ['음수 단가', (s: Setup) => ({ items: [{ ...s.toner, unitPrice: -1 }] })],
+    ['장비 두 대', (s: Setup) => ({ items: [{ ...s.machine, quantity: 2 }] })],
+    ['같은 장비 두 번', (s: Setup) => ({ items: [s.machine, s.machine] })],
+    ['장비를 고르지 않음', (s: Setup) => ({ items: [{ ...s.toner, productId: s.machineId }] })],
+    ['품목과 장비를 함께 보냄', (s: Setup) => ({ items: [{ ...s.machine, productId: s.machineId }] })],
+    ['너무 큰 금액', (s: Setup) => ({ items: [{ ...s.toner, unitPrice: 2_147_483_647 }] })],
+  ])('%s: 400', async (_name, wrong) => {
+    const s = await setup();
+    await s.sell(wrong(s)).expect(400);
+  });
+
+  it('판매하지 않는 품목, 단종한 품목, 이미 판 장비는 등록할 수 없다', async () => {
+    const s = await setup();
+    const rentOnly = await s.newProduct('렌탈 복합기', 'EQUIPMENT', 'SERIAL', { isRentable: true, isSellable: false });
+    const asset = await s.send('post', '/assets', { productId: rentOnly }).expect(201);
+    const rentOnlyAsset = { ...s.machine, assetId: (asset.body as { id: string }).id };
+    await s.sell({ items: [rentOnlyAsset] }).expect(400);
+    await s.sold({ items: [s.machine] });
+    await s.sell({ shipLater: true, items: [s.machine] }).expect(400);
+    await t.prisma.product.update({ where: { id: s.tonerId }, data: { status: 'DISCONTINUED' } });
+    await s.sell().expect(400);
+  });
+
+  it('다른 회사의 거래처·품목·장비로는 팔 수 없고, 판매도 볼 수 없다', async () => {
+    const s = await setup();
+    const other = await setup();
+    await s.sell({ partnerId: other.partnerId }).expect(404);
+    await s.sell({ items: [other.toner] }).expect(404);
+    await s.sell({ items: [other.machine] }).expect(404);
+    const { id } = await other.sold();
+    await call('get', `/sales/${id}`, s.token, s.companyId).expect(404);
+    await s.send('post', `/sales/${id}/ship`, { shippedOn: '2026-12-03' }).expect(404);
+    expect((await s.list()).total).toBe(0);
+  });
+
+  it('상태, 달, 거래처, 검색어로 찾고 최근 판매부터 보여 준다', async () => {
+    const s = await setup();
+    await s.sold({ soldOn: '2026-11-30' });
+    await s.sold({ items: [s.machine, s.toner] });
+    await s.sold({ partnerId: null, paymentMethod: 'CASH', shipLater: true });
+    const numbers = async (query: string) => (await s.list(query)).items.map((sale) => sale.saleNo);
+    expect(await numbers('')).toEqual(['SL-000003', 'SL-000002', 'SL-000001']);
+    expect(await numbers('status=WAITING')).toEqual(['SL-000003']);
+    expect(await numbers('month=2026-11')).toEqual(['SL-000001']);
+    expect(await numbers(`partnerId=${s.partnerId}`)).toEqual(['SL-000002', 'SL-000001']);
+    expect(await numbers('q=AS-00001')).toEqual(['SL-000002']);
+    expect(await numbers(`q=${encodeURI('가나')}`)).toEqual(['SL-000002', 'SL-000001']);
+    expect(await s.list('page=2&size=1')).toMatchObject({
+      total: 3,
+      items: [{ firstItemName: '복합기', itemCount: 2 }],
+    });
+  });
+
+  type Setup = Awaited<ReturnType<typeof setup>>;
+});

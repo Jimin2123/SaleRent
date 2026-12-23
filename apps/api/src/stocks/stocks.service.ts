@@ -97,10 +97,12 @@ export class StocksService {
   }
 
   // 재고 행을 잠그고 바꿔서, 동시에 바꿔도 수량과 이력 합계가 어긋나지 않는다
+  // errorPrefix는 재고가 부족할 때 문구 앞에 붙인다 (여러 품목을 한 번에 바꿀 때 어느 품목인지)
   async change(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     { productId, ...movement }: StockChange,
+    errorPrefix = '',
   ): Promise<void> {
     const { companyId, memberId: actorMemberId } = member;
     // 첫 입출고면 0개 행을 만든 뒤 잠근다
@@ -113,7 +115,7 @@ export class StocksService {
     const [row] = await tx.$queryRaw<{ quantity: number }[]>`
       SELECT quantity FROM inventory_stocks WHERE product_id = ${productId}::uuid FOR UPDATE`;
     const quantity = (row?.quantity ?? 0) + movement.quantityDelta;
-    if (quantity < 0) throw new BadRequestException(`재고가 부족합니다 (지금 ${row?.quantity ?? 0}개)`);
+    if (quantity < 0) throw new BadRequestException(`${errorPrefix}재고가 부족합니다 (지금 ${row?.quantity ?? 0}개)`);
     await tx.inventoryStock.update({ where: { productId }, data: { quantity } });
     await tx.stockMovement.create({ data: { ...movement, companyId, productId, actorMemberId } });
   }

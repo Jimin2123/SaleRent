@@ -1,0 +1,42 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+
+import { CurrentMember } from '../decorators/current-member.decorator.js';
+import { CompanyGuard } from '../guards/company.guard.js';
+import type { AuthMember } from '../interfaces/auth.interface.js';
+import type { SaleDetail, SaleList } from '../interfaces/sale.interface.js';
+import { CreateSaleDto } from './dto/create-sale.dto.js';
+import { ListSalesDto } from './dto/list-sales.dto.js';
+import { ShipSaleDto } from './dto/ship-sale.dto.js';
+import { SalesService } from './sales.service.js';
+
+// 조회·등록·출고는 회사 멤버 누구나
+@UseGuards(CompanyGuard)
+@Controller('sales')
+export class SalesController {
+  constructor(private readonly sales: SalesService) {}
+
+  @Post()
+  create(@CurrentMember() member: AuthMember, @Body() dto: CreateSaleDto): Promise<SaleDetail> {
+    return this.sales.create(member, dto);
+  }
+
+  @Get()
+  list(@CurrentMember() member: AuthMember, @Query() query: ListSalesDto): Promise<SaleList> {
+    return this.sales.list(member.companyId, query);
+  }
+
+  @Get(':id')
+  get(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<SaleDetail> {
+    return this.sales.get(member.companyId, id);
+  }
+
+  @Post(':id/ship')
+  @HttpCode(200)
+  ship(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ShipSaleDto,
+  ): Promise<SaleDetail> {
+    return this.sales.ship(member, id, dto);
+  }
+}

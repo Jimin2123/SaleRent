@@ -76,7 +76,7 @@ export async function createCompanyApp() {
     return accessToken;
   }
 
-  // 참조 순서대로 지운다 (점검 → AS → 입금 → 청구서·검침 → 계약 → 이력 → 실물 → 품목 → 분류 → 회사)
+  // 참조 순서대로 지운다 (점검 → AS → 입금 → 청구서·검침 → 계약 → 판매 → 이력 → 실물 → 품목 → 분류 → 회사)
   async function close() {
     const where = { companyId: { in: companyIds } };
     await prisma.inspection.deleteMany({ where });
@@ -91,6 +91,8 @@ export async function createCompanyApp() {
     await prisma.rentalContractItem.deleteMany({ where });
     await prisma.rentalContract.updateMany({ where, data: { renewedFromId: null } });
     await prisma.rentalContract.deleteMany({ where });
+    await prisma.saleItem.deleteMany({ where });
+    await prisma.sale.deleteMany({ where });
     await prisma.stockMovement.deleteMany({ where });
     await prisma.inventoryStock.deleteMany({ where });
     await prisma.assetStatusHistory.deleteMany({ where: { ...where, revertsId: { not: null } } });
