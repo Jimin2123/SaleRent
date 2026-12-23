@@ -42,6 +42,8 @@ model ServiceRequest {
   closedByMember   CompanyMember?      @relation("ServiceRequestCloser", fields: [closedByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_closed_by")
   visits           ServiceVisit[]
   allocations      PaymentAllocation[]
+  // 정기점검에서 고쳐 만든 AS면 그 점검
+  inspection       Inspection?
 
   // 복합 FK 대상 (방문 기록이 같은 사업자의 접수만 가리키도록)
   @@unique([id, companyId], map: "uk_service_requests_id_company")
