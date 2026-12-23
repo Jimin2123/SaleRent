@@ -10,7 +10,7 @@ import { StocksService } from '../stocks/stocks.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { nextDocumentNo } from '../utils/document-no.util.js';
 import { monthStart, nextMonthStart } from '../utils/rental-fee.util.js';
-import { invoiceDueDate } from '../utils/rental-invoice.util.js';
+import { documentDueDate } from '../utils/rental-invoice.util.js';
 import { calculateSaleAmounts } from '../utils/sale.util.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { ListSalesDto } from './dto/list-sales.dto.js';
@@ -89,10 +89,6 @@ export class SalesService {
         saleVatIncluded,
       );
       if (amounts.totalAmount > SalesService.MAX_AMOUNT) throw new BadRequestException('판매 금액이 너무 큽니다');
-      // 결제일이 판매한 날보다 앞이면 판매한 날까지로 한다
-      const dueDate = partner
-        ? invoiceDueDate(dto.soldOn.slice(0, 7), [{ paymentDay: partner.defaultPaymentDay }], paymentDueMonth)
-        : null;
       const sale = await tx.sale.create({
         data: {
           ...amounts,
@@ -101,7 +97,7 @@ export class SalesService {
           status: dto.shipLater ? 'WAITING' : 'SHIPPED',
           shippedOn: dto.shipLater ? null : soldOn,
           vatIncluded: saleVatIncluded,
-          dueDate: dueDate && dueDate < soldOn ? soldOn : dueDate,
+          dueDate: partner && documentDueDate(dto.soldOn, partner.defaultPaymentDay, paymentDueMonth),
           paymentMethod: partner ? null : dto.paymentMethod,
           memo: dto.memo || null,
           partnerId: partner?.id,

@@ -39,6 +39,13 @@ export function invoiceDueDate(
   return new Date(start.getTime() + (day - 1) * DAY);
 }
 
+// 판매나 AS처럼 하루에 생긴 받을 돈의 결제 기한. 거래처 결제일이 그날보다 앞이면 그날까지로 한다
+export function documentDueDate(date: string, paymentDay: number | null, dueMonth: PaymentDueMonth): Date {
+  const dueDate = invoiceDueDate(date.slice(0, 7), [{ paymentDay }], dueMonth);
+  const day = new Date(date);
+  return dueDate < day ? day : dueDate;
+}
+
 // 확정한 청구서의 근거를 바꾸지 못하게 한다. from월부터(until이 있으면 그 달까지) 확정한 청구서가 있으면 409
 // 계약 행을 잠근 뒤에 불러야 확정과 겹쳐도 안전하다
 export async function assertNotInvoiced(tx: Prisma.TransactionClient, partnerId: string, from: Date, until?: Date) {
