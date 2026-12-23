@@ -194,3 +194,11 @@ enum ServiceRequestStatus {
 
   @@map("service_request_status")
 }
+
+enum SaleStatus {
+  WAITING // 출고 전: 등록만 했고 재고와 장비 상태는 그대로
+  SHIPPED // 출고함
+  CANCELED // 취소: 출고했으면 재고와 장비 상태를 되돌림
+
+  @@map("sale_status")
+}

@@ -29,6 +29,7 @@ model Asset {
   product              Product              @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_product")
   statusHistories      AssetStatusHistory[]
   rentalItems          RentalContractItem[]
+  saleItems            SaleItem[]
   // 같은 사업자의 거래처만 매입처로 지정 가능
   purchasedFromPartner Partner?             @relation(fields: [purchasedFromPartnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_assets_purchased_from_partner")
 

@@ -148,7 +148,7 @@ test('검침을 지우면 목록을 다시 부르고, 서버가 거절하면 알
 
   await page.getByLabel('AS-00002 흑백 카운터').fill('950');
   await saveButton(page).click();
-  await expect(page.getByRole('alert')).toContainText('저장하지 못했습니다');
+  await expect(page.getByRole('alert')).toContainText('카운터가 지난 카운터보다 작습니다');
   await expect(page.getByLabel('AS-00002 흑백 카운터')).toHaveValue('950');
 });
 

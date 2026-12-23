@@ -30,3 +30,8 @@ export interface StockMovementList {
   page: number;
   size: number;
 }
+
+// 재고를 바꾸고 이력에 남길 내용. sourceId는 화면에서 직접 바꾸면 없다
+export type StockChange = Pick<StockMovement, 'productId' | 'quantityDelta' | 'reason' | 'sourceType' | 'memo'> & {
+  sourceId?: string;
+};

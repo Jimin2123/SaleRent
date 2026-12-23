@@ -226,11 +226,19 @@ describe('월 청구서 (e2e)', () => {
     const s = await setup();
     const settings = async () =>
       (await call('get', '/company/billing-settings', s.token, s.companyId).expect(200)).body as Body;
-    expect(await settings()).toEqual({ prorationMethod: 'DAILY', paymentDueMonth: 'NEXT_MONTH' });
+    expect(await settings()).toEqual({
+      prorationMethod: 'DAILY',
+      paymentDueMonth: 'NEXT_MONTH',
+      saleVatIncluded: false,
+    });
     const before = await s.newContract('가나상사');
     await s.send('patch', '/company/billing-settings', { prorationMethod: 'FULL_MONTH' }).expect(200);
     await s.send('patch', '/company/billing-settings', { prorationMethod: null }).expect(400);
-    expect(await settings()).toEqual({ prorationMethod: 'FULL_MONTH', paymentDueMonth: 'NEXT_MONTH' });
+    expect(await settings()).toEqual({
+      prorationMethod: 'FULL_MONTH',
+      paymentDueMonth: 'NEXT_MONTH',
+      saleVatIncluded: false,
+    });
     const after = await s.newContract('다라학원');
     const chosen = await s.newContract('마바의원', { prorationMethod: 'DAILY' });
     expect([before, after, chosen].map(({ contract }) => contract.prorationMethod)).toEqual([
@@ -262,7 +270,7 @@ describe('월 청구서 (e2e)', () => {
 
     await s.send('patch', '/company/billing-settings', { paymentDueMonth: null }).expect(400);
     const res = await s.send('patch', '/company/billing-settings', { paymentDueMonth: 'SAME_MONTH' }).expect(200);
-    expect(res.body).toEqual({ prorationMethod: 'DAILY', paymentDueMonth: 'SAME_MONTH' });
+    expect(res.body).toEqual({ prorationMethod: 'DAILY', paymentDueMonth: 'SAME_MONTH', saleVatIncluded: false });
     expect(await dueDate()).toBe('2026-11-10T00:00:00.000Z');
     await s.cancel('2026-10', partner.id).expect(204);
     expect(await dueDate()).toBe('2026-10-10T00:00:00.000Z');

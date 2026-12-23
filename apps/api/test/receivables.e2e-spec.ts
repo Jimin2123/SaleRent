@@ -63,6 +63,7 @@ describe('미수 (e2e)', () => {
       {
         partner: { id: b, name: '다라학원' },
         invoiceCount: 2,
+        saleCount: 0,
         oldestDueDate: '2026-11-10T00:00:00.000Z',
         unpaidAmount: 170000,
         overdueAmount: 70000,
@@ -99,6 +100,7 @@ describe('미수 (e2e)', () => {
       unpaidAmount: 70000,
       overdueAmount: 0,
       unusedAmount: 5000,
+      sales: [],
       invoices: [
         {
           id: december,

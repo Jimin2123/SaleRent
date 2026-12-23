@@ -32,6 +32,9 @@ import RentalContractNewPage from '@/pages/RentalContractNewPage';
 import RentalContractsPage from '@/pages/RentalContractsPage';
 import RentalInvoiceDetailPage from '@/pages/RentalInvoiceDetailPage';
 import RentalInvoicesPage from '@/pages/RentalInvoicesPage';
+import SaleDetailPage from '@/pages/SaleDetailPage';
+import SaleNewPage from '@/pages/SaleNewPage';
+import SalesPage from '@/pages/SalesPage';
 import ServiceRequestDetailPage from '@/pages/ServiceRequestDetailPage';
 import ServiceRequestEditPage from '@/pages/ServiceRequestEditPage';
 import ServiceRequestNewPage from '@/pages/ServiceRequestNewPage';
@@ -77,6 +80,9 @@ export const router = createBrowserRouter([
               { path: 'rental-contracts/new', Component: RentalContractNewPage },
               { path: 'rental-contracts/:id', Component: RentalContractDetailPage },
               { path: 'rental-contracts/:id/edit', Component: RentalContractEditPage },
+              { path: 'sales', Component: SalesPage },
+              { path: 'sales/new', Component: SaleNewPage },
+              { path: 'sales/:id', Component: SaleDetailPage },
               { path: 'service-requests', Component: ServiceRequestsPage },
               { path: 'service-requests/new', Component: ServiceRequestNewPage },
               { path: 'service-requests/:id', Component: ServiceRequestDetailPage },

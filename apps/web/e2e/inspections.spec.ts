@@ -174,7 +174,7 @@ test('기록하지 못하면 이유를 보여 주고 입력한 값이 남는다'
   const form = page.getByRole('form', { name: '점검 기록' });
   await form.getByLabel('한 일').fill('롤러 청소');
   await form.getByRole('button', { name: '기록 추가' }).click();
-  await expect(form.getByRole('alert')).toHaveText('저장하지 못했습니다. 점검한 날에 장비가 나가 있었는지 확인하세요');
+  await expect(form.getByRole('alert')).toHaveText('그날 이 계약으로 나가 있던 장비가 없습니다');
   await expect(form.getByLabel('한 일')).toHaveValue('롤러 청소');
 });
 

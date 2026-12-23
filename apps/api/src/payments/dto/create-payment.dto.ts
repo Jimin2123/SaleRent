@@ -17,7 +17,7 @@ import { PaymentMethod } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 import { PaymentAllocationsDto } from './payment-allocations.dto.js';
 
-// allocations를 보내지 않으면 오래된 청구서부터 채운다. 빈 배열이면 모두 거래처에 남겨 둔다
+// allocations를 보내지 않으면 결제 기한이 빠른 청구서와 판매부터 채운다. 빈 배열이면 모두 거래처에 남겨 둔다
 export class CreatePaymentDto extends PartialType(PaymentAllocationsDto, { skipNullProperties: false }) {
   @IsUUID()
   partnerId: string;

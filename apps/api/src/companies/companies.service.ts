@@ -8,7 +8,7 @@ import { UpdateBillingSettingsDto } from './dto/update-billing-settings.dto.js';
 
 @Injectable()
 export class CompaniesService {
-  private static readonly BILLING_SELECT = { prorationMethod: true, paymentDueMonth: true };
+  private static readonly BILLING_SELECT = { prorationMethod: true, paymentDueMonth: true, saleVatIncluded: true };
   private static readonly INSPECTION_SELECT = { inspectionMonths: true };
 
   constructor(private readonly prisma: PrismaService) {}
@@ -20,7 +20,7 @@ export class CompaniesService {
     });
   }
 
-  // 계산 방식은 새로 등록하는 계약부터, 결제 기한은 새로 확정하는 청구서부터 쓴다
+  // 계산 방식은 새로 등록하는 계약부터, 결제 기한은 새로 확정하는 청구서와 새로 등록하는 판매부터, 판매가의 부가세는 새로 등록하는 판매부터 쓴다
   updateBillingSettings(companyId: string, dto: UpdateBillingSettingsDto): Promise<BillingSettings> {
     return this.prisma.company.update({
       where: { id: companyId },

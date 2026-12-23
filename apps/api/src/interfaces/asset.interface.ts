@@ -27,3 +27,9 @@ export type AssetHistoryItem = AssetStatusHistory & {
   // 이 줄을 되돌린 정정 이력 id (없으면 null)
   revertedBy: { id: string } | null;
 };
+
+// 자산 상태를 바꾼 문서
+export interface AssetChangeSource {
+  type: 'RENTAL_CONTRACT' | 'SALES_ORDER';
+  id: string;
+}

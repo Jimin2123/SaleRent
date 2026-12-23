@@ -112,7 +112,7 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
   await page.getByLabel('규격').fill('A3 / 35ppm');
   // 단위는 처음에 대로 골라져 있다
   await expect(page.getByLabel(/^단위/)).toHaveValue('DEVICE');
-  await page.getByText('판매', { exact: true }).click();
+  await page.getByRole('main').getByText('판매', { exact: true }).click();
   await page.getByLabel('기본 판매가 (원)').fill('1500000');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
@@ -157,7 +157,7 @@ test('소모품은 수량 관리로 바뀌고 렌탈을 고를 수 없다', asyn
   await page.getByLabel(/^분류/).press('Enter');
   await page.getByRole('button', { name: '복합기', exact: true }).click();
   await page.getByLabel(/^단위/).selectOption({ label: '박스' });
-  await page.getByText('판매', { exact: true }).click();
+  await page.getByRole('main').getByText('판매', { exact: true }).click();
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/products');

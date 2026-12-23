@@ -5,6 +5,7 @@ import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts'
 const RECEIVABLE = {
   partner: { id: 'partner-1', name: '서윤치과' },
   invoiceCount: 2,
+  saleCount: 0,
   oldestDueDate: '2026-12-10T00:00:00.000Z',
   unpaidAmount: 200000,
   overdueAmount: 100000,
@@ -16,7 +17,8 @@ const RECEIVABLES = {
     {
       ...RECEIVABLE,
       partner: { id: 'partner-2', name: '한빛상사' },
-      invoiceCount: 1,
+      invoiceCount: 0,
+      saleCount: 1,
       oldestDueDate: '2027-01-10T00:00:00.000Z',
       unpaidAmount: 50000,
       overdueAmount: 0,
@@ -40,6 +42,16 @@ const DETAIL = {
     { ...INVOICE, id: 'inv-10', month: '2026-10-01T00:00:00.000Z', dueDate: '2026-11-10', isOverdue: true },
     { ...INVOICE, id: 'inv-11', month: '2026-11-01T00:00:00.000Z', dueDate: '2027-01-10' },
   ],
+  sales: [],
+};
+const SALE = {
+  ...INVOICE,
+  id: 'sale-1',
+  saleNo: 'SL-000001',
+  soldOn: '2026-12-01',
+  dueDate: '2026-12-10',
+  totalAmount: 30000,
+  unpaidAmount: 30000,
 };
 const ACCOUNT = {
   id: 'account-1',
@@ -62,7 +74,7 @@ const PAYMENT = {
   bankAccount: { id: 'account-1', bankName: '국민은행', accountNumber: '123-45', alias: null },
   actorMember: { id: 'member-1', user: { name: '이직원' } },
   canceledByMember: null,
-  allocations: [{ invoiceId: 'inv-10', month: '2026-10-01T00:00:00.000Z', amount: 100000 }],
+  allocations: [{ invoiceId: 'inv-10', month: '2026-10-01T00:00:00.000Z', saleId: null, saleNo: null, amount: 100000 }],
   unusedAmount: 50000,
 };
 const CANCELED = {
@@ -101,8 +113,8 @@ test('거래처별 미수를 보고, 기한 지난 거래처와 이름으로 찾
   });
   await page.getByRole('link', { name: '수납', exact: true }).click();
   await expect(page.getByText('받을 돈 250,000원 · 기한 지남 100,000원')).toBeVisible();
-  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText('2건2026-12-10100,000원200,000원—');
-  await expect(page.getByRole('row', { name: /한빛상사/ })).toContainText('1건2027-01-10—50,000원20,000원');
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText('2건—2026-12-10100,000원200,000원—');
+  await expect(page.getByRole('row', { name: /한빛상사/ })).toContainText('—1건2027-01-10—50,000원20,000원');
 
   await page.getByLabel('결제 기한').selectOption('기한 지난 거래처');
   await expect.poll(() => queries.at(-1)?.get('status')).toBe('OVERDUE');
@@ -130,11 +142,11 @@ test('금액을 넣으면 오래된 청구서부터 채워 보여 주고, 그대
   await page.getByLabel('금액 (원)').fill('150,000');
   await expect(page.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
   await expect(page.getByLabel('2026년 11월에 쓸 금액')).toHaveValue('50,000');
-  await expect(page.getByRole('status')).toHaveText('청구서에 쓰고 남는 입금액 0원');
+  await expect(page.getByRole('status')).toHaveText('쓰고 남는 입금액 0원');
   await expect(page.getByText('받을 돈 100,000원 · 저장하면 완납')).toBeVisible();
   await expect(page.getByText('받을 돈 100,000원 · 저장하면 50,000원 더 받아야 해요')).toBeVisible();
   await page.getByLabel('금액 (원)').fill('230000');
-  await expect(page.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 30,000원');
+  await expect(page.getByRole('status')).toContainText('쓰고 남는 입금액 30,000원');
   await page.getByLabel('메모').fill('두 달 치');
   await page.getByRole('button', { name: '저장' }).click();
   await expect(page).toHaveURL('/payments?tab=history&month=2026-12');
@@ -173,7 +185,7 @@ test('청구서마다 쓸 금액을 바꾸고, 넘치면 저장하지 않는다'
   expect(bodies).toEqual([]);
 
   await page.getByLabel('2026년 10월에 쓸 금액').fill('');
-  await expect(page.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 50,000원');
+  await expect(page.getByRole('status')).toContainText('쓰고 남는 입금액 50,000원');
   await page.getByLabel('결제 수단').selectOption('현금');
   await expect(page.getByLabel('받은 계좌')).toHaveValue('');
   await save.click();
@@ -183,8 +195,57 @@ test('청구서마다 쓸 금액을 바꾸고, 넘치면 저장하지 않는다'
   ]);
   await expect(page.getByLabel('금액 (원)')).toHaveValue('80,000');
 
-  await page.getByRole('button', { name: '오래된 순으로 다시 채우기' }).click();
+  await page.getByRole('button', { name: '기한이 빠른 순으로 다시 채우기' }).click();
   await expect(page.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('80,000');
+});
+
+test('청구서와 판매를 결제 기한이 빠른 것부터 함께 채운다', async ({ page }) => {
+  let body: unknown;
+  await open(page, '/payments/new?partnerId=partner-1', {
+    'GET /receivables/partner-1': json({ ...DETAIL, unpaidAmount: 230000, sales: [SALE] }),
+    'POST /payments': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json({}, 201)(route);
+    },
+  });
+  await page.getByLabel('금액 (원)').fill('150000');
+  await expect(page.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
+  await expect(page.getByLabel('판매 SL-000001에 쓸 금액')).toHaveValue('30,000');
+  await expect(page.getByLabel('2026년 11월에 쓸 금액')).toHaveValue('20,000');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(page).toHaveURL(/tab=history/);
+  expect(body).toMatchObject({
+    allocations: [
+      { invoiceId: 'inv-10', amount: 100000 },
+      { saleId: 'sale-1', amount: 30000 },
+      { invoiceId: 'inv-11', amount: 20000 },
+    ],
+  });
+});
+
+test('판매에 쓴 입금은 판매번호로 보이고, 다른 곳으로 옮길 수 있다', async ({ page }) => {
+  let body: unknown;
+  const allocations = [{ invoiceId: null, month: null, saleId: 'sale-1', saleNo: 'SL-000001', amount: 30000 }];
+  await open(page, '/payments?tab=history', {
+    'GET /payments': paymentsOf([{ ...PAYMENT, amount: 30000, unusedAmount: 0, allocations }]),
+    'PUT /payments/pay-1/allocations': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json(PAYMENT)(route);
+    },
+  });
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText('판매 SL-000001 30,000원');
+  await page.getByRole('button', { name: '서윤치과 30,000원 쓴 곳 바꾸기' }).click();
+  const form = page.getByRole('form', { name: '쓴 곳 바꾸기' });
+  await form.getByLabel('판매 SL-000001에 쓸 금액').fill('10000');
+  await form.getByLabel('2026년 10월에 쓸 금액').fill('20000');
+  await form.getByRole('button', { name: '저장' }).click();
+  await expect(form).toHaveCount(0);
+  expect(body).toEqual({
+    allocations: [
+      { saleId: 'sale-1', amount: 10000 },
+      { invoiceId: 'inv-10', amount: 20000 },
+    ],
+  });
 });
 
 test('거래처를 찾아 고르고, 받을 청구서가 없어도 기록할 수 있다', async ({ page }) => {
@@ -195,7 +256,7 @@ test('거래처를 찾아 고르고, 받을 청구서가 없어도 기록할 수
   await page.getByRole('link', { name: '+ 입금 기록' }).click();
   await page.getByLabel('거래처').press('Enter');
   await page.getByRole('button', { name: '서윤치과' }).click();
-  await expect(page.getByText('받을 청구서가 없어요')).toBeVisible();
+  await expect(page.getByText('받을 돈이 없어요')).toBeVisible();
   await page.getByRole('button', { name: '거래처 바꾸기' }).click();
   await expect(page.getByLabel('거래처')).toBeVisible();
 });
@@ -251,15 +312,15 @@ test('남은 돈을 다른 청구서에 쓴다', async ({ page }) => {
       return json(PAYMENT)(route);
     },
   });
-  await page.getByRole('button', { name: '서윤치과 150,000원 청구서 바꾸기' }).click();
-  const form = page.getByRole('form', { name: '청구서 바꾸기' });
+  await page.getByRole('button', { name: '서윤치과 150,000원 쓴 곳 바꾸기' }).click();
+  const form = page.getByRole('form', { name: '쓴 곳 바꾸기' });
   await expect(form.getByLabel('2026년 10월에 쓸 금액')).toHaveValue('100,000');
-  await expect(form.getByRole('status')).toContainText('청구서에 쓰고 남는 입금액 50,000원');
+  await expect(form.getByRole('status')).toContainText('쓰고 남는 입금액 50,000원');
   await form.getByLabel('2026년 10월에 쓸 금액').fill('100001');
   await expect(form.getByText('100,000원까지 쓸 수 있어요')).toBeVisible();
   await form.getByLabel('2026년 10월에 쓸 금액').fill('90000');
   await form.getByLabel('2026년 11월에 쓸 금액').fill('60000');
-  await expect(form.getByRole('status')).toHaveText('청구서에 쓰고 남는 입금액 0원');
+  await expect(form.getByRole('status')).toHaveText('쓰고 남는 입금액 0원');
   await form.getByRole('button', { name: '저장' }).click();
   await expect(form).toHaveCount(0);
   expect(body).toEqual({

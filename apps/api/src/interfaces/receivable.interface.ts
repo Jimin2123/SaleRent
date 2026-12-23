@@ -1,7 +1,5 @@
-// 확정했지만 다 받지 못한 청구서
-export interface UnpaidInvoice {
+interface UnpaidDocument {
   id: string;
-  month: Date;
   dueDate: Date;
   totalAmount: number;
   paidAmount: number;
@@ -9,6 +7,12 @@ export interface UnpaidInvoice {
   // 결제 기한이 지났는지. 기한 당일은 지나지 않은 것으로 본다
   isOverdue: boolean;
 }
+
+// 확정했지만 다 받지 못한 청구서
+export type UnpaidInvoice = UnpaidDocument & { month: Date };
+
+// 다 받지 못한 판매. 출고 전인 판매도 있다
+export type UnpaidSale = UnpaidDocument & { saleNo: string; soldOn: Date };
 
 export interface ReceivableAmounts {
   unpaidAmount: number;
@@ -20,9 +24,10 @@ export interface ReceivableAmounts {
 export type ReceivableItem = ReceivableAmounts & {
   partner: { id: string; name: string };
   invoiceCount: number;
+  saleCount: number;
   // 가장 오래된 결제 기한
   oldestDueDate: Date;
-  // 받았지만 아직 청구서에 쓰지 않은 돈. unpaidAmount에서 빼지 않은 값
+  // 받았지만 아직 청구서나 판매에 쓰지 않은 돈. unpaidAmount에서 빼지 않은 값
   unusedAmount: number;
 };
 
@@ -39,4 +44,6 @@ export type ReceivableDetail = ReceivableAmounts & {
   unusedAmount: number;
   // 청구한 달이 오래된 순
   invoices: UnpaidInvoice[];
+  // 등록한 순
+  sales: UnpaidSale[];
 };

@@ -411,7 +411,7 @@ test('모두 해지하면 계약이 종료되고, 서버가 거절하면 입력�
   await form.getByLabel('AS-00001 흑백 카운터').fill('4200');
   await form.getByLabel('사유').fill('폐업');
   await submit();
-  await expect(form.getByRole('alert')).toContainText('처리하지 못했습니다');
+  await expect(form.getByRole('alert')).toContainText('지금 나가 있는 장비가 아닙니다');
   await expect(form.getByLabel('AS-00001 흑백 카운터')).toHaveValue('4200');
   reject = false;
   await submit();

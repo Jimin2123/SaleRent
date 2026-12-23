@@ -1,0 +1,54 @@
+// 판매 한 건. 금액은 원 단위
+// 지우거나 고치지 않고, 잘못 등록했으면 취소한 뒤 새로 등록함
+model Sale {
+  id String @id @default(uuid()) @db.Uuid
+
+  // 판매번호: 시스템이 자동 생성 (예: SL-000001). 사업자 내 유일
+  saleNo String     @map("sale_no") @db.VarChar(20)
+  status SaleStatus
+
+  soldOn    DateTime  @map("sold_on") @db.Date
+  // 물건을 내보낸 날. 출고 전이면 null (raw SQL CHECK)
+  shippedOn DateTime? @map("shipped_on") @db.Date
+
+  // 등록할 때의 회사 설정. true면 단가에 부가세가 들어 있음
+  vatIncluded  Boolean @map("vat_included")
+  supplyAmount Int     @map("supply_amount") // 공급가액
+  vatAmount    Int     @map("vat_amount") // 부가세
+  totalAmount  Int     @map("total_amount") // 공급가액 + 부가세 (raw SQL CHECK)
+
+  // 결제 기한. 거래처 결제일과 회사 설정으로 정함
+  dueDate       DateTime?      @map("due_date") @db.Date
+  // 거래처 없이 판매하고 바로 받은 방법. 거래처가 있으면 받은 돈은 Payment에 있음
+  // 거래처가 있으면 dueDate만, 없으면 paymentMethod만 있음 (raw SQL CHECK)
+  paymentMethod PaymentMethod? @map("payment_method")
+
+  memo       String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // 취소한 판매에만 취소한 때와 직원이 있음 (raw SQL CHECK)
+  canceledAt DateTime? @map("canceled_at") @db.Timestamptz(6)
+
+  companyId          String              @map("company_id") @db.Uuid
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  // 거래처로 등록하지 않은 손님이면 null
+  partnerId          String?             @map("partner_id") @db.Uuid
+  partner            Partner?            @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_partner")
+  // 등록한 직원
+  actorMemberId      String              @map("actor_member_id") @db.Uuid
+  actorMember        CompanyMember       @relation("SaleActor", fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_actor")
+  canceledByMemberId String?             @map("canceled_by_member_id") @db.Uuid
+  canceledByMember   CompanyMember?      @relation("SaleCanceler", fields: [canceledByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_canceled_by")
+  items              SaleItem[]
+  allocations        PaymentAllocation[]
+
+  // 복합 FK 대상 (판매 품목이 같은 회사의 판매만 가리키도록)
+  @@unique([id, companyId], map: "uk_sales_id_company")
+  // 복합 FK 대상 (입금을 같은 거래처의 판매에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_sales_id_company_partner")
+  @@unique([companyId, saleNo], map: "uk_sales_company_sale_no")
+  @@index([companyId, soldOn], map: "idx_sales_company_sold_on")
+  @@index([partnerId], map: "idx_sales_partner")
+  @@index([actorMemberId], map: "idx_sales_actor")
+  @@index([canceledByMemberId], map: "idx_sales_canceled_by")
+  @@map("sales")
+}

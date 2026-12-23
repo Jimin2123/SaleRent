@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import { PAYMENT_METHOD_LABEL } from '@/api/partners';
-import type { Payment, PaymentList } from '@/api/payments';
+import { allocatedDocument, type Payment, type PaymentList } from '@/api/payments';
 import PartnerSearchForm from '@/components/payments/PartnerSearchForm';
 import ReallocateForm from '@/components/payments/ReallocateForm';
 import Card from '@/components/ui/Card';
@@ -15,7 +15,7 @@ import useCurrentMember from '@/hooks/useCurrentMember';
 import useFetch from '@/hooks/useFetch';
 import useListParams from '@/hooks/useListParams';
 import { formatWon } from '@/utils/format';
-import { monthLabel, monthOf } from '@/utils/month';
+import { monthOf } from '@/utils/month';
 
 // 받은 달별 입금 내역. 잘못 기록한 입금은 고치지 않고 취소한다. 취소는 매니저 이상 (API도 막는다)
 function PaymentHistoryPanel() {
@@ -27,7 +27,7 @@ function PaymentHistoryPanel() {
     error,
     reload,
   } = useFetch<PaymentList>('/payments', { month, q, page, size: PAGE_SIZE }, '입금 내역을 불러오지 못했습니다');
-  // 청구서를 바꾸는 입금의 id
+  // 쓴 곳을 바꾸는 입금의 id
   const [editing, setEditing] = useState<string | null>(null);
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -35,7 +35,7 @@ function PaymentHistoryPanel() {
   const editingPayment = list?.items.find((payment) => payment.id === editing && !payment.canceledAt);
 
   const cancel = async (payment: Payment) => {
-    const question = `${payment.partner.name}의 입금 ${formatWon(payment.amount)}을 취소할까요? 청구서에 쓴 돈이 되돌아가고, 취소한 입금은 다시 살릴 수 없어요`;
+    const question = `${payment.partner.name}의 입금 ${formatWon(payment.amount)}을 취소할까요? 청구서와 판매에 쓴 돈이 되돌아가고, 취소한 입금은 다시 살릴 수 없어요`;
     if (!window.confirm(question)) return;
     setRequestError('');
     setSubmitting(true);
@@ -83,7 +83,7 @@ function PaymentHistoryPanel() {
                   <th className="px-4 py-3">거래처</th>
                   <th className="px-4 py-3 text-right">금액</th>
                   <th className="px-4 py-3">받은 방법</th>
-                  <th className="px-4 py-3">쓴 청구서</th>
+                  <th className="px-4 py-3">쓴 곳</th>
                   <th className="px-4 py-3">기록한 직원</th>
                   <th className="px-4 py-3">
                     <span className="sr-only">관리</span>
@@ -105,9 +105,9 @@ function PaymentHistoryPanel() {
                         <>
                           <TextButton
                             onClick={() => setEditing(payment.id)}
-                            aria-label={`${payment.partner.name} ${formatWon(payment.amount)} 청구서 바꾸기`}
+                            aria-label={`${payment.partner.name} ${formatWon(payment.amount)} 쓴 곳 바꾸기`}
                           >
-                            청구서 바꾸기
+                            쓴 곳 바꾸기
                           </TextButton>
                           {isManager && (
                             <TextButton
@@ -165,11 +165,14 @@ function PaymentRow({ payment, actions }: { payment: Payment; actions: ReactNode
           </p>
         ) : (
           <>
-            {payment.allocations.map(({ invoiceId, month, amount }) => (
-              <p key={invoiceId}>
-                {monthLabel(month.slice(0, 7))} {formatWon(amount)}
-              </p>
-            ))}
+            {payment.allocations.map((allocation) => {
+              const { id, label } = allocatedDocument(allocation);
+              return (
+                <p key={id}>
+                  {label} {formatWon(allocation.amount)}
+                </p>
+              );
+            })}
             {payment.unusedAmount > 0 && <p className="text-amber-700">남은 돈 {formatWon(payment.unusedAmount)}</p>}
           </>
         )}

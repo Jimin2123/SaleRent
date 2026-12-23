@@ -5,6 +5,8 @@ import type { RentalFeeChange } from './rental-contract.interface.js';
 export interface BillingSettings {
   prorationMethod: ProrationMethod;
   paymentDueMonth: PaymentDueMonth;
+  // 판매 단가에 부가세가 들어 있는지
+  saleVatIncluded: boolean;
 }
 
 // 청구 금액을 계산할 때 읽는 계약 장비 줄

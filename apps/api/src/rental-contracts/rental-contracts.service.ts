@@ -4,6 +4,7 @@ import type { Partner, Prisma, RentalContract, RentalContractItem } from '../gen
 import type { AllowanceMethod } from '../generated/prisma/enums.js';
 import type { RentalContractDetail, RentalContractList } from '../interfaces/rental-contract.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { nextDocumentNo } from '../utils/document-no.util.js';
 import { toDate } from '../utils/prisma.util.js';
 import { currentMonth, feeAt, monthStart, toFee } from '../utils/rental-fee.util.js';
 import { CreateRentalContractDto } from './dto/create-rental-contract.dto.js';
@@ -17,7 +18,6 @@ import { UpdateRentalContractDto } from './dto/update-rental-contract.dto.js';
 export class RentalContractsService {
   // 계약번호: RC-000001부터 회사마다 하나씩 올린다
   private static readonly NO_PREFIX = 'RC-';
-  private static readonly NO_DIGITS = 6;
 
   private static readonly PARTNER_SELECT = { select: { id: true, name: true } };
 
@@ -348,15 +348,13 @@ export class RentalContractsService {
 
   // 마지막 번호 + 1. 회사 행을 잠가 동시에 등록해도 번호가 겹치지 않는다
   private async nextContractNo(tx: Prisma.TransactionClient, companyId: string): Promise<string> {
-    const { NO_PREFIX: prefix, NO_DIGITS: digits } = RentalContractsService;
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${companyId}::uuid FOR NO KEY UPDATE`;
     const last = await tx.rentalContract.findFirst({
       where: { companyId },
       orderBy: { contractNo: 'desc' },
       select: { contractNo: true },
     });
-    const next = Number(last?.contractNo.slice(prefix.length) ?? 0) + 1;
-    return `${prefix}${String(next).padStart(digits, '0')}`;
+    return nextDocumentNo(RentalContractsService.NO_PREFIX, last?.contractNo);
   }
 
   // 합산하면 초과 매수가 어느 장비 것인지 나눌 수 없어 단가가 하나여야 한다. 카운터가 없는 장비는 빼고 본다

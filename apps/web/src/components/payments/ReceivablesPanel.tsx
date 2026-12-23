@@ -51,6 +51,7 @@ function ReceivablesPanel() {
                 <tr>
                   <th className="px-4 py-3">거래처</th>
                   <th className="px-4 py-3 text-right">청구서</th>
+                  <th className="px-4 py-3 text-right">판매</th>
                   <th className="px-4 py-3">가장 오래된 기한</th>
                   <th className="px-4 py-3 text-right">기한 지난 금액</th>
                   <th className="px-4 py-3 text-right">받을 돈</th>
@@ -63,14 +64,15 @@ function ReceivablesPanel() {
               <tbody>
                 {!list || list.items.length === 0 ? (
                   <EmptyRow
-                    colSpan={7}
+                    colSpan={8}
                     text={!list ? '불러오는 중…' : q || status ? '조건에 맞는 거래처가 없습니다' : '받을 돈이 없습니다'}
                   />
                 ) : (
                   list.items.map((item) => (
                     <tr key={item.partner.id} className="border-b border-slate-100 text-slate-950 last:border-0">
                       <td className="px-4 py-3 font-medium">{item.partner.name}</td>
-                      <td className="px-4 py-3 text-right">{item.invoiceCount}건</td>
+                      <td className="px-4 py-3 text-right">{item.invoiceCount > 0 ? `${item.invoiceCount}건` : '—'}</td>
+                      <td className="px-4 py-3 text-right">{item.saleCount > 0 ? `${item.saleCount}건` : '—'}</td>
                       <td className="px-4 py-3 tabular-nums">{item.oldestDueDate.slice(0, 10)}</td>
                       <td className="px-4 py-3 text-right tabular-nums">
                         {item.overdueAmount > 0 ? (

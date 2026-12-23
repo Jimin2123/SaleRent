@@ -28,6 +28,7 @@ import { RedisModule } from './redis/redis.module.js';
 import { RedisService } from './redis/redis.service.js';
 import { RentalContractsModule } from './rental-contracts/rental-contracts.module.js';
 import { RentalInvoicesModule } from './rental-invoices/rental-invoices.module.js';
+import { SalesModule } from './sales/sales.module.js';
 import { ServiceRequestsModule } from './service-requests/service-requests.module.js';
 import { StocksModule } from './stocks/stocks.module.js';
 
@@ -54,6 +55,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ProductsModule,
     AssetsModule,
     StocksModule,
+    SalesModule,
     RentalContractsModule,
     MeterReadingsModule,
     RentalInvoicesModule,
