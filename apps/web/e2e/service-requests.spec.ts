@@ -56,6 +56,7 @@ const REQUEST = {
   visitDueOn: '2026-12-22T00:00:00.000Z',
   status: 'OPEN',
   createdAt: '2026-12-20T03:00:00.000Z',
+  startedAt: null as string | null,
   closedAt: null as string | null,
   partner: PARTNER,
   assigneeMember: { id: 'member-1', user: { name: '이직원' } } as { id: string; user: { name: string } } | null,
@@ -108,14 +109,14 @@ async function open(page: Page, path: string, handlers: ApiHandlers = {}) {
   return calls;
 }
 
-test('진행 중인 AS가 먼저 보이고 상태, 담당, 검색어로 찾는다', async ({ page }) => {
+test('끝나지 않은 AS가 먼저 보이고 상태, 담당, 검색어로 찾는다', async ({ page }) => {
   const queries: URLSearchParams[] = [];
   await open(page, '/', {
     'GET /service-requests': (route: Route) => {
       queries.push(new URL(route.request().url()).searchParams);
       return listOf([
         { ...REQUEST, id: 'request-2', symptom: '줄이 생겨요', visitDueOn: '2026-12-21T00:00:00.000Z' },
-        REQUEST,
+        { ...REQUEST, status: 'IN_PROGRESS', startedAt: '2026-12-21T03:00:00.000Z' },
         {
           ...REQUEST,
           id: 'request-3',
@@ -131,10 +132,12 @@ test('진행 중인 AS가 먼저 보이고 상태, 담당, 검색어로 찾는�
   await page.getByRole('link', { name: 'AS', exact: true }).click();
   await expect(page.getByRole('row', { name: /줄이 생겨요/ })).toContainText('지남');
   await expect(page.getByRole('row', { name: /종이가 자꾸/ })).toContainText('오늘');
+  await expect(page.getByRole('row', { name: /종이가 자꾸/ })).toContainText('진행 중');
+  await expect(page.getByRole('row', { name: /줄이 생겨요/ }).getByText('접수', { exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /연결 안 됨/ })).toContainText('미정');
   // 끝난 접수는 예정일이 지났어도 표시하지 않는다
   await expect(page.getByRole('row', { name: /소음/ })).not.toContainText('지남');
-  expect(queries.at(-1)?.get('status')).toBe('OPEN');
+  expect(queries.at(-1)?.get('status')).toBe('UNFINISHED');
 
   await page.getByRole('combobox', { name: '담당 직원' }).selectOption('이직원');
   await expect.poll(() => queries.at(-1)?.get('assigneeMemberId')).toBe('member-1');
@@ -361,6 +364,23 @@ test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 �
   });
   await page.getByRole('button', { name: '2026-12-22 방문 기록 지우기' }).click();
   expect(message).toContain('쓴 소모품은 재고로 돌아와요');
+});
+
+test('접수한 AS를 직접 시작하면 진행 중이 된다', async ({ page }) => {
+  let current: typeof REQUEST = REQUEST;
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json(current)(route),
+    'POST /service-requests/request-1/start': (route: Route) => {
+      current = { ...REQUEST, status: 'IN_PROGRESS', startedAt: '2026-12-22T03:00:00.000Z' };
+      return json(current)(route);
+    },
+  });
+  await page.getByRole('button', { name: '진행 시작' }).click();
+  await expect(page.getByText('진행 중', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '진행 시작' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '수정' })).toBeVisible();
+  await expect(page.getByRole('form', { name: '방문 기록' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '완료' })).toBeVisible();
 });
 
 test('완료하면 고칠 수 없고, 다시 열면 고칠 수 있다', async ({ page }) => {

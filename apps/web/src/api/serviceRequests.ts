@@ -3,7 +3,7 @@
 import { PRODUCT_UNIT_LABEL, productLabel, type ProductUnit } from '@/api/products';
 import type { MoveItem } from '@/api/rentalContracts';
 
-export type ServiceRequestStatus = 'OPEN' | 'DONE' | 'CANCELED';
+export type ServiceRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'CANCELED';
 
 interface ServiceMember {
   id: string;
@@ -37,6 +37,9 @@ export interface ServiceRequestItem {
   visitDueOn: string | null;
   status: ServiceRequestStatus;
   createdAt: string;
+  // 진행 중이 된 때. 시작하지 않았으면 null
+  startedAt: string | null;
+  // 완료하거나 취소한 때. 끝나지 않았으면 null
   closedAt: string | null;
   partner: { id: string; name: string };
   assigneeMember: ServiceMember | null;
@@ -88,7 +91,8 @@ export interface ServiceRequestDetail extends ServiceRequestItem {
 export type ServiceRequestInput = Record<string, string | null>;
 
 export const SERVICE_REQUEST_STATUS_LABEL: Record<ServiceRequestStatus, string> = {
-  OPEN: '진행 중',
+  OPEN: '접수',
+  IN_PROGRESS: '진행 중',
   DONE: '완료',
   CANCELED: '취소',
 };

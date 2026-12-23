@@ -17,7 +17,7 @@ import InfoList from '@/components/ui/InfoList';
 import WorkRecordList from '@/components/ui/WorkRecordList';
 import useServiceRequest from '@/hooks/useServiceRequest';
 
-// AS 상세: 접수 내용과 방문 기록, 고장 난 장비의 교체·회수, 완료·취소·다시 열기
+// AS 상세: 접수 내용과 방문 기록, 고장 난 장비의 교체·회수, 진행 시작·완료·취소·다시 열기
 // 끝난 접수는 고칠 수 없어 입력 칸과 수정 버튼을 보여 주지 않는다
 function ServiceRequestDetailPage() {
   const { id = '' } = useParams();
@@ -34,7 +34,7 @@ function ServiceRequestDetailPage() {
   }
   if (!request) return <p className="text-sm text-slate-500">불러오는 중…</p>;
 
-  const isOpen = request.status === 'OPEN';
+  const isOpen = request.closedAt === null;
   const { rentalItem } = request;
 
   // 실패해도 다시 불러온다. 다른 직원이 먼저 끝냈을 수 있다
@@ -50,7 +50,7 @@ function ServiceRequestDetailPage() {
       reload();
     }
   };
-  const act = (action: 'complete' | 'cancel' | 'reopen') =>
+  const act = (action: 'start' | 'complete' | 'cancel' | 'reopen') =>
     void run(() => api.post(`/service-requests/${request.id}/${action}`));
 
   return (
@@ -71,6 +71,11 @@ function ServiceRequestDetailPage() {
                 <Button variant="outline" disabled={submitting} onClick={() => act('cancel')}>
                   접수 취소
                 </Button>
+                {request.status === 'OPEN' && (
+                  <Button variant="outline" disabled={submitting} onClick={() => act('start')}>
+                    진행 시작
+                  </Button>
+                )}
                 <Button disabled={submitting} onClick={() => act('complete')}>
                   완료
                 </Button>
@@ -112,6 +117,9 @@ function ServiceRequestDetailPage() {
               ['담당 직원', request.assigneeMember?.user.name ?? '미정'],
               ['방문 예정일', <DueDate key="due" date={dateOnly(request.visitDueOn)} active={isOpen} />],
               ['접수', `${new Date(request.createdAt).toLocaleString('ko-KR')} · ${request.actorMember.user.name}`],
+              ...(request.startedAt
+                ? [['진행 시작', new Date(request.startedAt).toLocaleString('ko-KR')] as [string, string]]
+                : []),
               ...(request.closedAt
                 ? [
                     [
