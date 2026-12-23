@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { StockItem, StockList, StockMovementList } from '../interfaces/stock.interface.js';
+import type { StockChange, StockItem, StockList, StockMovementList } from '../interfaces/stock.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AdjustStockDto } from './dto/adjust-stock.dto.js';
 import { ListMovementsDto } from './dto/list-movements.dto.js';
@@ -67,38 +67,15 @@ export class StocksService {
     return { product: rest, quantity: inventoryStock?.quantity ?? 0 };
   }
 
-  // 재고 행을 잠그고 바꿔서, 동시에 조정해도 수량과 이력 합계가 어긋나지 않는다
   async adjust(member: AuthMember, productId: string, dto: AdjustStockDto): Promise<StockItem> {
     const { companyId } = member;
     await this.get(companyId, productId);
     if (dto.reason === 'DISPOSAL' && dto.quantityDelta > 0) {
       throw new BadRequestException('폐기는 수량을 줄이기만 합니다');
     }
-    await this.prisma.$transaction(async (tx) => {
-      // 첫 입출고면 0개 행을 만든 뒤 잠근다
-      // 충돌 대상을 정하지 않는다: 이 행에는 PK 말고 (product_id, company_id) 유니크도 있어서
-      // ON CONFLICT (product_id)로 두면 동시 INSERT가 그쪽에서 부딪혀 23505로 실패한다
-      await tx.$executeRaw`
-        INSERT INTO inventory_stocks (product_id, company_id, quantity, updated_at)
-        VALUES (${productId}::uuid, ${companyId}::uuid, 0, now())
-        ON CONFLICT DO NOTHING`;
-      const [row] = await tx.$queryRaw<{ quantity: number }[]>`
-        SELECT quantity FROM inventory_stocks WHERE product_id = ${productId}::uuid FOR UPDATE`;
-      const quantity = (row?.quantity ?? 0) + dto.quantityDelta;
-      if (quantity < 0) throw new BadRequestException(`재고가 부족합니다 (지금 ${row?.quantity ?? 0}개)`);
-      await tx.inventoryStock.update({ where: { productId }, data: { quantity } });
-      await tx.stockMovement.create({
-        data: {
-          companyId,
-          productId,
-          quantityDelta: dto.quantityDelta,
-          reason: dto.reason,
-          sourceType: 'MANUAL',
-          memo: dto.memo || null,
-          actorMemberId: member.memberId,
-        },
-      });
-    });
+    await this.prisma.$transaction((tx) =>
+      this.change(tx, member, { ...dto, productId, sourceType: 'MANUAL', memo: dto.memo || null }),
+    );
     return this.get(companyId, productId);
   }
 
@@ -117,5 +94,27 @@ export class StocksService {
       this.prisma.stockMovement.count({ where }),
     ]);
     return { items, total, page: query.page, size: query.size };
+  }
+
+  // 재고 행을 잠그고 바꿔서, 동시에 바꿔도 수량과 이력 합계가 어긋나지 않는다
+  async change(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    { productId, ...movement }: StockChange,
+  ): Promise<void> {
+    const { companyId, memberId: actorMemberId } = member;
+    // 첫 입출고면 0개 행을 만든 뒤 잠근다
+    // 충돌 대상을 정하지 않는다: 이 행에는 PK 말고 (product_id, company_id) 유니크도 있어서
+    // ON CONFLICT (product_id)로 두면 동시 INSERT가 그쪽에서 부딪혀 23505로 실패한다
+    await tx.$executeRaw`
+      INSERT INTO inventory_stocks (product_id, company_id, quantity, updated_at)
+      VALUES (${productId}::uuid, ${companyId}::uuid, 0, now())
+      ON CONFLICT DO NOTHING`;
+    const [row] = await tx.$queryRaw<{ quantity: number }[]>`
+      SELECT quantity FROM inventory_stocks WHERE product_id = ${productId}::uuid FOR UPDATE`;
+    const quantity = (row?.quantity ?? 0) + movement.quantityDelta;
+    if (quantity < 0) throw new BadRequestException(`재고가 부족합니다 (지금 ${row?.quantity ?? 0}개)`);
+    await tx.inventoryStock.update({ where: { productId }, data: { quantity } });
+    await tx.stockMovement.create({ data: { ...movement, companyId, productId, actorMemberId } });
   }
 }
