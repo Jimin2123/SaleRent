@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -59,6 +60,13 @@ export class CreateProductDto {
   @IsInt()
   @Min(0)
   defaultSalePrice?: number | null;
+
+  // 마지막으로 산 단가. 부가세를 뺀 원 단위. 입고하거나 장비를 등록할 때 단가를 적으면 바뀐다
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2_147_483_647)
+  lastPurchasePrice?: number | null;
 
   @IsOptional()
   @IsString()

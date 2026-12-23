@@ -68,18 +68,25 @@ export class StocksService {
     return { product: rest, quantity: inventoryStock?.quantity ?? 0 };
   }
 
-  async receive(member: AuthMember, productId: string, { quantity, memo }: ReceiveStockDto): Promise<StockItem> {
+  async receive(
+    member: AuthMember,
+    productId: string,
+    { quantity, unitPrice, memo }: ReceiveStockDto,
+  ): Promise<StockItem> {
     const { companyId } = member;
     await this.get(companyId, productId);
-    await this.prisma.$transaction((tx) =>
-      this.change(tx, member, {
+    await this.prisma.$transaction(async (tx) => {
+      await this.change(tx, member, {
         productId,
         quantityDelta: quantity,
         reason: 'PURCHASE',
         sourceType: 'MANUAL',
         memo: memo || null,
-      }),
-    );
+      });
+      if (unitPrice != null) {
+        await tx.product.update({ where: { id: productId }, data: { lastPurchasePrice: unitPrice } });
+      }
+    });
     return this.get(companyId, productId);
   }
 

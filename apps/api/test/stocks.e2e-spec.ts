@@ -70,6 +70,22 @@ describe('재고 (e2e)', () => {
     });
   });
 
+  it('입고하면서 단가를 적으면 품목의 최종매입단가가 바뀌고, 안 적으면 그대로다', async () => {
+    const { token, companyId, tonerId } = await setup();
+    const lastPrice = async () =>
+      (await t.prisma.product.findUniqueOrThrow({ where: { id: tonerId } })).lastPurchasePrice;
+    await receive(token, companyId, tonerId, { quantity: 5 }).expect(201);
+    expect(await lastPrice()).toBeNull();
+    await receive(token, companyId, tonerId, { quantity: 5, unitPrice: 30_000 }).expect(201);
+    expect(await lastPrice()).toBe(30_000);
+    await receive(token, companyId, tonerId, { quantity: 5 }).expect(201);
+    expect(await lastPrice()).toBe(30_000);
+    await receive(token, companyId, tonerId, { quantity: 1, unitPrice: -1 }).expect(400);
+    const other = await t.newCompany();
+    await receive(other.token, other.companyId, tonerId, { quantity: 1, unitPrice: 1 }).expect(404);
+    expect(await lastPrice()).toBe(30_000);
+  });
+
   it('기초 입력·조정·폐기로 수량이 바뀌고 이력이 최신순으로 쌓인다', async () => {
     const { token, companyId, tonerId, memberId } = await setup();
     const first = await adjust(token, companyId, tonerId, {
