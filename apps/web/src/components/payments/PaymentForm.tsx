@@ -1,21 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 
-import type { BankAccount } from '@/api/bankAccounts';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/api/partners';
 import { fillInOrder, readAllocations, type AllocationValues, type ReceivableDetail } from '@/api/payments';
 import { parseAmount, today } from '@/api/rentalContracts';
 import AmountField from '@/components/form/AmountField';
 import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
 import AllocationFields from '@/components/payments/AllocationFields';
+import PaymentMethodFields from '@/components/payments/PaymentMethodFields';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import TextButton from '@/components/ui/TextButton';
-import useFetch from '@/hooks/useFetch';
+import usePaymentMethod from '@/hooks/usePaymentMethod';
 import { formatWon } from '@/utils/format';
 
 interface PaymentFormProps {
@@ -30,20 +29,14 @@ interface PaymentFormProps {
 function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps) {
   const { partner, invoices } = receivable;
   const navigate = useNavigate();
-  const { data: accounts } = useFetch<BankAccount[]>('/company/bank-accounts', {}, '');
   const [amountText, setAmountText] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('BANK_TRANSFER');
-  // 고르기 전에는 기본 계좌. 현금은 계좌로 들어오지 않아 비워 둔다
-  const [pickedAccount, setPickedAccount] = useState<string>();
+  const payment = usePaymentMethod();
   // 직접 고친 금액. null이면 오래된 순으로 채운 값을 쓴다
   const [edited, setEdited] = useState<AllocationValues | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const activeAccounts = accounts?.filter((account) => account.isActive) ?? [];
-  const primaryId = activeAccounts.find((account) => account.isPrimary)?.id ?? '';
-  const bankAccountId = pickedAccount ?? (method === 'CASH' ? '' : primaryId);
   const amount = parseAmount(amountText) || 0;
   const values = edited ?? fillInOrder(amount, invoices);
   const result = readAllocations(amount, invoices, values);
@@ -68,8 +61,8 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
         partnerId: partner.id,
         receivedOn,
         amount,
-        method,
-        bankAccountId: bankAccountId || null,
+        method: payment.method,
+        bankAccountId: payment.bankAccountId || null,
         memo: String(form.get('memo') ?? '').trim() || null,
         allocations: result.allocations,
       });
@@ -117,37 +110,7 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
               error={errors.amount}
               placeholder="110,000"
             />
-            <label className="block space-y-2">
-              <span className="block text-sm leading-none font-medium text-slate-950">결제 수단</span>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
-              >
-                {Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-2">
-              <span className="block text-sm leading-none font-medium text-slate-950">받은 계좌</span>
-              <select
-                value={bankAccountId}
-                onChange={(e) => setPickedAccount(e.target.value)}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
-              >
-                <option value="">선택 안 함</option>
-                {activeAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {[account.bankName, account.accountNumber, account.alias && `(${account.alias})`]
-                      .filter(Boolean)
-                      .join(' ')}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <PaymentMethodFields payment={payment} />
           </div>
           <TextField label="메모" name="memo" maxLength={255} placeholder="선택, 예: 대표 개인 이름으로 입금" />
         </FormSection>
