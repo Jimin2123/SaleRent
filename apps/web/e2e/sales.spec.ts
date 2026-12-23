@@ -2,6 +2,25 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
+const TONER = {
+  id: 'product-1',
+  name: '토너 A',
+  spec: '검정',
+  unit: 'BOX',
+  defaultSalePrice: 30000,
+  asset: null,
+  stock: 5,
+};
+const PRINTER = {
+  id: 'asset-1',
+  name: '복합기 X',
+  spec: null,
+  unit: 'DEVICE',
+  defaultSalePrice: null,
+  asset: { assetNo: 'AS-000001', serialNo: 'SN-1' },
+  stock: null,
+};
+
 const SALE = {
   id: 'sale-1',
   saleNo: 'SL-000001',
@@ -50,10 +69,25 @@ async function open(page: Page, path: string, handlers: ApiHandlers = {}) {
   await page.clock.setFixedTime('2026-12-22T03:00:00Z');
   await mockApi(page, {
     'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
+    'GET /company/billing-settings': json({
+      prorationMethod: 'DAILY',
+      paymentDueMonth: 'NEXT_MONTH',
+      saleVatIncluded: false,
+    }),
+    'GET /company/bank-accounts': json([
+      { id: 'account-1', bankName: '국민은행', accountNumber: '123-45', alias: null, isPrimary: true, isActive: true },
+    ]),
+    'GET /partners': listOf([{ id: 'partner-1', name: '서윤치과' }]),
+    'GET /sales/sellables': listOf([TONER, PRINTER]),
     'GET /sales/sale-1': json(DETAIL),
     ...handlers,
   });
   await page.goto(path);
+}
+
+async function pick(page: Page, label: string, name: RegExp | string) {
+  await page.getByLabel(label).press('Enter');
+  await page.getByRole('button', { name }).click();
 }
 
 test('판매 목록을 상태와 검색어로 찾고 상세로 간다', async ({ page }) => {
@@ -89,6 +123,104 @@ test('판매 목록을 상태와 검색어로 찾고 상세로 간다', async ({
   await expect.poll(() => queries.at(-1)?.get('q')).toBe('토너');
   await page.getByRole('link', { name: 'SL-000001' }).click();
   await expect(page).toHaveURL('/sales/sale-1');
+});
+
+test('소모품과 장비를 담아 판매하고, 부가세를 더한 금액을 미리 본다', async ({ page }) => {
+  let body: unknown;
+  await open(page, '/sales/new', {
+    'POST /sales': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json(DETAIL, 201)(route);
+    },
+  });
+  await pick(page, '거래처', '서윤치과');
+  await pick(page, '품목·장비 추가', /토너 A/);
+  await pick(page, '품목·장비 추가', /AS-000001/);
+  const toner = page.getByRole('group', { name: '토너 A' });
+  const printer = page.getByRole('group', { name: 'AS-000001' });
+  await expect(toner.getByLabel('단가 (원)')).toHaveValue('30,000');
+  await expect(printer).toContainText('1대');
+  await toner.getByLabel(/수량/).fill('2');
+  await printer.getByLabel('단가 (원)').fill('500000');
+  await expect(page.getByRole('status')).toHaveText('공급가액 560,000원 + 부가세 56,000원 = 합계 616,000원');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(page).toHaveURL('/sales/sale-1');
+  expect(body).toEqual({
+    partnerId: 'partner-1',
+    soldOn: '2026-12-22',
+    shipLater: false,
+    memo: null,
+    items: [
+      { productId: 'product-1', quantity: 2, unitPrice: 30000 },
+      { assetId: 'asset-1', quantity: 1, unitPrice: 500000 },
+    ],
+  });
+});
+
+test('빠진 칸과 모자란 재고를 알려 주고, 나중에 출고하면 재고보다 많이 팔 수 있다', async ({ page }) => {
+  const bodies: unknown[] = [];
+  await open(page, '/sales/new', {
+    'POST /sales': (route: Route) => {
+      bodies.push(route.request().postDataJSON());
+      return json({ message: '판매할 수 없는 품목입니다' }, 409)(route);
+    },
+  });
+  const save = page.getByRole('button', { name: '저장' });
+  await save.click();
+  await expect(page.getByText('거래처를 고르세요')).toBeVisible();
+  await expect(page.getByText('품목이나 장비를 하나 이상 담으세요')).toBeVisible();
+
+  await pick(page, '거래처', '서윤치과');
+  await pick(page, '품목·장비 추가', /토너 A/);
+  await page.getByLabel(/수량/).fill('6');
+  await page.getByLabel('단가 (원)').fill('');
+  await save.click();
+  await expect(page.getByText('재고가 5박스뿐이에요')).toBeVisible();
+  await expect(page.getByText('단가를 입력하세요. 무상이면 0')).toBeVisible();
+  expect(bodies).toEqual([]);
+
+  await page.getByLabel('단가 (원)').fill('0');
+  await page.getByText('나중에 출고할게요').click();
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveText('판매할 수 없는 품목입니다');
+  expect(bodies).toMatchObject([{ shipLater: true, items: [{ quantity: 6, unitPrice: 0 }] }]);
+});
+
+test('바로 받은 돈은 결제 수단과 계좌를 함께 저장한다', async ({ page }) => {
+  let body: unknown;
+  await open(page, '/sales/new', {
+    'POST /sales': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json(DETAIL, 201)(route);
+    },
+  });
+  await pick(page, '거래처', '서윤치과');
+  await pick(page, '품목·장비 추가', /토너 A/);
+  await page.getByText('돈을 바로 받았어요').click();
+  await expect(page.getByLabel('받은 계좌')).toHaveValue('account-1');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(page).toHaveURL('/sales/sale-1');
+  expect(body).toMatchObject({ partnerId: 'partner-1', paymentMethod: 'BANK_TRANSFER', bankAccountId: 'account-1' });
+});
+
+test('거래처 없이 팔면 돈을 바로 받은 것으로 저장한다', async ({ page }) => {
+  let body: Record<string, unknown> = {};
+  await open(page, '/sales/new', {
+    'POST /sales': (route: Route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>;
+      return json(DETAIL, 201)(route);
+    },
+  });
+  await page.getByRole('button', { name: '거래처 없이 팔기' }).click();
+  await expect(page.getByRole('checkbox', { name: '돈을 바로 받았어요' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '돈을 바로 받았어요' })).toBeDisabled();
+  await expect(page.getByLabel('받은 계좌')).toHaveCount(0);
+  await page.getByLabel('결제 수단').selectOption('현금');
+  await pick(page, '품목·장비 추가', /토너 A/);
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(page).toHaveURL('/sales/sale-1');
+  expect(body).toMatchObject({ partnerId: null, paymentMethod: 'CASH' });
+  expect(body).not.toHaveProperty('bankAccountId');
 });
 
 test('출고 전인 판매를 출고 처리한다', async ({ page }) => {

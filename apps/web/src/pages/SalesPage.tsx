@@ -5,6 +5,7 @@ import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
 import SalesTable from '@/components/sales/SalesTable';
 import Button from '@/components/ui/Button';
+import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import Pagination from '@/components/ui/Pagination';
 import useFetch from '@/hooks/useFetch';
@@ -27,7 +28,11 @@ function SalesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="판매" description="등록하면 재고와 장비 상태, 받을 돈이 함께 바뀌어요" />
+      <PageHeader
+        title="판매"
+        description="등록하면 재고와 장비 상태, 받을 돈이 함께 바뀌어요"
+        actions={<ButtonLink to="/sales/new">+ 판매 등록</ButtonLink>}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <select
