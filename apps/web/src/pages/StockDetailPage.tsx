@@ -6,7 +6,7 @@ import { apiErrorMessage } from '@/api/error';
 import { categoryPath, PRODUCT_UNIT_LABEL } from '@/api/products';
 import { MOVEMENT_REASON_LABEL, signed, type StockItem, type StockMovementList } from '@/api/stocks';
 import PageHeader from '@/components/layout/PageHeader';
-import StockAdjustForm from '@/components/stocks/StockAdjustForm';
+import StockChangeForm, { type StockChangeMode } from '@/components/stocks/StockChangeForm';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -14,7 +14,7 @@ import EmptyRow from '@/components/ui/EmptyRow';
 import Pagination from '@/components/ui/Pagination';
 import useCurrentMember from '@/hooks/useCurrentMember';
 
-// 품목별 재고: 지금 수량, 조정·폐기(매니저 이상, API도 막는다), 입출고 이력
+// 품목별 재고: 지금 수량, 입고(누구나), 조정·폐기(매니저 이상, API도 막는다), 입출고 이력
 function StockDetailPage() {
   const { productId } = useParams();
   const { isManager } = useCurrentMember();
@@ -23,8 +23,8 @@ function StockDetailPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  // 열린 입력 줄 (조정 또는 폐기)
-  const [mode, setMode] = useState<'ADJUSTMENT' | 'DISPOSAL' | null>(null);
+  // 열린 입력 줄
+  const [mode, setMode] = useState<StockChangeMode | null>(null);
 
   useEffect(() => {
     if (!productId) return;
@@ -64,6 +64,7 @@ function StockDetailPage() {
         description={[product.spec, categoryPath(product.category)].filter(Boolean).join(' · ')}
         actions={
           <>
+            <Button onClick={() => setMode('PURCHASE')}>입고</Button>
             {isManager && (
               <>
                 <Button variant="outline" onClick={() => setMode('ADJUSTMENT')}>
@@ -90,10 +91,10 @@ function StockDetailPage() {
       </Card>
 
       {mode && (
-        <StockAdjustForm
+        <StockChangeForm
           key={mode}
           productId={product.id}
-          reason={mode}
+          mode={mode}
           current={stock.quantity}
           unit={PRODUCT_UNIT_LABEL[product.unit]}
           onCancel={() => setMode(null)}
@@ -119,7 +120,7 @@ function StockDetailPage() {
             </thead>
             <tbody>
               {movements.items.length === 0 ? (
-                <EmptyRow colSpan={5} text="입출고 이력이 없습니다. 조정으로 기초 재고를 넣어 보세요" />
+                <EmptyRow colSpan={5} text="입출고 이력이 없습니다. 입고로 지금 있는 수량을 넣어 보세요" />
               ) : (
                 movements.items.map((m) => (
                   <tr key={m.id} className="border-b border-slate-100 text-slate-950 last:border-0">
