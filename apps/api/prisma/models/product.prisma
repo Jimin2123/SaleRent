@@ -12,11 +12,13 @@ model Product {
   isRentable Boolean     @default(false) @map("is_rentable")
   isSellable Boolean     @default(false) @map("is_sellable")
 
-  defaultSalePrice Int?          @map("default_sale_price") // 원 단위 정수
-  status           ProductStatus @default(ACTIVE)
-  memo             String?
-  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  defaultSalePrice  Int?          @map("default_sale_price") // 원 단위 정수
+  // 마지막으로 산 단가. 부가세를 뺀 원 단위 정수, 0 이상 (raw SQL CHECK). 모르면 null
+  lastPurchasePrice Int?          @map("last_purchase_price")
+  status            ProductStatus @default(ACTIVE)
+  memo              String?
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   companyId  String          @map("company_id") @db.Uuid
   company    Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
