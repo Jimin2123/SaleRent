@@ -104,7 +104,7 @@ test('갈 곳을 날짜 순으로 보고 담당 직원과 거래처로 찾는다
       return listOf([DUE, TODAY_DUE, LATER_DUE])(route);
     },
   });
-  await page.getByRole('link', { name: '정기점검' }).click();
+  await page.getByRole('link', { name: '정기점검', exact: true }).click();
   const row = page.getByRole('row', { name: /서윤치과/ });
   for (const text of ['2026-12-21', '지남', 'RC-000001', '2대', '이직원', '분기 21일', '2026-09-21']) {
     await expect(row).toContainText(text);
