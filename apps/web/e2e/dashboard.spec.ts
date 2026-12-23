@@ -1,0 +1,98 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
+
+// 달마다 다르게 답한다. 정하지 않은 달은 할 일이 없는 달
+const byMonth =
+  (empty: object, months: Record<string, object>) =>
+  (route: Route): Promise<void> | void =>
+    json(months[new URL(route.request().url()).searchParams.get('month') ?? ''] ?? empty)(route);
+const readings = (months: Record<string, object>) => byMonth({ items: [], targetCount: 0, readCount: 0 }, months);
+const invoices = (months: Record<string, object>) => byMonth({ items: [], partnerCount: 0, confirmedCount: 0 }, months);
+
+// 오늘을 2026-12-22로 맞추고 연다. 기본은 할 일이 없는 회사
+async function open(page: Page, handlers: ApiHandlers = {}) {
+  await page.clock.setFixedTime(new Date('2026-12-22T03:00:00Z'));
+  await mockApi(page, {
+    'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
+    'GET /meter-readings': readings({}),
+    'GET /rental-invoices': invoices({}),
+    'GET /receivables': json({ items: [], unpaidAmount: 0, overdueAmount: 0 }),
+    ...handlers,
+  });
+  await page.goto('/');
+}
+
+test('이번 달에 남은 일을 보고, 누르면 남은 것만 거른 목록으로 간다', async ({ page }) => {
+  await open(page, {
+    'GET /meter-readings': readings({ '2026-12': { items: [], total: 0, targetCount: 10, readCount: 7 } }),
+    'GET /rental-invoices': invoices({ '2026-12': { items: [], partnerCount: 8, confirmedCount: 4 } }),
+    'GET /receivables': json({ items: [], unpaidAmount: 450000, overdueAmount: 120000 }),
+  });
+  const reading = page.getByRole('link', { name: /3대 남음/ });
+  await expect(reading).toContainText('10대 중 7대 검침');
+  const invoice = page.getByRole('link', { name: /4곳 남음/ });
+  await expect(invoice).toContainText('8곳 중 4곳 확정');
+  await expect(invoice).toHaveAttribute('href', '/rental-invoices?status=DRAFT');
+  const receivable = page.getByRole('link', { name: /450,000원/ });
+  await expect(receivable).toContainText('120,000원은 기한이 지났어요');
+  await expect(receivable).toHaveAttribute('href', '/payments?status=OVERDUE');
+  await expect(page.getByText('끝내지 못한 일이 있어요')).toHaveCount(0);
+
+  await reading.click();
+  await expect(page).toHaveURL('/meter-readings?status=UNREAD');
+});
+
+test('지난달에 남은 검침과 청구서를 알려 준다', async ({ page }) => {
+  await open(page, {
+    'GET /meter-readings': readings({ '2026-11': { items: [], targetCount: 5, readCount: 3 } }),
+    'GET /rental-invoices': invoices({ '2026-11': { items: [], partnerCount: 4, confirmedCount: 1 } }),
+  });
+  const notice = page.getByRole('status');
+  await expect(notice).toContainText('2026년 11월에 끝내지 못한 일이 있어요');
+  await expect(notice.getByRole('link', { name: '검침 2대' })).toHaveAttribute(
+    'href',
+    '/meter-readings?month=2026-11&status=UNREAD',
+  );
+  await expect(notice.getByRole('link', { name: '청구서 3곳' })).toHaveAttribute(
+    'href',
+    '/rental-invoices?month=2026-11&status=DRAFT',
+  );
+});
+
+test('할 일이 없으면 없다고, 다 했으면 끝났다고 보여 준다', async ({ page }) => {
+  await open(page, {
+    'GET /meter-readings': readings({ '2026-12': { items: [], targetCount: 10, readCount: 10 } }),
+  });
+  for (const text of [
+    '10대를 모두 검침했어요',
+    '이번 달에 청구할 거래처가 없어요',
+    '확정한 청구서의 돈을 모두 받았어요',
+  ]) {
+    await expect(page.getByText(text)).toBeVisible();
+  }
+});
+
+test('한 곳을 불러오지 못해도 나머지는 보인다', async ({ page }) => {
+  await open(page, { 'GET /receivables': json({}, 500) });
+  await expect(page.getByRole('alert')).toHaveText('받을 돈을 불러오지 못했습니다');
+  await expect(page.getByText('이번 달에 검침할 장비가 없어요')).toBeVisible();
+});
+
+test('회사를 바꾸면 그 회사의 할 일로 바뀐다', async ({ page }) => {
+  await open(page, {
+    'GET /auth/me': json({
+      ...ME,
+      memberships: [ME.memberships[0], { company: { id: 'company-2', name: '한빛렌탈' }, role: 'STAFF' }],
+    }),
+    'GET /receivables': (route: Route) => {
+      const unpaidAmount = route.request().headers()['x-company-id'] === 'company-2' ? 20000 : 10000;
+      return json({ items: [], unpaidAmount, overdueAmount: 0 })(route);
+    },
+  });
+  await expect(page.getByText('10,000원')).toBeVisible();
+  await page.getByRole('button', { name: new RegExp(ME.name) }).click();
+  await page.getByRole('menuitemradio', { name: /한빛렌탈/ }).click();
+  await expect(page.getByText('20,000원')).toBeVisible();
+  await expect(page.getByText('10,000원')).toHaveCount(0);
+});
