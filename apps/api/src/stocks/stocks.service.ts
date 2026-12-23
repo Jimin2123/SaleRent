@@ -2,7 +2,13 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { StockChange, StockItem, StockList, StockMovementList } from '../interfaces/stock.interface.js';
+import type {
+  StockChange,
+  StockItem,
+  StockList,
+  StockMovementList,
+  StockUseSource,
+} from '../interfaces/stock.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AdjustStockDto } from './dto/adjust-stock.dto.js';
 import { ListMovementsDto } from './dto/list-movements.dto.js';
@@ -118,6 +124,51 @@ export class StocksService {
       this.prisma.stockMovement.count({ where }),
     ]);
     return { items, total, page: query.page, size: query.size };
+  }
+
+  // 방문해서 쓴 소모품을 재고에서 뺀다. 재고를 늘 같은 순서로 잠그도록 id 순으로 처리하고, 쓴 품목을 돌려준다
+  async use(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    parts: { productId: string; quantity: number }[],
+    source: StockUseSource & { memo: string },
+  ) {
+    const quantities = new Map(parts.map((part) => [part.productId, part.quantity]));
+    const products = await tx.product.findMany({
+      where: {
+        id: { in: [...quantities.keys()] },
+        companyId: member.companyId,
+        trackingType: 'QUANTITY',
+        status: 'ACTIVE',
+      },
+      select: { id: true, name: true, defaultSalePrice: true },
+      orderBy: { id: 'asc' },
+    });
+    if (products.length !== parts.length) {
+      throw new BadRequestException('수량으로 관리하고 단종하지 않은 품목만 쓸 수 있습니다');
+    }
+    for (const { id: productId, name } of products) {
+      const quantityDelta = -quantities.get(productId)!;
+      await this.change(tx, member, { ...source, productId, quantityDelta, reason: 'SERVICE_USE' }, `${name}: `);
+    }
+    return products;
+  }
+
+  // 지운 기록에서 쓴 소모품을 재고로 되돌린다
+  async restore(tx: Prisma.TransactionClient, member: AuthMember, source: StockUseSource): Promise<void> {
+    const used = await tx.stockMovement.findMany({
+      where: { companyId: member.companyId, ...source },
+      orderBy: { productId: 'asc' },
+    });
+    for (const { productId, quantityDelta, memo } of used) {
+      await this.change(tx, member, {
+        ...source,
+        productId,
+        quantityDelta: -quantityDelta,
+        reason: 'SERVICE_USE_CANCEL',
+        memo,
+      });
+    }
   }
 
   // 재고 행을 잠그고 바꿔서, 동시에 바꿔도 수량과 이력 합계가 어긋나지 않는다

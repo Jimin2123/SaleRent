@@ -296,20 +296,7 @@ export class ServiceRequestsService {
       await tx.serviceVisitPart.deleteMany({ where: { visitId, visit: { requestId: id } } });
       const { count } = await tx.serviceVisit.deleteMany({ where: { id: visitId, requestId: id } });
       if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
-      const used = await tx.stockMovement.findMany({
-        where: { companyId, sourceType: 'SERVICE_VISIT', sourceId: visitId },
-        orderBy: { productId: 'asc' },
-      });
-      for (const { productId, quantityDelta, memo } of used) {
-        await this.stocks.change(tx, member, {
-          productId,
-          quantityDelta: -quantityDelta,
-          reason: 'SERVICE_USE_CANCEL',
-          sourceType: 'SERVICE_VISIT',
-          sourceId: visitId,
-          memo,
-        });
-      }
+      await this.stocks.restore(tx, member, { sourceType: 'SERVICE_VISIT', sourceId: visitId });
       await this.recalculate(tx, request);
     });
     return this.get(companyId, id);
@@ -395,40 +382,14 @@ export class ServiceRequestsService {
     parts: ServicePartDto[],
   ) {
     const partOf = new Map(parts.map((part) => [part.productId, part]));
-    // 재고를 늘 같은 순서로 잠그도록 id 순으로 처리한다
-    const products = await tx.product.findMany({
-      where: {
-        id: { in: [...partOf.keys()] },
-        companyId: member.companyId,
-        trackingType: 'QUANTITY',
-        status: 'ACTIVE',
-      },
-      select: { id: true, name: true, defaultSalePrice: true },
-      orderBy: { id: 'asc' },
-    });
-    if (products.length !== parts.length) {
-      throw new BadRequestException('수량으로 관리하고 단종하지 않은 품목만 쓸 수 있습니다');
-    }
     const partner = await tx.partner.findUniqueOrThrow({ where: { id: partnerId }, select: { name: true } });
-    for (const { id: productId, name, defaultSalePrice } of products) {
+    const source = { sourceType: 'SERVICE_VISIT', sourceId: visitId, memo: `AS ${partner.name}` } as const;
+    for (const { id: productId, defaultSalePrice } of await this.stocks.use(tx, member, parts, source)) {
       const { quantity, unitPrice = rentalItemId ? 0 : (defaultSalePrice ?? 0) } = partOf.get(productId)!;
       const amount = this.partAmount(quantity, unitPrice);
       await tx.serviceVisitPart.create({
         data: { quantity, unitPrice, amount, productId, visitId, companyId: member.companyId },
       });
-      await this.stocks.change(
-        tx,
-        member,
-        {
-          productId,
-          quantityDelta: -quantity,
-          reason: 'SERVICE_USE',
-          sourceType: 'SERVICE_VISIT',
-          sourceId: visitId,
-          memo: `AS ${partner.name}`,
-        },
-        `${name}: `,
-      );
     }
   }
 
