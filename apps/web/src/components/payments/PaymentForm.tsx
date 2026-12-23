@@ -3,7 +3,13 @@ import { useNavigate } from 'react-router';
 
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { fillInOrder, readAllocations, type AllocationValues, type ReceivableDetail } from '@/api/payments';
+import {
+  fillInOrder,
+  readAllocations,
+  unpaidDocuments,
+  type AllocationValues,
+  type ReceivableDetail,
+} from '@/api/payments';
 import { parseAmount, today } from '@/api/rentalContracts';
 import AmountField from '@/components/form/AmountField';
 import FormSection from '@/components/form/FormSection';
@@ -21,25 +27,26 @@ interface PaymentFormProps {
   receivable: ReceivableDetail;
   // 다른 거래처를 고른다
   onChangePartner: () => void;
-  // 그사이 청구서의 남은 금액이 바뀌었으면 다시 불러온다
+  // 그사이 남은 금액이 바뀌었으면 다시 불러온다
   onStale: () => void;
 }
 
-// 거래처 한 곳의 입금 기록. 금액을 넣으면 오래된 청구서부터 채워 보여 주고, 칸을 고치면 그때부터 고친 값을 쓴다
+// 거래처 한 곳의 입금 기록. 금액을 넣으면 결제 기한이 빠른 것부터 채워 보여 주고, 칸을 고치면 그때부터 고친 값을 쓴다
 function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps) {
-  const { partner, invoices } = receivable;
+  const { partner } = receivable;
+  const documents = unpaidDocuments(receivable);
   const navigate = useNavigate();
   const [amountText, setAmountText] = useState('');
   const payment = usePaymentMethod();
-  // 직접 고친 금액. null이면 오래된 순으로 채운 값을 쓴다
+  // 직접 고친 금액. null이면 기한이 빠른 순으로 채운 값을 쓴다
   const [edited, setEdited] = useState<AllocationValues | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const amount = parseAmount(amountText) || 0;
-  const values = edited ?? fillInOrder(amount, invoices);
-  const result = readAllocations(amount, invoices, values);
+  const values = edited ?? fillInOrder(amount, documents);
+  const result = readAllocations(amount, documents, values);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -116,19 +123,17 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
         </FormSection>
 
         <FormSection
-          title="쓸 청구서"
-          description="오래된 청구서부터 채워요. 거래처가 다른 달을 냈다고 하면 금액을 바꾸세요"
+          title="쓸 곳"
+          description="결제 기한이 빠른 청구서와 판매부터 채워요. 거래처가 다른 것을 냈다고 하면 금액을 바꾸세요"
         >
-          {invoices.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              받을 청구서가 없어요. 받은 돈은 거래처에 남겨 두고 나중에 쓸 수 있어요
-            </p>
+          {documents.length === 0 ? (
+            <p className="text-sm text-slate-500">받을 돈이 없어요. 받은 돈은 거래처에 남겨 두고 나중에 쓸 수 있어요</p>
           ) : (
             <>
-              <AllocationFields invoices={invoices} values={values} result={result} onChange={setEdited} />
+              <AllocationFields documents={documents} values={values} result={result} onChange={setEdited} />
               {edited && (
                 <div className="text-right">
-                  <TextButton onClick={() => setEdited(null)}>오래된 순으로 다시 채우기</TextButton>
+                  <TextButton onClick={() => setEdited(null)}>기한이 빠른 순으로 다시 채우기</TextButton>
                 </div>
               )}
             </>

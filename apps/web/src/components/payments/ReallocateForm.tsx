@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import {
-  allocatableInvoices,
+  allocatableDocuments,
+  allocatedDocument,
   readAllocations,
   type AllocationValues,
   type Payment,
@@ -20,20 +21,25 @@ interface ReallocateFormProps {
   onCancel: () => void;
 }
 
-// 이미 기록한 입금을 쓸 청구서 바꾸기. 남은 돈을 다음 청구서에 쓸 때도 이것으로 한다
+// 이미 기록한 입금을 쓸 곳 바꾸기. 남은 돈을 나중에 쓸 때도 이것으로 한다
 function ReallocateForm({ payment, onDone, onCancel }: ReallocateFormProps) {
   const { data, error, reload } = useFetch<ReceivableDetail>(
     `/receivables/${payment.partner.id}`,
     {},
-    '거래처의 청구서를 불러오지 못했습니다',
+    '거래처의 받을 돈을 불러오지 못했습니다',
   );
   const [values, setValues] = useState<AllocationValues>(() =>
-    Object.fromEntries(payment.allocations.map(({ invoiceId, amount }) => [invoiceId, amount.toLocaleString('ko-KR')])),
+    Object.fromEntries(
+      payment.allocations.map((allocation) => [
+        allocatedDocument(allocation).id,
+        allocation.amount.toLocaleString('ko-KR'),
+      ]),
+    ),
   );
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const invoices = data ? allocatableInvoices(payment, data) : [];
-  const result = readAllocations(payment.amount, invoices, values);
+  const documents = data ? allocatableDocuments(payment, data) : [];
+  const result = readAllocations(payment.amount, documents, values);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -54,18 +60,18 @@ function ReallocateForm({ payment, onDone, onCancel }: ReallocateFormProps) {
     <form
       onSubmit={(e) => void handleSubmit(e)}
       noValidate
-      aria-label="청구서 바꾸기"
+      aria-label="쓴 곳 바꾸기"
       className="space-y-4 border-b border-slate-200 p-5"
     >
       <p className="text-sm font-semibold text-slate-950">
-        {payment.partner.name}에게 {payment.receivedOn.slice(0, 10)}에 받은 {formatWon(payment.amount)}을 쓸 청구서
+        {payment.partner.name}에게 {payment.receivedOn.slice(0, 10)}에 받은 {formatWon(payment.amount)}을 쓸 곳
       </p>
       {!data && !error && <p className="text-sm text-slate-500">불러오는 중…</p>}
       {data &&
-        (invoices.length > 0 ? (
-          <AllocationFields invoices={invoices} values={values} result={result} onChange={setValues} />
+        (documents.length > 0 ? (
+          <AllocationFields documents={documents} values={values} result={result} onChange={setValues} />
         ) : (
-          <p className="text-sm text-slate-500">받을 청구서가 없어요. 다음 청구서를 확정한 뒤에 쓸 수 있어요</p>
+          <p className="text-sm text-slate-500">받을 돈이 없어요. 다음 청구서를 확정하거나 판매한 뒤에 쓸 수 있어요</p>
         ))}
       {(error || requestError) && (
         <p role="alert" className="text-sm text-red-500">
@@ -76,7 +82,7 @@ function ReallocateForm({ payment, onDone, onCancel }: ReallocateFormProps) {
         <Button variant="outline" onClick={onCancel}>
           닫기
         </Button>
-        <Button type="submit" disabled={submitting || invoices.length === 0}>
+        <Button type="submit" disabled={submitting || documents.length === 0}>
           저장
         </Button>
       </div>

@@ -39,7 +39,7 @@ function PartnerPayment({ partnerId, onChangePartner }: { partnerId: string; onC
   const { data, error, reload } = useFetch<ReceivableDetail>(
     `/receivables/${partnerId}`,
     {},
-    '거래처의 청구서를 불러오지 못했습니다',
+    '거래처의 받을 돈을 불러오지 못했습니다',
   );
   if (error) {
     return (
