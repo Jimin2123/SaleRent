@@ -2,6 +2,8 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
+const listOf = (items: unknown[]) => json({ items, total: items.length, page: 1, size: 5 });
+
 // 달마다 다르게 답한다. 정하지 않은 달은 할 일이 없는 달
 const byMonth =
   (empty: object, months: Record<string, object>) =>
@@ -9,6 +11,20 @@ const byMonth =
     json(months[new URL(route.request().url()).searchParams.get('month') ?? ''] ?? empty)(route);
 const readings = (months: Record<string, object>) => byMonth({ items: [], targetCount: 0, readCount: 0 }, months);
 const invoices = (months: Record<string, object>) => byMonth({ items: [], partnerCount: 0, confirmedCount: 0 }, months);
+
+const SERVICE = {
+  id: 'service-1',
+  symptom: '용지 걸림',
+  visitDueOn: '2026-12-21T00:00:00.000Z',
+  partner: { id: 'partner-1', name: '서윤치과' },
+  assigneeMember: { id: 'member-1', user: { name: '이직원' } },
+};
+const DUE = {
+  id: 'contract-1',
+  itemCount: 2,
+  partner: { id: 'partner-2', name: '동해물산', managerMember: null },
+  nextInspectionOn: '2026-12-22T00:00:00.000Z',
+};
 
 // 오늘을 2026-12-22로 맞추고 연다. 기본은 할 일이 없는 회사
 async function open(page: Page, handlers: ApiHandlers = {}) {
@@ -18,6 +34,8 @@ async function open(page: Page, handlers: ApiHandlers = {}) {
     'GET /meter-readings': readings({}),
     'GET /rental-invoices': invoices({}),
     'GET /receivables': json({ items: [], unpaidAmount: 0, overdueAmount: 0 }),
+    'GET /service-requests': listOf([]),
+    'GET /inspections/due': listOf([]),
     ...handlers,
   });
   await page.goto('/');
@@ -60,6 +78,27 @@ test('지난달에 남은 검침과 청구서를 알려 준다', async ({ page }
   );
 });
 
+test('진행 중인 AS와 점검할 곳을 보고 상세로 간다', async ({ page }) => {
+  let query: URLSearchParams | undefined;
+  await open(page, {
+    'GET /service-requests': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return listOf([SERVICE, { ...SERVICE, id: 'service-2', visitDueOn: null, assigneeMember: null }])(route);
+    },
+    'GET /inspections/due': listOf([DUE]),
+  });
+  const services = page.getByRole('link', { name: /서윤치과/ });
+  for (const text of ['용지 걸림', '이직원', '2026-12-21', '지남']) await expect(services.first()).toContainText(text);
+  await expect(services.first()).toHaveAttribute('href', '/service-requests/service-1');
+  for (const text of ['담당 미정', '날짜 미정']) await expect(services.last()).toContainText(text);
+  expect(query?.get('status')).toBe('OPEN');
+
+  const due = page.getByRole('link', { name: /동해물산/ });
+  for (const text of ['2대', '담당 미정', '2026-12-22', '오늘']) await expect(due).toContainText(text);
+  await expect(due).toHaveAttribute('href', '/rental-contracts/contract-1');
+  await expect(page.getByRole('link', { name: '정기점검 모두 보기' })).toHaveAttribute('href', '/inspections');
+});
+
 test('할 일이 없으면 없다고, 다 했으면 끝났다고 보여 준다', async ({ page }) => {
   await open(page, {
     'GET /meter-readings': readings({ '2026-12': { items: [], targetCount: 10, readCount: 10 } }),
@@ -68,6 +107,8 @@ test('할 일이 없으면 없다고, 다 했으면 끝났다고 보여 준다',
     '10대를 모두 검침했어요',
     '이번 달에 청구할 거래처가 없어요',
     '확정한 청구서의 돈을 모두 받았어요',
+    '진행 중인 AS가 없습니다',
+    '점검할 곳이 없습니다',
   ]) {
     await expect(page.getByText(text)).toBeVisible();
   }
