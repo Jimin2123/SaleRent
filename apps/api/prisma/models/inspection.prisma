@@ -6,13 +6,18 @@ model Inspection {
   work        String   @db.VarChar(1000) // 한 일 (예: 롤러 청소, 토너 교환)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  companyId     String         @map("company_id") @db.Uuid
-  contractId    String         @map("contract_id") @db.Uuid
-  contract      RentalContract @relation(fields: [contractId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_contract")
+  companyId        String          @map("company_id") @db.Uuid
+  contractId       String          @map("contract_id") @db.Uuid
+  contract         RentalContract  @relation(fields: [contractId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_contract")
+  // 점검하면서 고친 것을 남긴 AS. 고친 것이 없으면 null. 쓴 소모품은 고쳤으면 AS에, 아니면 이 기록에만 남음
+  serviceRequestId String?         @map("service_request_id") @db.Uuid
+  serviceRequest   ServiceRequest? @relation(fields: [serviceRequestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_service_request")
   // 기록한 직원
-  actorMemberId String         @map("actor_member_id") @db.Uuid
-  actorMember   CompanyMember  @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_actor")
+  actorMemberId    String          @map("actor_member_id") @db.Uuid
+  actorMember      CompanyMember   @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_inspections_actor")
 
+  // 한 AS는 한 점검에서만 만들어짐
+  @@unique([serviceRequestId, companyId], map: "uk_inspections_service_request")
   @@index([contractId, inspectedOn], map: "idx_inspections_contract_inspected")
   @@index([actorMemberId], map: "idx_inspections_actor")
   @@map("inspections")

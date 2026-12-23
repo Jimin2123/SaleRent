@@ -109,6 +109,7 @@ enum HistorySourceType {
   SALES_ORDER // 판매 주문 (판매, 취소, 반품)
   STOCK_COUNT // 재고 실사
   SERVICE_VISIT // AS 방문 기록 (쓴 소모품)
+  INSPECTION // 정기점검 기록 (쓴 소모품)
 
   @@map("history_source_type")
 }
@@ -119,8 +120,8 @@ enum StockMovementReason {
   SALE_RETURN // 판매 반품 (+)
   DISPOSAL // 폐기 (-)
   ADJUSTMENT // 실사 조정 (+/-)
-  SERVICE_USE // AS에서 사용 (-)
-  SERVICE_USE_CANCEL // AS 방문 기록을 지워 되돌림 (+)
+  SERVICE_USE // AS나 정기점검에서 사용 (-)
+  SERVICE_USE_CANCEL // AS 방문이나 정기점검 기록을 지워 되돌림 (+)
 
   @@map("stock_movement_reason")
 }

@@ -2,7 +2,12 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 
 import type { Prisma, ServiceRequest } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { RentedItem, ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
+import type {
+  RentedItem,
+  RepairRecord,
+  ServiceRequestDetail,
+  ServiceRequestList,
+} from '../interfaces/service-request.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RentalContractsService } from '../rental-contracts/rental-contracts.service.js';
 import { RentalDispatchService } from '../rental-contracts/rental-dispatch.service.js';
@@ -71,6 +76,7 @@ export class ServiceRequestsService {
     allocations: { select: { amount: true } },
     actorMember: ServiceRequestsService.MEMBER_SELECT,
     closedByMember: ServiceRequestsService.MEMBER_SELECT,
+    inspection: { select: { id: true, inspectedOn: true, contractId: true } },
     rentalItem: {
       select: {
         ...ServiceRequestsService.ITEM_SELECT.rentalItem.select,
@@ -122,15 +128,38 @@ export class ServiceRequestsService {
     if (!partner) throw new NotFoundException('거래처를 찾을 수 없습니다');
     await this.assertRentalItem(partner.id, dto.rentalItemId);
     await this.assertAssignee(companyId, dto.assigneeMemberId);
-    const { saleVatIncluded: vatIncluded } = await this.prisma.company.findUniqueOrThrow({
-      where: { id: companyId },
-      select: { saleVatIncluded: true },
-    });
+    const vatIncluded = await this.findVatIncluded(this.prisma, companyId);
     const { id } = await this.prisma.serviceRequest.create({
       data: { ...data, vatIncluded, visitDueOn: toDate(visitDueOn), companyId, actorMemberId },
       select: { id: true },
     });
     return this.get(companyId, id);
+  }
+
+  // 정기점검하면서 고친 것을 완료한 AS로 남긴다. 금액은 0원이고, 받을 돈이 있으면 다시 열어 적는다
+  async recordRepair(tx: Prisma.TransactionClient, member: AuthMember, repair: RepairRecord): Promise<string> {
+    const { companyId, memberId: actorMemberId } = member;
+    const { partnerId, rentalItemId, symptom, visitedOn, work, parts } = repair;
+    const now = new Date();
+    const request = await tx.serviceRequest.create({
+      data: {
+        partnerId,
+        rentalItemId,
+        symptom,
+        status: 'DONE',
+        startedAt: now,
+        closedAt: now,
+        vatIncluded: await this.findVatIncluded(tx, companyId),
+        companyId,
+        actorMemberId,
+        closedByMemberId: actorMemberId,
+      },
+    });
+    const visit = await tx.serviceVisit.create({
+      data: { work, visitedOn, requestId: request.id, companyId, actorMemberId },
+    });
+    await this.useParts(tx, member, visit.id, request, parts);
+    return request.id;
   }
 
   // 최근에 접수한 순. 끝나지 않은 접수만 볼 때는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순
@@ -296,20 +325,7 @@ export class ServiceRequestsService {
       await tx.serviceVisitPart.deleteMany({ where: { visitId, visit: { requestId: id } } });
       const { count } = await tx.serviceVisit.deleteMany({ where: { id: visitId, requestId: id } });
       if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
-      const used = await tx.stockMovement.findMany({
-        where: { companyId, sourceType: 'SERVICE_VISIT', sourceId: visitId },
-        orderBy: { productId: 'asc' },
-      });
-      for (const { productId, quantityDelta, memo } of used) {
-        await this.stocks.change(tx, member, {
-          productId,
-          quantityDelta: -quantityDelta,
-          reason: 'SERVICE_USE_CANCEL',
-          sourceType: 'SERVICE_VISIT',
-          sourceId: visitId,
-          memo,
-        });
-      }
+      await this.stocks.restore(tx, member, { sourceType: 'SERVICE_VISIT', sourceId: visitId });
       await this.recalculate(tx, request);
     });
     return this.get(companyId, id);
@@ -377,6 +393,15 @@ export class ServiceRequestsService {
     if (amount > MAX_AMOUNT) throw new BadRequestException('AS 청구금액이 너무 큽니다');
   }
 
+  // 회사가 금액을 부가세 포함으로 적는지. 판매와 같은 설정을 쓴다
+  private async findVatIncluded(client: Prisma.TransactionClient, companyId: string): Promise<boolean> {
+    const { saleVatIncluded } = await client.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { saleVatIncluded: true },
+    });
+    return saleVatIncluded;
+  }
+
   // 오늘 완료한 AS의 결제 기한. 판매와 같은 규칙
   private async findDueDate(tx: Prisma.TransactionClient, companyId: string, partnerId: string): Promise<Date> {
     const { defaultPaymentDay, company } = await tx.partner.findUniqueOrThrow({
@@ -395,40 +420,14 @@ export class ServiceRequestsService {
     parts: ServicePartDto[],
   ) {
     const partOf = new Map(parts.map((part) => [part.productId, part]));
-    // 재고를 늘 같은 순서로 잠그도록 id 순으로 처리한다
-    const products = await tx.product.findMany({
-      where: {
-        id: { in: [...partOf.keys()] },
-        companyId: member.companyId,
-        trackingType: 'QUANTITY',
-        status: 'ACTIVE',
-      },
-      select: { id: true, name: true, defaultSalePrice: true },
-      orderBy: { id: 'asc' },
-    });
-    if (products.length !== parts.length) {
-      throw new BadRequestException('수량으로 관리하고 단종하지 않은 품목만 쓸 수 있습니다');
-    }
     const partner = await tx.partner.findUniqueOrThrow({ where: { id: partnerId }, select: { name: true } });
-    for (const { id: productId, name, defaultSalePrice } of products) {
+    const source = { sourceType: 'SERVICE_VISIT', sourceId: visitId, memo: `AS ${partner.name}` } as const;
+    for (const { id: productId, defaultSalePrice } of await this.stocks.use(tx, member, parts, source)) {
       const { quantity, unitPrice = rentalItemId ? 0 : (defaultSalePrice ?? 0) } = partOf.get(productId)!;
       const amount = this.partAmount(quantity, unitPrice);
       await tx.serviceVisitPart.create({
         data: { quantity, unitPrice, amount, productId, visitId, companyId: member.companyId },
       });
-      await this.stocks.change(
-        tx,
-        member,
-        {
-          productId,
-          quantityDelta: -quantity,
-          reason: 'SERVICE_USE',
-          sourceType: 'SERVICE_VISIT',
-          sourceId: visitId,
-          memo: `AS ${partner.name}`,
-        },
-        `${name}: `,
-      );
     }
   }
 

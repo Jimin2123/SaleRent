@@ -1,4 +1,5 @@
 import type { DueInspectionList, InspectionItem, InspectionList } from './../src/interfaces/inspection.interface.js';
+import type { ServiceRequestDetail } from './../src/interfaces/service-request.interface.js';
 import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
 
 describe('정기점검 (e2e)', () => {
@@ -202,6 +203,123 @@ describe('정기점검 (e2e)', () => {
     await s.move(contract.id, 'return', '2026-11-01', contract.itemId);
     await s.record(contract.id, '2026-11-01').expect(201);
     await s.record(contract.id, '2026-11-02').expect(400);
+  });
+
+  describe('수리와 소모품', () => {
+    // 토너 5개가 있고, 장비 한 대가 나가 있는 계약
+    async function setupParts() {
+      const s = await setup();
+      const partner = await s.newPartner('서윤치과');
+      const contract = await s.newContract(partner.id, '2026-10-05');
+      const category = await s.make('/product-categories', { name: '소모품' });
+      const { id: toner } = await s.make('/products', {
+        name: '검정 토너',
+        categoryId: category.id,
+        productType: 'CONSUMABLE',
+        trackingType: 'QUANTITY',
+        unit: 'PIECE',
+        isSellable: true,
+        defaultSalePrice: 30000,
+      });
+      await s.make(`/stocks/${toner}/receipts`, { quantity: 5 });
+      const inspect = (body: Body, as = s.token) =>
+        s.send(
+          'post',
+          '/inspections',
+          { contractId: contract.id, inspectedOn: '2026-12-01', work: '토너 교환', ...body },
+          as,
+        );
+      // 재고 수량. 이력 합계와 늘 같아야 한다
+      const stock = async () => {
+        const { quantity } = await t.prisma.inventoryStock.findUniqueOrThrow({ where: { productId: toner } });
+        const sum = await t.prisma.stockMovement.aggregate({
+          where: { productId: toner },
+          _sum: { quantityDelta: true },
+        });
+        expect(sum._sum.quantityDelta).toBe(quantity);
+        return quantity;
+      };
+      const requests = () => t.prisma.serviceRequest.count({ where: { companyId: s.companyId } });
+      return { ...s, partner, contract, toner, inspect, stock, requests };
+    }
+
+    it('고치지 않고 쓴 소모품은 점검 기록에 남고, 지우면 재고로 돌아온다', async () => {
+      const s = await setupParts();
+      const staff = await t.newMember(s.companyId, 'STAFF');
+      const res = await s.inspect({ parts: [{ productId: s.toner, quantity: 2 }] }, staff).expect(201);
+      const inspection = res.body as InspectionItem;
+      const parts = [{ product: { id: s.toner, name: '검정 토너', spec: null, unit: 'PIECE' }, quantity: 2 }];
+      expect(inspection).toMatchObject({ serviceRequest: null, parts });
+      expect((await s.list()).items).toMatchObject([{ id: inspection.id, parts }]);
+      expect([await s.stock(), await s.requests()]).toEqual([3, 0]);
+      const movement = { productId: s.toner, sourceId: inspection.id };
+      expect(await t.prisma.stockMovement.findFirst({ where: movement })).toMatchObject({
+        reason: 'SERVICE_USE',
+        sourceType: 'INSPECTION',
+        memo: '정기점검 서윤치과',
+      });
+
+      const path = `/inspections/${inspection.id}`;
+      const removed = await Promise.all([s.send('delete', path, {}, staff), s.send('delete', path, {}, staff)]);
+      expect(removed.map((r) => r.status).sort()).toEqual([204, 404]);
+      expect(await s.stock()).toBe(5);
+    });
+
+    it('고친 것이 있으면 완료한 AS로 남고 소모품은 한 번만 빠진다. 점검을 지워도 AS는 남는다', async () => {
+      const s = await setupParts();
+      const repair = { rentalItemId: s.contract.itemId, symptom: '종이 걸림' };
+      const inspection = (await s.inspect({ repair, parts: [{ productId: s.toner, quantity: 2 }] }).expect(201))
+        .body as InspectionItem;
+      expect(inspection).toMatchObject({ serviceRequest: { symptom: '종이 걸림' }, parts: [] });
+      expect(await s.stock()).toBe(3);
+
+      const path = `/service-requests/${inspection.serviceRequest!.id}`;
+      const get = async () => (await call('get', path, s.token, s.companyId).expect(200)).body as ServiceRequestDetail;
+      expect(await get()).toMatchObject({
+        status: 'DONE',
+        symptom: '종이 걸림',
+        partner: { id: s.partner.id },
+        rentalItem: { id: s.contract.itemId },
+        inspection: { id: inspection.id, contractId: s.contract.id },
+        visits: [
+          {
+            visitedOn: '2026-12-01T00:00:00.000Z',
+            work: '토너 교환',
+            parts: [{ quantity: 2, unitPrice: 0, amount: 0 }],
+          },
+        ],
+        totalAmount: 0,
+        dueDate: null,
+      });
+
+      await s.send('delete', `/inspections/${inspection.id}`).expect(204);
+      expect(await s.stock()).toBe(3);
+      // 받을 돈이 생기면 AS를 다시 열어 적는다
+      const reopened = (await s.send('post', `${path}/reopen`).expect(200)).body as ServiceRequestDetail;
+      expect(reopened).toMatchObject({ status: 'IN_PROGRESS', inspection: null });
+    });
+
+    it('소모품 없이 고친 것만 남길 수 있다', async () => {
+      const s = await setupParts();
+      const repair = { rentalItemId: s.contract.itemId, symptom: '종이 걸림' };
+      await s.inspect({ repair }).expect(201);
+      expect([await s.stock(), await s.requests()]).toEqual([5, 1]);
+    });
+
+    it('재고가 부족하거나 다른 계약의 장비면 점검도 AS도 남지 않는다', async () => {
+      const s = await setupParts();
+      const other = await s.newContract(s.partner.id, '2026-10-05');
+      const repair = { rentalItemId: s.contract.itemId, symptom: '종이 걸림' };
+      const parts = [{ productId: s.toner, quantity: 6 }];
+      const short = await s.inspect({ parts }).expect(400);
+      expect((short.body as { message: string }).message).toBe('검정 토너: 재고가 부족합니다 (지금 5개)');
+      await s.inspect({ repair, parts }).expect(400);
+      await s.inspect({ repair: { ...repair, rentalItemId: other.itemId } }).expect(400);
+      await s.inspect({ repair: { ...repair, symptom: ' ' } }).expect(400);
+      await s.inspect({ repair: null }).expect(400);
+      await s.inspect({ parts: [{ productId: s.toner, quantity: 1, unitPrice: 1000 }] }).expect(400);
+      expect([await s.stock(), await s.requests(), (await s.list()).total]).toEqual([5, 0, 0]);
+    });
   });
 
   it('직원도 기록하고 지울 수 있지만, 다른 회사의 점검은 보거나 바꿀 수 없다', async () => {

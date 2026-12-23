@@ -9,6 +9,8 @@ import type {
   InspectionList,
 } from '../interfaces/inspection.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ServiceRequestsService } from '../service-requests/service-requests.service.js';
+import { StocksService } from '../stocks/stocks.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { CreateInspectionDto } from './dto/create-inspection.dto.js';
 import { ListDueInspectionsDto } from './dto/list-due-inspections.dto.js';
@@ -27,10 +29,16 @@ export class InspectionsService {
     createdAt: true,
     contract: { select: { id: true, contractNo: true, partner: { select: { id: true, name: true } } } },
     actorMember: InspectionsService.MEMBER_SELECT,
+    serviceRequest: { select: { id: true, symptom: true } },
   } satisfies Prisma.InspectionSelect;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly requests: ServiceRequestsService,
+    private readonly stocks: StocksService,
+  ) {}
 
+  // 고친 것이 있으면 완료한 AS를 함께 만들고 쓴 소모품은 거기에만 남긴다
   // 점검 주기가 없는 계약도 기록할 수 있다. 재계약하기 전에 점검한 것은 이전 계약에 남긴다
   async create(member: AuthMember, dto: CreateInspectionDto): Promise<InspectionItem> {
     const { companyId, memberId: actorMemberId } = member;
@@ -40,22 +48,44 @@ export class InspectionsService {
       where: { id: dto.contractId, companyId },
       select: {
         id: true,
+        partner: { select: { id: true, name: true } },
         items: {
           where: {
             dispatchedAt: { lte: inspectedOn },
             OR: [{ returnedAt: null }, { returnedAt: { gte: inspectedOn } }],
           },
           select: { id: true },
-          take: 1,
         },
       },
     });
     if (!contract) throw new NotFoundException('계약을 찾을 수 없습니다');
     if (contract.items.length === 0) throw new BadRequestException('그날 이 계약으로 나가 있던 장비가 없습니다');
-    return this.prisma.inspection.create({
-      data: { work: dto.work, inspectedOn, contractId: contract.id, companyId, actorMemberId },
-      select: InspectionsService.ITEM_SELECT,
+    const { work, repair, parts = [] } = dto;
+    if (repair && !contract.items.some((item) => item.id === repair.rentalItemId)) {
+      throw new BadRequestException('그날 이 계약으로 나가 있던 장비만 고를 수 있습니다');
+    }
+    const inspection = await this.prisma.$transaction(async (tx) => {
+      const serviceRequestId = repair
+        ? await this.requests.recordRepair(tx, member, {
+            ...repair,
+            partnerId: contract.partner.id,
+            visitedOn: inspectedOn,
+            work,
+            parts,
+          })
+        : null;
+      const created = await tx.inspection.create({
+        data: { work, inspectedOn, contractId: contract.id, companyId, actorMemberId, serviceRequestId },
+        select: InspectionsService.ITEM_SELECT,
+      });
+      if (!repair && parts.length > 0) {
+        const source = { sourceType: 'INSPECTION', sourceId: created.id } as const;
+        await this.stocks.use(tx, member, parts, { ...source, memo: `정기점검 ${contract.partner.name}` });
+      }
+      return created;
     });
+    const [item] = await this.withParts(companyId, [inspection]);
+    return item;
   }
 
   // 최근에 점검한 순
@@ -75,7 +105,7 @@ export class InspectionsService {
       }),
       this.prisma.inspection.count({ where }),
     ]);
-    return { items, total, page: query.page, size: query.size };
+    return { items: await this.withParts(companyId, items), total, page: query.page, size: query.size };
   }
 
   // 장비가 나가 있고 점검 주기가 있는 계약. 다음 점검일이 빠른 순
@@ -119,9 +149,37 @@ export class InspectionsService {
     return { items: all.slice(start, start + query.size), total: all.length, page: query.page, size: query.size };
   }
 
-  async remove(companyId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.inspection.deleteMany({ where: { id, companyId } });
-    if (count === 0) throw new NotFoundException('점검 기록을 찾을 수 없습니다');
+  // 점검에서 쓴 소모품은 재고로 되돌린다. 함께 만든 AS는 받은 돈이 있을 수 있어 남긴다
+  async remove(member: AuthMember, id: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.inspection.deleteMany({ where: { id, companyId: member.companyId } });
+      if (count === 0) throw new NotFoundException('점검 기록을 찾을 수 없습니다');
+      await this.stocks.restore(tx, member, { sourceType: 'INSPECTION', sourceId: id });
+    });
+  }
+
+  // 점검마다 고치지 않고 쓴 소모품을 붙인다. 품목 이름순
+  private async withParts(companyId: string, items: Omit<InspectionItem, 'parts'>[]): Promise<InspectionItem[]> {
+    const movements = await this.prisma.stockMovement.findMany({
+      where: {
+        companyId,
+        sourceType: 'INSPECTION',
+        reason: 'SERVICE_USE',
+        sourceId: { in: items.map((item) => item.id) },
+      },
+      select: {
+        sourceId: true,
+        quantityDelta: true,
+        product: { select: { id: true, name: true, spec: true, unit: true } },
+      },
+      orderBy: { product: { name: 'asc' } },
+    });
+    return items.map((item) => ({
+      ...item,
+      parts: movements
+        .filter((movement) => movement.sourceId === item.id)
+        .map(({ product, quantityDelta }) => ({ product, quantity: -quantityDelta })),
+    }));
   }
 
   // 마지막 점검일(없으면 처음 출고한 날)에서 주기만큼 뒤. 그 달에 없는 날이면 말일
