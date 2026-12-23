@@ -190,6 +190,23 @@ describe('판매 (e2e)', () => {
     expect((await s.sold({ soldOn })).dueDate).toBe('2026-11-15T00:00:00.000Z');
   });
 
+  it('판매가에 부가세가 들어 있는지는 회사가 정하고, 이미 등록한 판매는 바뀌지 않는다', async () => {
+    const s = await setup();
+    const before = await s.sold();
+    const change = (body: Body, as?: string) => s.send('patch', '/company/billing-settings', body, as);
+    await change({ saleVatIncluded: true }, await t.newMember(s.companyId, 'STAFF')).expect(403);
+    await change({ saleVatIncluded: null }).expect(400);
+    expect((await change({ saleVatIncluded: true }).expect(200)).body).toMatchObject({ saleVatIncluded: true });
+    expect(await s.sold()).toMatchObject({
+      vatIncluded: true,
+      supplyAmount: 90910,
+      vatAmount: 9090,
+      totalAmount: 100000,
+    });
+    const res = await call('get', `/sales/${before.id}`, s.token, s.companyId).expect(200);
+    expect(res.body).toMatchObject({ vatIncluded: false, totalAmount: 110000 });
+  });
+
   it.each([
     ['품목 없음', () => ({ items: [] })],
     ['앞으로의 날짜', () => ({ soldOn: '2099-01-01' })],
