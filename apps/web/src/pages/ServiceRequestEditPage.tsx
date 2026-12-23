@@ -6,14 +6,14 @@ import ServiceRequestForm from '@/components/service-requests/ServiceRequestForm
 import usePartner from '@/hooks/usePartner';
 import useServiceRequest from '@/hooks/useServiceRequest';
 
-// 진행 중인 접수만 고친다 (API도 막는다). 거래처를 잘못 골랐으면 취소하고 다시 접수한다
+// 끝나지 않은 접수만 고친다 (API도 막는다). 거래처를 잘못 골랐으면 취소하고 다시 접수한다
 function ServiceRequestEditPage() {
   const { id = '' } = useParams();
   const { request, error } = useServiceRequest(id);
   // 담당자를 못 불러와도 직접 써서 고칠 수 있다
   const { partner } = usePartner(request?.partner.id);
   const navigate = useNavigate();
-  const message = error || (request && request.status !== 'OPEN' && '끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
+  const message = error || (request && request.closedAt !== null && '끝난 AS는 고칠 수 없어요. 고치려면 다시 여세요');
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">

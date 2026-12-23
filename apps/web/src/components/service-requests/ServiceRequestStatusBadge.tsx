@@ -9,7 +9,8 @@ function ServiceRequestStatusBadge({ status }: { status: ServiceRequestStatus })
 }
 
 const STATUS_CLASS: Record<ServiceRequestStatus, string> = {
-  OPEN: 'bg-amber-50 text-amber-700',
+  OPEN: 'bg-sky-50 text-sky-700',
+  IN_PROGRESS: 'bg-amber-50 text-amber-700',
   DONE: 'bg-emerald-50 text-emerald-700',
   CANCELED: 'bg-slate-100 text-slate-500',
 };

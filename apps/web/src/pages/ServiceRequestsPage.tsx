@@ -12,10 +12,10 @@ import useFetch from '@/hooks/useFetch';
 import useListParams from '@/hooks/useListParams';
 import useMembers from '@/hooks/useMembers';
 
-// 처음에는 진행 중인 AS만 보여 준다. 조건은 주소(?status=&assigneeMemberId=&q=&page=)에 둔다
+// 처음에는 끝나지 않은 AS만 보여 준다. 조건은 주소(?status=&assigneeMemberId=&q=&page=)에 둔다
 function ServiceRequestsPage() {
   const { params, q, page, update } = useListParams();
-  const status = params.get('status') ?? 'OPEN';
+  const status = params.get('status') ?? UNFINISHED;
   const assigneeMemberId = params.get('assigneeMemberId') ?? '';
   const members = useMembers();
   const { data: list, error } = useFetch<ServiceRequestList>(
@@ -44,6 +44,7 @@ function ServiceRequestsPage() {
           onChange={(e) => update({ status: e.target.value })}
           className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950"
         >
+          <option value={UNFINISHED}>끝나지 않음</option>
           {Object.entries(SERVICE_REQUEST_STATUS_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -88,7 +89,7 @@ function ServiceRequestsPage() {
           <ServiceRequestsTable
             list={list}
             emptyText={
-              q || assigneeMemberId || status !== 'OPEN' ? '조건에 맞는 AS가 없습니다' : '진행 중인 AS가 없습니다'
+              q || assigneeMemberId || status !== UNFINISHED ? '조건에 맞는 AS가 없습니다' : '끝나지 않은 AS가 없습니다'
             }
           />
         </Card>
@@ -102,7 +103,9 @@ function ServiceRequestsPage() {
 }
 
 const PAGE_SIZE = 20;
-// 주소에 상태가 없으면 진행 중이라서, 모두 보기는 따로 적는다
+// 접수와 진행 중을 함께
+const UNFINISHED = 'UNFINISHED';
+// 주소에 상태가 없으면 끝나지 않은 것만 보여서, 모두 보기는 따로 적는다
 const ALL = 'ALL';
 
 export default ServiceRequestsPage;

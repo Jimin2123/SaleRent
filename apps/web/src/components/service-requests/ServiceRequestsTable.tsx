@@ -57,7 +57,7 @@ function ServiceRequestsTable({ list, emptyText }: ServiceRequestsTableProps) {
                   {request.assigneeMember?.user.name ?? <span className="text-slate-500">미정</span>}
                 </td>
                 <td className="px-4 py-3">
-                  <DueDate date={dateOnly(request.visitDueOn)} active={request.status === 'OPEN'} />
+                  <DueDate date={dateOnly(request.visitDueOn)} active={request.closedAt === null} />
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap text-slate-500">
                   {new Date(request.createdAt).toLocaleDateString('ko-KR')}
