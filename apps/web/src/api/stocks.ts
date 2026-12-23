@@ -2,7 +2,8 @@
 
 import type { Product } from '@/api/products';
 
-export type StockMovementReason = 'PURCHASE' | 'SALE' | 'SALE_RETURN' | 'DISPOSAL' | 'ADJUSTMENT';
+export type StockMovementReason =
+  'PURCHASE' | 'SALE' | 'SALE_RETURN' | 'DISPOSAL' | 'ADJUSTMENT' | 'SERVICE_USE' | 'SERVICE_USE_CANCEL';
 
 // 재고 현황 한 줄. 입출고가 없으면 수량 0
 export interface StockItem {
@@ -36,11 +37,13 @@ export interface StockMovementList {
 }
 
 export const MOVEMENT_REASON_LABEL: Record<StockMovementReason, string> = {
-  PURCHASE: '매입 입고',
+  PURCHASE: '입고',
   SALE: '판매 출고',
   SALE_RETURN: '판매 반품',
   DISPOSAL: '폐기',
   ADJUSTMENT: '조정',
+  SERVICE_USE: 'AS 사용',
+  SERVICE_USE_CANCEL: 'AS 사용 취소',
 };
 
 // +3, -2처럼 부호를 붙인다

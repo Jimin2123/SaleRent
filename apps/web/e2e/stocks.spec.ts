@@ -120,6 +120,45 @@ test('실제 수량이 적으면 줄이는 조정으로 보낸다', async ({ pag
   await expect.poll(() => body).toEqual({ reason: 'ADJUSTMENT', quantityDelta: -3 });
 });
 
+test('직원도 산 개수만 넣어 입고하고, 이력에 입고로 남는다', async ({ page }) => {
+  let quantity = 5;
+  let movements: ReturnType<typeof movement>[] = [];
+  let body: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    ...staff,
+    'GET /stocks/toner-1': (route: Route) => route.fulfill({ json: { product: PRODUCT, quantity } }),
+    'GET /stocks/toner-1/movements': (route: Route) => listOf(movements)(route),
+    'POST /stocks/toner-1/receipts': (route: Route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>;
+      quantity = 15;
+      movements = [movement('m1', 10, 'PURCHASE', '토너상사')];
+      return route.fulfill({ status: 201, json: { product: PRODUCT, quantity } });
+    },
+  });
+
+  await page.goto('/stocks/toner-1');
+  await expect(page.getByText('입고로 지금 있는 수량을 넣어 보세요')).toBeVisible();
+  await page.getByRole('button', { name: '입고' }).click();
+  for (const [value, message] of [
+    ['', '1 이상 숫자로 입력하세요'],
+    ['0', '1 이상 입력하세요'],
+    ['100001', '한 번에 100,000까지 넣을 수 있어요'],
+  ]) {
+    await page.getByLabel('들어온 수량').fill(value);
+    await page.getByRole('button', { name: '입고' }).last().click();
+    await expect(page.getByLabel('들어온 수량')).toHaveAccessibleDescription(message);
+  }
+  expect(body).toBeUndefined();
+
+  await page.getByLabel('들어온 수량').fill('10');
+  await page.getByLabel('메모').fill('토너상사');
+  await page.getByRole('button', { name: '입고' }).last().click();
+  await expect(page.getByRole('row', { name: /입고/ })).toContainText('+10');
+  await expect(page.getByRole('main')).toContainText('15개');
+  expect(body).toEqual({ quantity: 10, memo: '토너상사' });
+});
+
 test('직원에게는 조정·폐기 버튼이 보이지 않는다', async ({ page }) => {
   await mockApi(page, {
     ...loggedIn,

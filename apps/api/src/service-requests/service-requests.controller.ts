@@ -111,13 +111,13 @@ export class ServiceRequestsController {
     return this.requests.replace(member, id, dto);
   }
 
-  // 잘못 적은 방문 기록은 지우고 다시 적는다
+  // 잘못 적은 방문 기록은 지우고 다시 적는다. 그때 쓴 소모품은 재고로 돌아온다
   @Delete(':id/visits/:visitId')
   removeVisit(
     @CurrentMember() member: AuthMember,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('visitId', ParseUUIDPipe) visitId: string,
   ): Promise<ServiceRequestDetail> {
-    return this.requests.removeVisit(member.companyId, id, visitId);
+    return this.requests.removeVisit(member, id, visitId);
   }
 }

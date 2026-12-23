@@ -41,6 +41,10 @@ describe('재고 (e2e)', () => {
     return call('post', `/stocks/${productId}/adjustments`, token, companyId).send(body);
   }
 
+  function receive(token: string, companyId: string, productId: string, body: Record<string, unknown>) {
+    return call('post', `/stocks/${productId}/receipts`, token, companyId).send(body);
+  }
+
   // 재고 수량과 입출고 이력 합계
   async function totals(productId: string) {
     const stock = await t.prisma.inventoryStock.findUnique({ where: { productId } });
@@ -96,6 +100,34 @@ describe('재고 (e2e)', () => {
     expect(await totals(tonerId)).toEqual({ quantity: 5, sum: 5 });
   });
 
+  it('직원이 입고하면 지금 재고에 더해지고, 이력에 넣은 사람과 함께 남는다', async () => {
+    const { token, companyId, tonerId } = await setup();
+    await adjust(token, companyId, tonerId, { reason: 'ADJUSTMENT', quantityDelta: 3 }).expect(201);
+    const staff = await t.newMember(companyId, 'STAFF');
+    const res = await receive(staff, companyId, tonerId, { quantity: 10, memo: ' 토너상사 ' }).expect(201);
+    expect(res.body).toMatchObject({ product: { id: tonerId }, quantity: 13 });
+    const movements = await call('get', `/stocks/${tonerId}/movements`, staff, companyId).expect(200);
+    expect((movements.body as { items: unknown[] }).items[0]).toMatchObject({
+      reason: 'PURCHASE',
+      sourceType: 'MANUAL',
+      quantityDelta: 10,
+      memo: '토너상사',
+      actorMember: { user: { name: '이직원' } },
+    });
+    expect(await totals(tonerId)).toEqual({ quantity: 13, sum: 13 });
+  });
+
+  it('입고는 1개 이상 정수만, 한 대씩 관리하는 품목이나 다른 회사 품목은 404', async () => {
+    const { token, companyId, tonerId, machineId } = await setup();
+    for (const quantity of [0, -1, 1.5, 100_001, undefined]) {
+      await receive(token, companyId, tonerId, { quantity }).expect(400);
+    }
+    await receive(token, companyId, machineId, { quantity: 1 }).expect(404);
+    const other = await setup();
+    await receive(token, companyId, other.tonerId, { quantity: 1 }).expect(404);
+    expect(await totals(tonerId)).toEqual({ quantity: 0, sum: 0 });
+  });
+
   it('음수가 되는 조정·폐기, 늘리는 폐기, 0개, 매입 사유는 400', async () => {
     const { token, companyId, tonerId } = await setup();
     await adjust(token, companyId, tonerId, { reason: 'ADJUSTMENT', quantityDelta: 2 }).expect(201);
@@ -113,7 +145,7 @@ describe('재고 (e2e)', () => {
     await adjust(token, companyId, machineId, { reason: 'ADJUSTMENT', quantityDelta: 1 }).expect(404);
   });
 
-  it('직원은 보기만 하고 조정·폐기는 403', async () => {
+  it('직원은 조정·폐기를 할 수 없다 (403)', async () => {
     const { companyId, tonerId } = await setup();
     const staff = await t.newMember(companyId, 'STAFF');
     await call('get', `/stocks/${tonerId}/movements`, staff, companyId).expect(200);

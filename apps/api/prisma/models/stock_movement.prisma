@@ -5,10 +5,11 @@ model StockMovement {
   // 입고 +, 출고 -
   quantityDelta Int                 @map("quantity_delta")
   // reason과 sourceType은 맞는 조합만 가능 (raw SQL CHECK)
-  // PURCHASE↔PURCHASE, SALE·SALE_RETURN↔SALES_ORDER, DISPOSAL↔MANUAL, ADJUSTMENT↔STOCK_COUNT·MANUAL
+  // PURCHASE↔PURCHASE·MANUAL, SALE·SALE_RETURN↔SALES_ORDER, DISPOSAL↔MANUAL, ADJUSTMENT↔STOCK_COUNT·MANUAL,
+  // SERVICE_USE·SERVICE_USE_CANCEL↔SERVICE_VISIT
   reason        StockMovementReason
   sourceType    HistorySourceType   @map("source_type")
-  // MANUAL이면 null, 아니면 필수 (raw SQL CHECK)
+  // MANUAL이면 null, 아니면 필수 (raw SQL CHECK). 지운 AS 방문 기록의 id도 그대로 남음
   sourceId      String?             @map("source_id") @db.Uuid
   memo          String?             @db.VarChar(255)
 
@@ -23,5 +24,6 @@ model StockMovement {
   @@index([companyId, createdAt], map: "idx_stock_movements_company_created")
   @@index([actorMemberId], map: "idx_stock_movements_actor")
   @@index([productId, createdAt], map: "idx_stock_movements_product_created")
+  @@index([sourceId], map: "idx_stock_movements_source")
   @@map("stock_movements")
 }
