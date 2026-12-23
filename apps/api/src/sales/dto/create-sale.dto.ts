@@ -35,7 +35,7 @@ export class CreateSaleDto {
   @IsBoolean()
   shipLater?: boolean;
 
-  // 바로 받은 방법. 거래처가 없으면 꼭 있어야 한다 (서비스에서 확인)
+  // 돈을 바로 받았으면 받은 방법. 아직 받지 않았으면 비운다. 거래처가 없으면 꼭 있어야 한다 (서비스에서 확인)
   @IsOptional()
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod | null;

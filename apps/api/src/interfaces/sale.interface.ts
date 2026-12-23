@@ -34,6 +34,8 @@ type SaleHead = Pick<
 > & {
   // 거래처로 등록하지 않은 손님이면 null
   partner: { id: string; name: string } | null;
+  // 받은 돈. 거래처 없는 판매는 바로 받은 것이라 합계와 같다. 취소했으면 0
+  paidAmount: number;
 };
 
 export type SaleDetail = SaleHead & {

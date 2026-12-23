@@ -28,20 +28,23 @@ model Sale {
   // 취소한 판매에만 취소한 때와 직원이 있음 (raw SQL CHECK)
   canceledAt DateTime? @map("canceled_at") @db.Timestamptz(6)
 
-  companyId          String         @map("company_id") @db.Uuid
-  company            Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  companyId          String              @map("company_id") @db.Uuid
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
   // 거래처로 등록하지 않은 손님이면 null
-  partnerId          String?        @map("partner_id") @db.Uuid
-  partner            Partner?       @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_partner")
+  partnerId          String?             @map("partner_id") @db.Uuid
+  partner            Partner?            @relation(fields: [partnerId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_partner")
   // 등록한 직원
-  actorMemberId      String         @map("actor_member_id") @db.Uuid
-  actorMember        CompanyMember  @relation("SaleActor", fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_actor")
-  canceledByMemberId String?        @map("canceled_by_member_id") @db.Uuid
-  canceledByMember   CompanyMember? @relation("SaleCanceler", fields: [canceledByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_canceled_by")
+  actorMemberId      String              @map("actor_member_id") @db.Uuid
+  actorMember        CompanyMember       @relation("SaleActor", fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_actor")
+  canceledByMemberId String?             @map("canceled_by_member_id") @db.Uuid
+  canceledByMember   CompanyMember?      @relation("SaleCanceler", fields: [canceledByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_sales_canceled_by")
   items              SaleItem[]
+  allocations        PaymentAllocation[]
 
   // 복합 FK 대상 (판매 품목이 같은 회사의 판매만 가리키도록)
   @@unique([id, companyId], map: "uk_sales_id_company")
+  // 복합 FK 대상 (입금을 같은 거래처의 판매에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_sales_id_company_partner")
   @@unique([companyId, saleNo], map: "uk_sales_company_sale_no")
   @@index([companyId, soldOn], map: "idx_sales_company_sold_on")
   @@index([partnerId], map: "idx_sales_partner")

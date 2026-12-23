@@ -1,3 +1,5 @@
+import type { PaymentItem } from './../src/interfaces/payment.interface.js';
+import type { ReceivableDetail } from './../src/interfaces/receivable.interface.js';
 import type { SaleDetail, SaleList } from './../src/interfaces/sale.interface.js';
 import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
 
@@ -177,6 +179,7 @@ describe('판매 (e2e)', () => {
       partner: null,
       paymentMethod: 'CASH',
       dueDate: null,
+      paidAmount: 110000,
     });
   });
 
@@ -205,6 +208,82 @@ describe('판매 (e2e)', () => {
     });
     const res = await call('get', `/sales/${before.id}`, s.token, s.companyId).expect(200);
     expect(res.body).toMatchObject({ vatIncluded: false, totalAmount: 110000 });
+  });
+
+  it('판매 대금은 미수에 나오고, 입금 한 번으로 청구서와 함께 기한이 빠른 것부터 채운다', async () => {
+    const s = await setup();
+    const { id: invoiceId } = await t.prisma.rentalInvoice.create({
+      data: {
+        companyId: s.companyId,
+        partnerId: s.partnerId,
+        actorMemberId: s.memberId,
+        month: new Date('2026-11-01'),
+        dueDate: new Date('2026-12-10'),
+        supplyAmount: 100000,
+        vatAmount: 0,
+        totalAmount: 100000,
+        contracts: [],
+      },
+    });
+    // 기한 1월 31일, 11월 30일
+    const late = await s.sold();
+    const early = await s.sold({ soldOn: '2026-10-05', shipLater: true });
+    expect(late.paidAmount).toBe(0);
+    const receivable = async () =>
+      (await call('get', `/receivables/${s.partnerId}`, s.token, s.companyId).expect(200)).body as ReceivableDetail;
+    expect(await receivable()).toMatchObject({
+      unpaidAmount: 320000,
+      invoices: [{ id: invoiceId }],
+      sales: [
+        { id: late.id, saleNo: 'SL-000001', soldOn: '2026-12-01T00:00:00.000Z', unpaidAmount: 110000 },
+        { id: early.id, dueDate: '2026-11-30T00:00:00.000Z', isOverdue: true },
+      ],
+    });
+    const receivables = await call('get', '/receivables', s.token, s.companyId).expect(200);
+    expect(receivables.body).toMatchObject({
+      total: 1,
+      unpaidAmount: 320000,
+      items: [{ invoiceCount: 1, saleCount: 2, oldestDueDate: '2026-11-30T00:00:00.000Z' }],
+    });
+
+    const pay = (body: Body) =>
+      s.send('post', '/payments', { partnerId: s.partnerId, receivedOn: '2026-12-02', method: 'CASH', ...body });
+    const payment = (await pay({ amount: 250000 }).expect(201)).body as PaymentItem;
+    expect(payment).toMatchObject({
+      unusedAmount: 0,
+      allocations: [
+        { invoiceId, saleId: null, saleNo: null, amount: 100000 },
+        { invoiceId: null, month: null, saleId: late.id, saleNo: 'SL-000001', amount: 40000 },
+        { saleId: early.id, amount: 110000 },
+      ],
+    });
+    expect(await receivable()).toMatchObject({ unpaidAmount: 70000, invoices: [], sales: [{ id: late.id }] });
+    expect((await s.list()).items.map((sale) => sale.paidAmount)).toEqual([110000, 40000]);
+
+    // 직접 고를 때도 남은 금액까지만, 청구서와 판매 중 하나에만 쓴다
+    const allocate = (allocation: Body) => pay({ amount: 80000, allocations: [allocation] });
+    await allocate({ saleId: late.id, amount: 70001 }).expect(409);
+    await allocate({ saleId: late.id, invoiceId, amount: 1 }).expect(400);
+    await allocate({ amount: 1 }).expect(400);
+    await allocate({ saleId: late.id, amount: 70000 }).expect(201);
+
+    const message = '입금이 기록된 판매입니다. 입금을 먼저 취소하세요';
+    expect((await s.send('post', `/sales/${early.id}/cancel`, {}).expect(409)).body).toMatchObject({ message });
+    await s.send('post', `/payments/${payment.id}/cancel`, {}).expect(200);
+    await s.send('post', `/sales/${early.id}/cancel`, {}).expect(200);
+    expect(await receivable()).toMatchObject({ unpaidAmount: 140000, sales: [{ id: late.id, unpaidAmount: 40000 }] });
+    await allocate({ saleId: early.id, amount: 1 }).expect(409);
+  });
+
+  it('다른 거래처의 판매에는 입금을 쓸 수 없다', async () => {
+    const s = await setup();
+    const sale = await s.sold();
+    const partner = await s.send('post', '/partners', { partyType: 'BUSINESS', name: '다라학원' }).expect(201);
+    const { id: partnerId } = partner.body as { id: string };
+    const allocations = [{ saleId: sale.id, amount: 1000 }];
+    await s
+      .send('post', '/payments', { partnerId, amount: 1000, receivedOn: '2026-12-02', method: 'CASH', allocations })
+      .expect(409);
   });
 
   it.each([

@@ -42,6 +42,7 @@ export class SalesService {
     createdAt: true,
     canceledAt: true,
     partner: { select: { id: true, name: true } },
+    allocations: { select: { amount: true } },
   } satisfies Prisma.SaleSelect;
 
   private static readonly ACTOR_SELECT = { select: { id: true, user: { select: { name: true } } } } as const;
@@ -144,7 +145,7 @@ export class SalesService {
       this.prisma.sale.count({ where }),
     ]);
     const items = rows.map(({ items: [first], _count, ...sale }) => ({
-      ...sale,
+      ...this.toHead(sale),
       firstItemName: first.product.name,
       itemCount: _count.items,
     }));
@@ -154,7 +155,7 @@ export class SalesService {
   async get(companyId: string, id: string): Promise<SaleDetail> {
     const sale = await this.prisma.sale.findFirst({ where: { id, companyId }, select: SalesService.DETAIL_SELECT });
     if (!sale) throw new NotFoundException('판매를 찾을 수 없습니다');
-    return sale;
+    return this.toHead(sale);
   }
 
   async ship(member: AuthMember, id: string, dto: ShipSaleDto): Promise<SaleDetail> {
@@ -176,6 +177,8 @@ export class SalesService {
     await this.prisma.$transaction(async (tx) => {
       const sale = await this.lockSale(tx, companyId, id);
       if (sale.status === 'CANCELED') throw new ConflictException('이미 취소한 판매입니다');
+      const paid = await tx.paymentAllocation.findFirst({ where: { saleId: id }, select: { id: true } });
+      if (paid) throw new ConflictException('입금이 기록된 판매입니다. 입금을 먼저 취소하세요');
       await tx.sale.update({
         where: { id },
         data: { status: 'CANCELED', canceledAt: new Date(), canceledByMemberId },
@@ -183,6 +186,16 @@ export class SalesService {
       if (sale.status === 'SHIPPED') await this.putBack(tx, member, sale);
     });
     return this.get(companyId, id);
+  }
+
+  // 받은 돈을 더해서 돌려준다
+  private toHead<T extends Prisma.SaleGetPayload<{ select: typeof SalesService.HEAD_SELECT }>>({
+    allocations,
+    ...sale
+  }: T) {
+    const allocated = allocations.reduce((sum, allocation) => sum + allocation.amount, 0);
+    const paidAmount = sale.partner || sale.status === 'CANCELED' ? allocated : sale.totalAmount;
+    return { ...sale, paidAmount };
   }
 
   // 장비는 판매완료로, 수량 품목은 재고를 줄인다
