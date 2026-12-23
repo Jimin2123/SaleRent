@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { ACCESS_TOKEN, json, ME, mockApi, type ApiHandlers } from './mockApi.ts';
 
-const listOf = (items: unknown[]) => json({ items, total: items.length, page: 1, size: 5 });
+const listOf = (items: unknown[], total = items.length) => json({ items, total, page: 1, size: 5 });
 
 // 달마다 다르게 답한다. 정하지 않은 달은 할 일이 없는 달
 const byMonth =
@@ -26,11 +26,12 @@ const DUE = {
   nextInspectionOn: '2026-12-22T00:00:00.000Z',
 };
 
-// 오늘을 2026-12-22로 맞추고 연다. 기본은 할 일이 없는 회사
+// 오늘을 2026-12-22로 맞추고 연다. 기본은 계약이 있고 할 일은 없는 회사
 async function open(page: Page, handlers: ApiHandlers = {}) {
   await page.clock.setFixedTime(new Date('2026-12-22T03:00:00Z'));
   await mockApi(page, {
     'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
+    'GET /rental-contracts': listOf([], 3),
     'GET /meter-readings': readings({}),
     'GET /rental-invoices': invoices({}),
     'GET /receivables': json({ items: [], unpaidAmount: 0, overdueAmount: 0 }),
@@ -118,6 +119,14 @@ test('한 곳을 불러오지 못해도 나머지는 보인다', async ({ page }
   await open(page, { 'GET /receivables': json({}, 500) });
   await expect(page.getByRole('alert')).toHaveText('받을 돈을 불러오지 못했습니다');
   await expect(page.getByText('이번 달에 검침할 장비가 없어요')).toBeVisible();
+});
+
+test('계약이 하나도 없으면 등록 순서를 안내한다', async ({ page }) => {
+  await open(page, { 'GET /rental-contracts': listOf([]) });
+  const steps = page.getByRole('main').getByRole('listitem');
+  await expect(steps).toHaveText([/거래처 등록/, /품목 등록/, /자산 등록/, /계약 등록/]);
+  await steps.first().getByRole('link').click();
+  await expect(page).toHaveURL('/partners/new');
 });
 
 test('회사를 바꾸면 그 회사의 할 일로 바뀐다', async ({ page }) => {
