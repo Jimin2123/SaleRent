@@ -1,6 +1,6 @@
 import type { PaymentItem, PaymentList } from './../src/interfaces/payment.interface.js';
 import type { ReceivableDetail } from './../src/interfaces/receivable.interface.js';
-import type { SaleDetail, SaleList } from './../src/interfaces/sale.interface.js';
+import type { SaleDetail, SaleList, SellableList } from './../src/interfaces/sale.interface.js';
 import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
 
 describe('판매 (e2e)', () => {
@@ -358,6 +358,28 @@ describe('판매 (e2e)', () => {
     await s.send('post', `/sales/${id}/ship`, { shippedOn: '2026-12-03' }).expect(404);
     await s.send('post', `/sales/${id}/cancel`, {}).expect(404);
     expect((await s.list()).total).toBe(0);
+  });
+
+  it('지금 팔 수 있는 품목과 대기 중인 장비만 찾는다', async () => {
+    const s = await setup();
+    const soldAssetId = await s.newAsset();
+    await s.sold({ items: [s.toner, { ...s.machine, assetId: soldAssetId }] });
+    await s.newProduct('렌탈 복합기', 'EQUIPMENT', 'SERIAL', { isRentable: true, isSellable: false });
+    const discontinued = await s.newProduct('단종 토너', 'CONSUMABLE', 'QUANTITY');
+    await t.prisma.product.update({ where: { id: discontinued }, data: { status: 'DISCONTINUED' } });
+    const find = async (query = '') =>
+      (await call('get', `/sales/sellables?${query}`, s.token, s.companyId).expect(200)).body as SellableList;
+    expect(await find()).toMatchObject({
+      total: 3,
+      items: [
+        { id: s.tonerId, name: '검정 토너', asset: null, stock: 8 },
+        { id: s.assetId, name: '복합기', asset: { assetNo: 'AS-00001' }, stock: null },
+        { id: s.setupFeeId, name: '설치비', asset: null, stock: null },
+      ],
+    });
+    expect((await find('q=as-00001')).items.map(({ id }) => id)).toEqual([s.assetId]);
+    expect((await find(`q=${encodeURI('토너')}`)).items.map(({ id }) => id)).toEqual([s.tonerId]);
+    expect(await find('size=1')).toMatchObject({ total: 3, items: [{ id: s.tonerId }] });
   });
 
   it('상태, 달, 거래처, 검색어로 찾고 최근 판매부터 보여 준다', async () => {

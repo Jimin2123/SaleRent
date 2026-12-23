@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AssetStatusService } from '../assets/asset-status.service.js';
 import type { Partner, Prisma, Sale } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { SaleDetail, SaleLine, SaleList, ShippableItem } from '../interfaces/sale.interface.js';
+import type { SaleDetail, SaleLine, SaleList, SellableList, ShippableItem } from '../interfaces/sale.interface.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StocksService } from '../stocks/stocks.service.js';
@@ -14,6 +14,7 @@ import { invoiceDueDate } from '../utils/rental-invoice.util.js';
 import { calculateSaleAmounts } from '../utils/sale.util.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { ListSalesDto } from './dto/list-sales.dto.js';
+import { ListSellablesDto } from './dto/list-sellables.dto.js';
 import { SaleItemDto } from './dto/sale-item.dto.js';
 import { ShipSaleDto } from './dto/ship-sale.dto.js';
 
@@ -156,6 +157,56 @@ export class SalesService {
       itemCount: _count.items,
     }));
     return { items, total, page: query.page, size: query.size };
+  }
+
+  // 지금 팔 수 있는 품목과 대기 중인 장비를 이름순으로. 재고가 없는 품목도 나중에 출고할 수 있어 보여 준다
+  async sellables(companyId: string, query: ListSellablesDto): Promise<SellableList> {
+    const contains = { contains: query.q, mode: 'insensitive' as const };
+    const named = [{ name: contains }, { spec: contains }];
+    const products: Prisma.ProductWhereInput = {
+      companyId,
+      isSellable: true,
+      status: 'ACTIVE',
+      trackingType: { not: 'SERIAL' },
+      ...(query.q && { OR: named }),
+    };
+    const assets: Prisma.AssetWhereInput = {
+      companyId,
+      status: 'AVAILABLE',
+      product: { isSellable: true },
+      ...(query.q && { OR: [{ assetNo: contains }, { serialNo: contains }, { product: { OR: named } }] }),
+    };
+    const select = { name: true, spec: true, unit: true, defaultSalePrice: true } as const;
+    const [productRows, productTotal, assetRows, assetTotal] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where: products,
+        select: { id: true, trackingType: true, ...select, inventoryStock: { select: { quantity: true } } },
+        orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+        take: query.size,
+      }),
+      this.prisma.product.count({ where: products }),
+      this.prisma.asset.findMany({
+        where: assets,
+        select: { id: true, assetNo: true, serialNo: true, product: { select } },
+        orderBy: [{ product: { name: 'asc' } }, { assetNo: 'asc' }],
+        take: query.size,
+      }),
+      this.prisma.asset.count({ where: assets }),
+    ]);
+    const items = [
+      ...productRows.map(({ trackingType, inventoryStock, ...product }) => ({
+        ...product,
+        asset: null,
+        stock: trackingType === 'QUANTITY' ? (inventoryStock?.quantity ?? 0) : null,
+      })),
+      ...assetRows.map(({ id, assetNo, serialNo, product }) => ({
+        id,
+        ...product,
+        asset: { assetNo, serialNo },
+        stock: null,
+      })),
+    ].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    return { items: items.slice(0, query.size), total: productTotal + assetTotal };
   }
 
   async get(companyId: string, id: string): Promise<SaleDetail> {

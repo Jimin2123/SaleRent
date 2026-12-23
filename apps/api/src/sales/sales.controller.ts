@@ -4,9 +4,10 @@ import { CurrentMember } from '../decorators/current-member.decorator.js';
 import { Roles } from '../decorators/roles.decorator.js';
 import { CompanyGuard } from '../guards/company.guard.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type { SaleDetail, SaleList } from '../interfaces/sale.interface.js';
+import type { SaleDetail, SaleList, SellableList } from '../interfaces/sale.interface.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { ListSalesDto } from './dto/list-sales.dto.js';
+import { ListSellablesDto } from './dto/list-sellables.dto.js';
 import { ShipSaleDto } from './dto/ship-sale.dto.js';
 import { SalesService } from './sales.service.js';
 
@@ -24,6 +25,12 @@ export class SalesController {
   @Get()
   list(@CurrentMember() member: AuthMember, @Query() query: ListSalesDto): Promise<SaleList> {
     return this.sales.list(member.companyId, query);
+  }
+
+  // 판매할 때 고를 품목과 장비. ':id'보다 먼저 두어야 한다
+  @Get('sellables')
+  sellables(@CurrentMember() member: AuthMember, @Query() query: ListSellablesDto): Promise<SellableList> {
+    return this.sales.sellables(member.companyId, query);
   }
 
   @Get(':id')

@@ -57,3 +57,22 @@ export interface SaleList {
   page: number;
   size: number;
 }
+
+// 판매할 때 고르는 것. 한 대씩 관리하는 품목은 장비마다, 나머지는 품목마다 한 줄
+export interface SellableItem {
+  // 장비면 장비 id, 아니면 품목 id
+  id: string;
+  name: string;
+  spec: string | null;
+  unit: ProductUnit;
+  defaultSalePrice: number | null;
+  // 장비가 아니면 null
+  asset: { assetNo: string; serialNo: string | null } | null;
+  // 지금 재고. 수량으로 관리하지 않으면 null
+  stock: number | null;
+}
+
+export interface SellableList {
+  items: SellableItem[];
+  total: number;
+}
