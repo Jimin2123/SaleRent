@@ -8,6 +8,16 @@ model ServiceRequest {
   visitDueOn   DateTime?            @map("visit_due_on") @db.Date // 방문 예정일
   status       ServiceRequestStatus @default(OPEN)
 
+  // 받을 돈. 원 단위. 수리비와 방문해서 쓴 소모품의 합계이고, 바뀔 때마다 다시 계산해 둠
+  laborFee     Int       @default(0) @map("labor_fee") // 수리비
+  hasVat       Boolean   @default(true) @map("has_vat") // 부가세를 받는지
+  vatIncluded  Boolean   @default(false) @map("vat_included") // 접수할 때의 회사 설정. true면 적은 금액에 부가세가 들어 있음
+  supplyAmount Int       @default(0) @map("supply_amount") // 공급가액
+  vatAmount    Int       @default(0) @map("vat_amount") // 부가세
+  totalAmount  Int       @default(0) @map("total_amount") // 공급가액 + 부가세 (raw SQL CHECK)
+  // 결제 기한. 완료했고 받을 돈이 있을 때만 있음 (raw SQL CHECK)
+  dueDate      DateTime? @map("due_date") @db.Date
+
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   // 진행 중이 된 때. 접수면 없고 진행 중이면 있음 (raw SQL CHECK). 시작하지 않고 끝낼 수도 있어 끝난 접수는 둘 다 가능
@@ -31,9 +41,12 @@ model ServiceRequest {
   closedByMemberId String?             @map("closed_by_member_id") @db.Uuid
   closedByMember   CompanyMember?      @relation("ServiceRequestCloser", fields: [closedByMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_requests_closed_by")
   visits           ServiceVisit[]
+  allocations      PaymentAllocation[]
 
   // 복합 FK 대상 (방문 기록이 같은 사업자의 접수만 가리키도록)
   @@unique([id, companyId], map: "uk_service_requests_id_company")
+  // 복합 FK 대상 (입금을 같은 거래처의 AS에만 쓰도록)
+  @@unique([id, companyId, partnerId], map: "uk_service_requests_id_company_partner")
   @@index([companyId, status, createdAt], map: "idx_service_requests_company_status_created")
   @@index([partnerId], map: "idx_service_requests_partner")
   @@index([rentalItemId], map: "idx_service_requests_rental_item")

@@ -80,9 +80,10 @@ export async function createCompanyApp() {
   async function close() {
     const where = { companyId: { in: companyIds } };
     await prisma.inspection.deleteMany({ where });
+    await prisma.paymentAllocation.deleteMany({ where });
+    await prisma.serviceVisitPart.deleteMany({ where });
     await prisma.serviceVisit.deleteMany({ where });
     await prisma.serviceRequest.deleteMany({ where });
-    await prisma.paymentAllocation.deleteMany({ where });
     await prisma.payment.deleteMany({ where });
     await prisma.rentalInvoice.deleteMany({ where });
     await prisma.rentalMeterReading.deleteMany({ where });

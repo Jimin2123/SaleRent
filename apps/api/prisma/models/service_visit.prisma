@@ -6,13 +6,17 @@ model ServiceVisit {
   work      String   @db.VarChar(1000) // 한 일 (예: 정착기 교환)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  companyId     String         @map("company_id") @db.Uuid
-  requestId     String         @map("request_id") @db.Uuid
-  request       ServiceRequest @relation(fields: [requestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visits_request")
+  companyId     String             @map("company_id") @db.Uuid
+  requestId     String             @map("request_id") @db.Uuid
+  request       ServiceRequest     @relation(fields: [requestId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visits_request")
   // 기록한 직원
-  actorMemberId String         @map("actor_member_id") @db.Uuid
-  actorMember   CompanyMember  @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visits_actor")
+  actorMemberId String             @map("actor_member_id") @db.Uuid
+  actorMember   CompanyMember      @relation(fields: [actorMemberId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visits_actor")
+  // 쓴 소모품
+  parts         ServiceVisitPart[]
 
+  // 복합 FK 대상 (쓴 소모품이 같은 회사의 방문만 가리키도록)
+  @@unique([id, companyId], map: "uk_service_visits_id_company")
   @@index([requestId, visitedOn], map: "idx_service_visits_request_visited")
   @@index([actorMemberId], map: "idx_service_visits_actor")
   @@map("service_visits")
