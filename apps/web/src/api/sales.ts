@@ -97,6 +97,14 @@ export function saleAmounts(itemsTotal: number, vatIncluded: boolean) {
     : { supplyAmount: itemsTotal, vatAmount, totalAmount: itemsTotal + vatAmount };
 }
 
+// 판매가에서 남는 비율(%). 소수 첫째 자리까지. 판매가에 부가세가 들어 있으면 빼고 계산한다
+// 두 금액 중 하나라도 없거나 잘못 적었거나 판매가가 0원이면 null
+export function marginRate(salePrice: number | null, purchasePrice: number | null, vatIncluded: boolean) {
+  if (!salePrice || purchasePrice === null || Number.isNaN(purchasePrice)) return null;
+  const { supplyAmount } = saleAmounts(salePrice, vatIncluded);
+  return Math.round(((supplyAmount - purchasePrice) / supplyAmount) * 1000) / 10;
+}
+
 export function quantityFieldName(itemId: string) {
   return `quantity-${itemId}`;
 }
