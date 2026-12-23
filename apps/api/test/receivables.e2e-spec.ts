@@ -64,6 +64,7 @@ describe('미수 (e2e)', () => {
         partner: { id: b, name: '다라학원' },
         invoiceCount: 2,
         saleCount: 0,
+        serviceRequestCount: 0,
         oldestDueDate: '2026-11-10T00:00:00.000Z',
         unpaidAmount: 170000,
         overdueAmount: 70000,
@@ -101,6 +102,7 @@ describe('미수 (e2e)', () => {
       overdueAmount: 0,
       unusedAmount: 5000,
       sales: [],
+      serviceRequests: [],
       invoices: [
         {
           id: december,
@@ -119,6 +121,76 @@ describe('미수 (e2e)', () => {
     const restored = await s.get(partnerId);
     expect(restored).toMatchObject({ unpaidAmount: 200000, unusedAmount: 5000 });
     expect(restored.invoices.map((invoice) => invoice.id)).toEqual([november, december]);
+  });
+
+  it('완료한 AS의 청구금액을 받고, 받은 동안에는 다시 열 수 없다', async () => {
+    const s = await setup();
+    const partnerId = await s.newPartner('가나상사');
+    const newService = async (symptom: string, laborFee: number) => {
+      const { id } = await s.post('/service-requests', { partnerId, symptom });
+      const charge = { laborFee, hasVat: false, parts: [] };
+      await call('put', `/service-requests/${id}/charge`, s.token, s.companyId).send(charge).expect(200);
+      return id;
+    };
+    const act = (id: string, action: string) =>
+      call('post', `/service-requests/${id}/${action}`, s.token, s.companyId).send({});
+    const jam = await newService('종이 걸림', 50000);
+    const free = await newService('소음', 0);
+    // 완료하기 전에는 받을 돈이 아니다
+    expect(await s.list()).toMatchObject({ total: 0, unpaidAmount: 0 });
+    await act(jam, 'complete').expect(200);
+    await act(free, 'complete').expect(200);
+    const invoice = await s.newInvoice(partnerId, '2026-11', 100000, '2026-12-10');
+    expect((await s.list()).items).toMatchObject([
+      { invoiceCount: 1, saleCount: 0, serviceRequestCount: 1, unpaidAmount: 150000, overdueAmount: 100000 },
+    ]);
+    expect((await s.get(partnerId)).serviceRequests).toMatchObject([
+      { id: jam, symptom: '종이 걸림', totalAmount: 50000, paidAmount: 0, unpaidAmount: 50000, isOverdue: false },
+    ]);
+
+    // 기한이 빠른 청구서부터 채우고 AS를 채운다
+    const payment = await s.pay(partnerId, 120000);
+    expect(payment).toMatchObject({
+      allocations: [
+        { invoiceId: invoice, serviceRequestId: null, symptom: null, amount: 100000 },
+        { invoiceId: null, saleId: null, serviceRequestId: jam, symptom: '종이 걸림', amount: 20000 },
+      ],
+    });
+    const service = await call('get', `/service-requests/${jam}`, s.token, s.companyId).expect(200);
+    expect(service.body).toMatchObject({ totalAmount: 50000, paidAmount: 20000 });
+    await act(jam, 'reopen').expect(409);
+
+    const reallocate = (allocations: object[]) =>
+      call('put', `/payments/${payment.id}/allocations`, s.token, s.companyId).send({ allocations });
+    await reallocate([{ serviceRequestId: jam, amount: 50001 }]).expect(409);
+    await reallocate([{ serviceRequestId: free, amount: 1 }]).expect(409);
+    await reallocate([{ serviceRequestId: jam, invoiceId: invoice, amount: 1 }]).expect(400);
+    await reallocate([{ amount: 1 }]).expect(400);
+    await reallocate([{ serviceRequestId: jam, amount: 50000 }]).expect(200);
+    expect((await s.get(partnerId)).serviceRequests).toEqual([]);
+
+    await s.post(`/payments/${payment.id}/cancel`, {});
+    await act(jam, 'reopen').expect(200);
+    expect(await s.get(partnerId)).toMatchObject({ unpaidAmount: 100000, serviceRequests: [] });
+  });
+
+  it('다시 여는 것과 입금이 겹치면 하나만 된다', async () => {
+    const s = await setup();
+    const partnerId = await s.newPartner('가나상사');
+    const { id } = await s.post('/service-requests', { partnerId, symptom: '종이 걸림' });
+    const send = (method: 'post' | 'put', path: string, body: object) =>
+      call(method, path, s.token, s.companyId).send(body);
+    await send('put', `/service-requests/${id}/charge`, { laborFee: 50000, hasVat: false, parts: [] }).expect(200);
+    await send('post', `/service-requests/${id}/complete`, {}).expect(200);
+    const allocations = [{ serviceRequestId: id, amount: 50000 }];
+    const results = await Promise.all([
+      send('post', '/payments', { partnerId, amount: 50000, receivedOn: '2026-12-01', method: 'CASH', allocations }),
+      send('post', `/service-requests/${id}/reopen`, {}),
+    ]);
+    expect([
+      [201, 409],
+      [409, 200],
+    ]).toContainEqual(results.map((res) => res.status));
   });
 
   it('직원도 볼 수 있고, 다른 회사의 미수는 안 보인다', async () => {

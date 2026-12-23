@@ -56,7 +56,10 @@ export type ServicePart = Pick<ServiceVisitPart, 'id' | 'quantity' | 'unitPrice'
 type ServiceCharge = Pick<
   ServiceRequest,
   'laborFee' | 'hasVat' | 'vatIncluded' | 'supplyAmount' | 'vatAmount' | 'totalAmount' | 'dueDate'
->;
+> & {
+  // 지금까지 받은 돈
+  paidAmount: number;
+};
 
 export type ServiceRequestDetail = ServiceRequestItem &
   ServiceCharge & {

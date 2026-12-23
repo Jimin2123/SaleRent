@@ -12,7 +12,7 @@ import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { ListPaymentsDto } from './dto/list-payments.dto.js';
 import { PaymentAllocationsDto } from './dto/payment-allocations.dto.js';
 
-// 거래처에게 받은 돈과 그 돈을 쓴 청구서와 판매. 모든 조회·수정은 companyId로 범위를 좁힌다
+// 거래처에게 받은 돈과 그 돈을 쓴 청구서, 판매, AS. 모든 조회·수정은 companyId로 범위를 좁힌다
 @Injectable()
 export class PaymentsService {
   private static readonly ACTOR_SELECT = { select: { id: true, user: { select: { name: true } } } } as const;
@@ -32,11 +32,13 @@ export class PaymentsService {
       select: {
         invoiceId: true,
         saleId: true,
+        serviceRequestId: true,
         amount: true,
         invoice: { select: { month: true } },
         sale: { select: { saleNo: true } },
+        serviceRequest: { select: { symptom: true, closedAt: true } },
       },
-      orderBy: [{ invoice: { month: 'asc' } }, { sale: { saleNo: 'asc' } }],
+      orderBy: [{ invoice: { month: 'asc' } }, { sale: { saleNo: 'asc' } }, { serviceRequest: { closedAt: 'asc' } }],
     },
   } satisfies Prisma.PaymentSelect;
 
@@ -109,7 +111,7 @@ export class PaymentsService {
     return { items: payments.map(this.toItem), total, page: query.page, size: query.size };
   }
 
-  // 받은 돈을 쓸 청구서와 판매를 다시 정한다. 남은 돈을 나중에 생긴 청구서나 판매에 쓸 때도 이것으로 한다
+  // 받은 돈을 쓸 청구서, 판매, AS를 다시 정한다. 남은 돈을 나중에 생긴 청구서나 판매, AS에 쓸 때도 이것으로 한다
   async reallocate(companyId: string, id: string, dto: PaymentAllocationsDto): Promise<PaymentItem> {
     await this.prisma.$transaction(async (tx) => {
       const payment = await this.lockPayment(tx, companyId, id);
@@ -121,7 +123,7 @@ export class PaymentsService {
     return this.get(companyId, id);
   }
 
-  // 청구서와 판매에 쓴 돈을 모두 되돌린다. 입금 기록은 취소한 때와 직원을 남기고 지우지 않는다
+  // 청구서, 판매, AS에 쓴 돈을 모두 되돌린다. 입금 기록은 취소한 때와 직원을 남기고 지우지 않는다
   async cancel(member: AuthMember, id: string): Promise<PaymentItem> {
     const { companyId, memberId: canceledByMemberId } = member;
     await this.prisma.$transaction(async (tx) => {
@@ -142,10 +144,12 @@ export class PaymentsService {
     this: void,
     payment: Prisma.PaymentGetPayload<{ select: typeof PaymentsService.PAYMENT_SELECT }>,
   ): PaymentItem {
-    const allocations = payment.allocations.map(({ invoice, sale, ...rest }) => ({
+    const allocations = payment.allocations.map(({ invoice, sale, serviceRequest, ...rest }) => ({
       ...rest,
       month: invoice?.month ?? null,
       saleNo: sale?.saleNo ?? null,
+      symptom: serviceRequest?.symptom ?? null,
+      closedAt: serviceRequest?.closedAt ?? null,
     }));
     const used = allocations.reduce((sum, allocation) => sum + allocation.amount, 0);
     return { ...payment, allocations, unusedAmount: payment.canceledAt ? 0 : payment.amount - used };
@@ -158,7 +162,7 @@ export class PaymentsService {
     if (!account.isActive) throw new ConflictException('사용 중지한 계좌입니다');
   }
 
-  // 취소하지 않은 입금을 잠근다. 청구서와 판매도 잠글 때는 입금을 먼저 잠근다
+  // 취소하지 않은 입금을 잠근다. 청구서와 판매, AS도 잠글 때는 입금을 먼저 잠근다
   private async lockPayment(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<Payment> {
     await tx.$queryRaw`
       SELECT id FROM payments WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid FOR UPDATE`;
@@ -168,8 +172,8 @@ export class PaymentsService {
     return payment;
   }
 
-  // 거래처의 다 받지 못한 청구서와 판매를 결제 기한이 빠른 순으로. 기한이 같으면 오래된 청구서, 판매 순
-  // 동시에 채우거나 취소하지 못하게 청구서, 판매 순으로 잠근다
+  // 거래처의 다 받지 못한 청구서와 판매, 완료한 AS를 결제 기한이 빠른 순으로. 기한이 같으면 오래된 청구서, 판매, AS 순
+  // 동시에 채우거나 취소하지 못하게 청구서, 판매, AS 순으로 잠근다
   private async lockOpenDocuments(
     tx: Prisma.TransactionClient,
     companyId: string,
@@ -185,6 +189,11 @@ export class PaymentsService {
       WHERE company_id = ${companyId}::uuid AND partner_id = ${partnerId}::uuid AND status <> 'CANCELED'
       ORDER BY sale_no
       FOR UPDATE`;
+    await tx.$queryRaw`
+      SELECT id FROM service_requests
+      WHERE company_id = ${companyId}::uuid AND partner_id = ${partnerId}::uuid AND due_date IS NOT NULL
+      ORDER BY id
+      FOR UPDATE`;
     const select = { id: true, totalAmount: true, dueDate: true, allocations: { select: { amount: true } } } as const;
     const invoices = await tx.rentalInvoice.findMany({
       where: { companyId, partnerId },
@@ -196,9 +205,15 @@ export class PaymentsService {
       select,
       orderBy: { saleNo: 'asc' },
     });
+    const requests = await tx.serviceRequest.findMany({
+      where: { companyId, partnerId, dueDate: { not: null } },
+      select,
+      orderBy: { closedAt: 'asc' },
+    });
     return [
       ...invoices.map(({ id, ...invoice }) => ({ invoiceId: id, ...invoice })),
       ...sales.map(({ id, ...sale }) => ({ saleId: id, ...sale })),
+      ...requests.map(({ id, ...request }) => ({ serviceRequestId: id, ...request })),
     ]
       .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())
       .map(({ totalAmount, dueDate: _dueDate, allocations, ...target }) => ({
@@ -209,11 +224,13 @@ export class PaymentsService {
   }
 
   private assertAllocations(amount: number, allocations: Allocation[], documents: OpenDocument[]) {
-    if (allocations.some((allocation) => !allocation.invoiceId === !allocation.saleId)) {
-      throw new BadRequestException('청구서와 판매 중 하나만 골라야 합니다');
+    const hasOneTarget = ({ invoiceId, saleId, serviceRequestId }: Allocation) =>
+      [invoiceId, saleId, serviceRequestId].filter(Boolean).length === 1;
+    if (!allocations.every(hasOneTarget)) {
+      throw new BadRequestException('청구서, 판매, AS 중 하나만 골라야 합니다');
     }
     if (allocations.reduce((sum, allocation) => sum + allocation.amount, 0) > amount) {
-      throw new BadRequestException('청구서와 판매에 쓴 금액이 입금액보다 많습니다');
+      throw new BadRequestException('청구서, 판매, AS에 쓴 금액이 입금액보다 많습니다');
     }
     const unpaid = new Map(documents.map((document) => [targetId(document), document.unpaidAmount]));
     if (allocations.some((allocation) => allocation.amount > (unpaid.get(targetId(allocation)) ?? 0))) {
@@ -228,9 +245,10 @@ export class PaymentsService {
   ) {
     const { id: paymentId, companyId, partnerId } = payment;
     await tx.paymentAllocation.createMany({
-      data: allocations.map(({ invoiceId, saleId, amount }) => ({
+      data: allocations.map(({ invoiceId, saleId, serviceRequestId, amount }) => ({
         invoiceId,
         saleId,
+        serviceRequestId,
         amount,
         paymentId,
         companyId,

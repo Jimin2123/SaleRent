@@ -68,6 +68,7 @@ export class ServiceRequestsService {
     vatAmount: true,
     totalAmount: true,
     dueDate: true,
+    allocations: { select: { amount: true } },
     actorMember: ServiceRequestsService.MEMBER_SELECT,
     closedByMember: ServiceRequestsService.MEMBER_SELECT,
     rentalItem: {
@@ -182,11 +183,13 @@ export class ServiceRequestsService {
   }
 
   async get(companyId: string, id: string): Promise<ServiceRequestDetail> {
-    const request = await this.prisma.serviceRequest.findFirst({
+    const found = await this.prisma.serviceRequest.findFirst({
       where: { id, companyId },
       select: ServiceRequestsService.DETAIL_SELECT,
     });
-    if (!request) throw new NotFoundException('AS 접수를 찾을 수 없습니다');
+    if (!found) throw new NotFoundException('AS 접수를 찾을 수 없습니다');
+    const { allocations, ...rest } = found;
+    const request = { ...rest, paidAmount: allocations.reduce((sum, allocation) => sum + allocation.amount, 0) };
     if (!request.rentalItem) return { ...request, rentalItem: null };
     const { readings, ...rentalItem } = request.rentalItem;
     return { ...request, rentalItem: { ...rentalItem, lastReading: readings[0] ?? null } };
@@ -253,6 +256,8 @@ export class ServiceRequestsService {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.lock(tx, companyId, id);
       if (!current.closedAt) throw new ConflictException('아직 끝나지 않은 AS 접수입니다');
+      const paid = await tx.paymentAllocation.findFirst({ where: { serviceRequestId: id }, select: { id: true } });
+      if (paid) throw new ConflictException('입금이 기록된 AS입니다. 입금을 먼저 취소하세요');
       await tx.serviceRequest.update({
         where: { id },
         data: {

@@ -5,13 +5,14 @@ import type {
   ReceivableList,
   UnpaidInvoice,
   UnpaidSale,
+  UnpaidServiceRequest,
 } from '../interfaces/receivable.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { groupBy } from '../utils/rental-invoice.util.js';
 import { ListReceivablesDto } from './dto/list-receivables.dto.js';
 
-// 거래처별 미수. 확정한 청구서와 판매에서 받은 돈을 뺀 값이라 따로 저장하지 않는다
+// 거래처별 미수. 확정한 청구서와 판매, 완료한 AS에서 받은 돈을 뺀 값이라 따로 저장하지 않는다
 @Injectable()
 export class ReceivablesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -23,18 +24,20 @@ export class ReceivablesService {
       select: { id: true, name: true },
     });
     const partnerIds = partners.map((partner) => partner.id);
-    const [invoices, sales, unused] = await Promise.all([
+    const [invoices, sales, requests, unused] = await Promise.all([
       this.unpaidInvoices(companyId, partnerIds),
       this.unpaidSales(companyId, partnerIds),
+      this.unpaidServiceRequests(companyId, partnerIds),
       this.unusedAmounts(companyId, partnerIds),
     ]);
     const names = new Map(partners.map((partner) => [partner.id, partner.name]));
-    const documents = [...invoices, ...sales];
+    const documents = [...invoices, ...sales, ...requests];
     const all = groupBy(documents, (document) => document.partnerId)
       .map((group) => ({
         partner: { id: group[0].partnerId, name: names.get(group[0].partnerId)! },
         invoiceCount: group.filter((document) => 'month' in document).length,
         saleCount: group.filter((document) => 'saleNo' in document).length,
+        serviceRequestCount: group.filter((document) => 'symptom' in document).length,
         oldestDueDate: new Date(Math.min(...group.map((document) => document.dueDate.getTime()))),
         unusedAmount: unused.get(group[0].partnerId) ?? 0,
         ...this.sumAmounts(group),
@@ -63,22 +66,24 @@ export class ReceivablesService {
       select: { id: true, name: true },
     });
     if (!partner) throw new NotFoundException('거래처를 찾을 수 없습니다');
-    const [invoices, sales, unused] = await Promise.all([
+    const [invoices, sales, requests, unused] = await Promise.all([
       this.unpaidInvoices(companyId, [partnerId]),
       this.unpaidSales(companyId, [partnerId]),
+      this.unpaidServiceRequests(companyId, [partnerId]),
       this.unusedAmounts(companyId, [partnerId]),
     ]);
     return {
       partner,
       unusedAmount: unused.get(partnerId) ?? 0,
-      ...this.sumAmounts([...invoices, ...sales]),
+      ...this.sumAmounts([...invoices, ...sales, ...requests]),
       invoices: invoices.map(({ partnerId: _partnerId, ...invoice }) => invoice),
       sales: sales.map(({ partnerId: _partnerId, ...sale }) => sale),
+      serviceRequests: requests.map(({ partnerId: _partnerId, ...request }) => request),
     };
   }
 
-  private sumAmounts(documents: (UnpaidInvoice | UnpaidSale)[]) {
-    const sum = (list: (UnpaidInvoice | UnpaidSale)[]) =>
+  private sumAmounts(documents: (UnpaidInvoice | UnpaidSale | UnpaidServiceRequest)[]) {
+    const sum = (list: (UnpaidInvoice | UnpaidSale | UnpaidServiceRequest)[]) =>
       list.reduce((total, document) => total + document.unpaidAmount, 0);
     return { unpaidAmount: sum(documents), overdueAmount: sum(documents.filter((document) => document.isOverdue)) };
   }
@@ -117,7 +122,26 @@ export class ReceivablesService {
       ORDER BY s.sale_no`;
   }
 
-  // 거래처마다 받았지만 청구서나 판매에 쓰지 않은 돈
+  // 완료한 순. 받을 돈이 있는 완료한 AS에만 결제 기한이 있다
+  private async unpaidServiceRequests(
+    companyId: string,
+    partnerIds: string[],
+  ): Promise<(UnpaidServiceRequest & { partnerId: string })[]> {
+    return this.prisma.$queryRaw`
+      SELECT r.id, r.partner_id AS "partnerId", r.symptom, r.closed_at AS "closedAt", r.due_date AS "dueDate",
+        r.total_amount AS "totalAmount",
+        COALESCE(SUM(a.amount), 0)::int AS "paidAmount",
+        (r.total_amount - COALESCE(SUM(a.amount), 0))::int AS "unpaidAmount",
+        r.due_date < ${todayInKorea()}::date AS "isOverdue"
+      FROM service_requests r
+      LEFT JOIN payment_allocations a ON a.service_request_id = r.id
+      WHERE r.company_id = ${companyId}::uuid AND r.partner_id = ANY(${partnerIds}::uuid[]) AND r.due_date IS NOT NULL
+      GROUP BY r.id
+      HAVING r.total_amount > COALESCE(SUM(a.amount), 0)
+      ORDER BY r.closed_at, r.id`;
+  }
+
+  // 거래처마다 받았지만 청구서나 판매, AS에 쓰지 않은 돈
   private async unusedAmounts(companyId: string, partnerIds: string[]): Promise<Map<string, number>> {
     const where = { companyId, partnerId: { in: partnerIds } };
     const [received, used] = await Promise.all([
