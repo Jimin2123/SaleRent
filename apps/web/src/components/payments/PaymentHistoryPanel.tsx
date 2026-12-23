@@ -35,7 +35,7 @@ function PaymentHistoryPanel() {
   const editingPayment = list?.items.find((payment) => payment.id === editing && !payment.canceledAt);
 
   const cancel = async (payment: Payment) => {
-    const question = `${payment.partner.name}의 입금 ${formatWon(payment.amount)}을 취소할까요? 청구서와 판매에 쓴 돈이 되돌아가고, 취소한 입금은 다시 살릴 수 없어요`;
+    const question = `${payment.partner.name}의 입금 ${formatWon(payment.amount)}을 취소할까요? 청구서와 판매, AS에 쓴 돈이 되돌아가고, 취소한 입금은 다시 살릴 수 없어요`;
     if (!window.confirm(question)) return;
     setRequestError('');
     setSubmitting(true);

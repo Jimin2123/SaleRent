@@ -64,13 +64,21 @@ const REQUEST = {
   actorMember: { id: 'member-2', user: { name: '홍길동' } },
   closedByMember: null as { id: string; user: { name: string } } | null,
   visits: [VISIT],
+  laborFee: 0,
+  hasVat: true,
+  vatIncluded: false,
+  supplyAmount: 0,
+  vatAmount: 0,
+  totalAmount: 0,
+  paidAmount: 0,
+  dueDate: null as string | null,
 };
-const DONE = {
-  ...REQUEST,
+const DONE_STATE = {
   status: 'DONE',
   closedAt: '2026-12-22T02:00:00.000Z',
   closedByMember: { id: 'member-1', user: { name: '이직원' } },
 };
+const DONE = { ...REQUEST, ...DONE_STATE };
 const contact = (id: string, name: string, phone: string | null, more = {}) => ({
   id,
   name,
@@ -294,7 +302,15 @@ test('방문한 날과 한 일을 적고, 잘못 적은 기록은 지운다', as
 
 test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 돌아온다고 알려 준다', async ({ page }) => {
   const stock = (id: string, name: string, spec: string | null, quantity: number) => ({
-    product: { id, name, spec, unit: 'PIECE', status: 'ACTIVE', category: { id: 'c', name: '소모품', parent: null } },
+    product: {
+      id,
+      name,
+      spec,
+      unit: 'PIECE',
+      status: 'ACTIVE',
+      defaultSalePrice: 30000,
+      category: { id: 'c', name: '소모품', parent: null },
+    },
     quantity,
   });
   const toner = stock('toner-1', '검정 토너', 'C3530용', 3);
@@ -312,7 +328,7 @@ test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 �
       bodies.push(bodyOf(route));
       // 화면에서 고른 뒤 다른 직원이 먼저 쓴 경우
       if (bodies.length === 1) return json({ message: '검정 토너: 재고가 부족합니다 (지금 1개)' }, 400)(route);
-      const parts = [{ product: toner.product, quantity: 2 }];
+      const parts = [{ id: 'part-1', product: toner.product, quantity: 2, unitPrice: 5000, amount: 10000 }];
       visits = [{ ...VISIT, id: 'visit-2', visitedOn: '2026-12-22T00:00:00.000Z', work: '토너 교환', parts }];
       return json({ ...REQUEST, visits }, 201)(route);
     },
@@ -339,10 +355,17 @@ test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 �
     await form.getByRole('button', { name: '기록 추가' }).click();
     await expect(quantity).toHaveAccessibleDescription(message);
   }
+  await quantity.fill('2');
+  // 빌려준 장비의 AS는 무상으로 시작한다
+  const price = form.getByLabel('검정 토너 단가');
+  await expect(price).toHaveValue('0');
+  await price.fill('');
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  await expect(price).toHaveAccessibleDescription('단가를 입력하세요. 무상이면 0');
   expect(bodies).toEqual([]);
 
   // 실패하면 적은 내용을 그대로 둔다
-  await quantity.fill('2');
+  await price.fill('5000');
   await form.getByRole('button', { name: '기록 추가' }).click();
   await expect(form.getByRole('alert')).toHaveText('검정 토너: 재고가 부족합니다 (지금 1개)');
   await expect(quantity).toHaveValue('2');
@@ -354,7 +377,7 @@ test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 �
   expect(bodies[1]).toEqual({
     visitedOn: '2026-12-22',
     work: '토너 교환',
-    parts: [{ productId: 'toner-1', quantity: 2 }],
+    parts: [{ productId: 'toner-1', quantity: 2, unitPrice: 5000 }],
   });
 
   let message = '';
@@ -364,6 +387,67 @@ test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 �
   });
   await page.getByRole('button', { name: '2026-12-22 방문 기록 지우기' }).click();
   expect(message).toContain('쓴 소모품은 재고로 돌아와요');
+});
+
+test('수리비와 소모품 단가, 부가세를 적으면 합계가 바뀌고, 완료하면 저장한 뒤 끝낸다', async ({ page }) => {
+  const part = {
+    id: 'part-1',
+    product: { id: 'toner-1', name: '검정 토너', spec: null, unit: 'PIECE' },
+    quantity: 2,
+    unitPrice: 30000,
+    amount: 60000,
+  };
+  let current = {
+    ...REQUEST,
+    rentalItem: null as typeof REQUEST.rentalItem,
+    visits: [{ ...VISIT, parts: [part] }],
+    supplyAmount: 60000,
+    vatAmount: 6000,
+    totalAmount: 66000,
+  };
+  const sent: unknown[] = [];
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json(current)(route),
+    'PUT /service-requests/request-1/charge': (route: Route) => {
+      const body = bodyOf(route);
+      sent.push(body);
+      const amounts = { supplyAmount: 90000, vatAmount: 0, totalAmount: 90000 };
+      const visits = [{ ...VISIT, parts: [{ ...part, unitPrice: 25000, amount: 50000 }] }];
+      current = { ...current, ...amounts, visits, laborFee: 40000, hasVat: false };
+      return json(current)(route);
+    },
+    'POST /service-requests/request-1/complete': (route: Route) => {
+      sent.push('complete');
+      current = { ...current, ...DONE_STATE, dueDate: '2027-01-10T00:00:00.000Z' };
+      return json(current)(route);
+    },
+  });
+  const card = page.getByRole('form', { name: 'AS 청구금액' });
+  await expect(card).toContainText('합계 66,000원');
+  await expect(card.getByRole('button', { name: '금액 저장' })).toBeDisabled();
+
+  await card.getByLabel('수리비').fill('사만원');
+  await expect(card.getByLabel('수리비')).toHaveAccessibleDescription('0 이상 정수로 입력하세요 (9자리까지)');
+  await page.getByRole('button', { name: '완료' }).click();
+  await expect(page.getByText('청구금액을 다시 확인하세요')).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await card.getByLabel('수리비').fill('40000');
+  await card.getByLabel('2026-12-21 검정 토너 2개 단가').fill('25000');
+  await expect(card).toContainText('공급가액 90,000원 + 부가세 9,000원 = 합계 99,000원');
+  await card.getByText('부가세 받기').click();
+  await expect(card).toContainText('공급가액 90,000원 + 부가세 0원 = 합계 90,000원');
+
+  await page.getByRole('button', { name: '완료' }).click();
+  await expect(page.getByRole('link', { name: '입금 기록' })).toHaveAttribute(
+    'href',
+    '/payments/new?partnerId=partner-1',
+  );
+  expect(sent).toEqual([{ laborFee: 40000, hasVat: false, parts: [{ id: 'part-1', unitPrice: 25000 }] }, 'complete']);
+  // 끝난 뒤에는 금액만 보인다
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await expect(card).toContainText('합계 90,000원');
+  await expect(page.getByText('2027-01-10')).toBeVisible();
 });
 
 test('접수한 AS를 직접 시작하면 진행 중이 된다', async ({ page }) => {

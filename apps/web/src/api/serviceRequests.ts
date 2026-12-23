@@ -1,7 +1,8 @@
 // AS 접수·방문 기록 API 응답 타입과 화면에 쓰는 이름표
 
 import { PRODUCT_UNIT_LABEL, productLabel, type ProductUnit } from '@/api/products';
-import type { MoveItem } from '@/api/rentalContracts';
+import { parseAmount, type MoveItem } from '@/api/rentalContracts';
+import { saleAmounts } from '@/api/sales';
 
 export type ServiceRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'CANCELED';
 
@@ -57,8 +58,12 @@ export interface ServiceRequestList {
 
 // 방문해서 쓴 소모품
 interface ServicePart {
+  id: string;
   product: { id: string; name: string; spec: string | null; unit: ProductUnit };
   quantity: number;
+  // 0이면 무상
+  unitPrice: number;
+  amount: number;
 }
 
 interface ServiceVisit {
@@ -85,6 +90,18 @@ export interface ServiceRequestDetail extends ServiceRequestItem {
   closedByMember: ServiceMember | null;
   rentalItem: ServiceDetailItem | null;
   visits: ServiceVisit[];
+  // 수리비
+  laborFee: number;
+  // 부가세를 받는지
+  hasVat: boolean;
+  // 적은 금액에 부가세가 들어 있는지. 접수할 때의 회사 설정
+  vatIncluded: boolean;
+  supplyAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  // 완료했고 받을 돈이 있을 때만 있다
+  dueDate: string | null;
 }
 
 // POST /service-requests, PATCH /service-requests/:id 요청 본문
@@ -113,3 +130,58 @@ export function partsLabel(parts: ServicePart[]) {
     )
     .join(', ');
 }
+
+// 아직 저장하지 않은 청구금액 입력. 고치지 않은 칸은 없다
+export interface ChargeDraft {
+  laborFee?: string;
+  hasVat?: boolean;
+  // 소모품 줄 id별 단가
+  prices: Record<string, string>;
+}
+
+export const EMPTY_CHARGE: ChargeDraft = { prices: {} };
+
+// 저장된 값에 입력한 값을 덮어 칸에 보여 줄 값과 합계, 오류, 보낼 내용을 구한다
+export function readCharge(request: ServiceRequestDetail, draft: ChargeDraft) {
+  const errors: Record<string, string> = {};
+  const laborFee = draft.laborFee ?? (request.laborFee > 0 ? String(request.laborFee) : '');
+  const labor = parseAmount(laborFee) ?? 0;
+  if (Number.isNaN(labor)) errors.laborFee = AMOUNT_ERROR;
+  const parts = request.visits.flatMap((visit) =>
+    visit.parts.map((part) => {
+      const unitPrice = draft.prices[part.id] ?? String(part.unitPrice);
+      const price = parseAmount(unitPrice);
+      if (price === null) errors[part.id] = '단가를 입력하세요. 무상이면 0';
+      else if (Number.isNaN(price)) errors[part.id] = AMOUNT_ERROR;
+      return {
+        id: part.id,
+        visitedOn: visit.visitedOn.slice(0, 10),
+        label: partsLabel([part]),
+        unitPrice,
+        price: price || 0,
+        amount: part.quantity * (price || 0),
+      };
+    }),
+  );
+  const hasVat = draft.hasVat ?? request.hasVat;
+  const total = (labor || 0) + parts.reduce((sum, part) => sum + part.amount, 0);
+  return {
+    laborFee,
+    hasVat,
+    parts,
+    amounts: hasVat
+      ? saleAmounts(total, request.vatIncluded)
+      : { supplyAmount: total, vatAmount: 0, totalAmount: total },
+    errors,
+    isValid: Object.keys(errors).length === 0,
+    isChanged: draft.laborFee !== undefined || draft.hasVat !== undefined || Object.keys(draft.prices).length > 0,
+    body: { laborFee: labor, hasVat, parts: parts.map(({ id, price }) => ({ id, unitPrice: price })) },
+  };
+}
+
+// 완료한 AS에서 아직 받지 못한 돈. 완료하기 전이거나 취소했으면 받을 돈이 없다
+export function unpaidCharge({ status, totalAmount, paidAmount }: ServiceRequestDetail) {
+  return status === 'DONE' ? totalAmount - paidAmount : 0;
+}
+
+const AMOUNT_ERROR = '0 이상 정수로 입력하세요 (9자리까지)';
