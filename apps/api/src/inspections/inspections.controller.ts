@@ -31,10 +31,10 @@ export class InspectionsController {
     return this.inspections.listDue(member.companyId, query);
   }
 
-  // 잘못 적은 점검 기록은 지우고 다시 적는다
+  // 잘못 적은 점검 기록은 지우고 다시 적는다. 쓴 소모품은 재고로 돌아오고, 함께 만든 AS는 남는다
   @Delete(':id')
   @HttpCode(204)
   remove(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
-    return this.inspections.remove(member.companyId, id);
+    return this.inspections.remove(member, id);
   }
 }

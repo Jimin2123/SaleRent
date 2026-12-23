@@ -1,4 +1,4 @@
-import type { Company, Inspection, RentalContract } from '../generated/prisma/client.js';
+import type { Company, Inspection, Product, RentalContract, ServiceRequest } from '../generated/prisma/client.js';
 
 // 새 계약에 처음 채우는 점검 주기(개월). null이면 점검하지 않는다
 export type InspectionSettings = Pick<Company, 'inspectionMonths'>;
@@ -33,6 +33,10 @@ export interface DueInspectionList {
 export type InspectionItem = Pick<Inspection, 'id' | 'inspectedOn' | 'work' | 'createdAt'> & {
   contract: InspectionContract;
   actorMember: Member;
+  // 점검하면서 고쳐 만든 AS. 없으면 null
+  serviceRequest: Pick<ServiceRequest, 'id' | 'symptom'> | null;
+  // 고치지 않고 쓴 소모품. 고쳤으면 AS에 있어 빈 배열
+  parts: { product: Pick<Product, 'id' | 'name' | 'spec' | 'unit'>; quantity: number }[];
 };
 
 export interface InspectionList {

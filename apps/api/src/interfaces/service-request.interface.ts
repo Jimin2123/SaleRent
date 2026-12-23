@@ -61,10 +61,19 @@ type ServiceCharge = Pick<
   paidAmount: number;
 };
 
+// 정기점검하면서 고친 것
+export type RepairRecord = Pick<ServiceRequest, 'partnerId' | 'symptom'> &
+  Pick<ServiceVisit, 'visitedOn' | 'work'> & {
+    rentalItemId: string;
+    parts: { productId: string; quantity: number }[];
+  };
+
 export type ServiceRequestDetail = ServiceRequestItem &
   ServiceCharge & {
     actorMember: Member;
     closedByMember: Member | null;
+    // 정기점검에서 만든 AS면 그 점검. 점검 기록을 지웠으면 null
+    inspection: { id: string; inspectedOn: Date; contractId: string } | null;
     // 회수·교체에 필요한 값. 기본 매수가 null인 색은 카운터를 넣지 않는다
     rentalItem:
       | (ServiceRentalItem &

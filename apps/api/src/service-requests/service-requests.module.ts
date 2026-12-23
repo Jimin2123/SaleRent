@@ -9,5 +9,6 @@ import { ServiceRequestsService } from './service-requests.service.js';
   imports: [RentalContractsModule, StocksModule],
   controllers: [ServiceRequestsController],
   providers: [ServiceRequestsService],
+  exports: [ServiceRequestsService],
 })
 export class ServiceRequestsModule {}
