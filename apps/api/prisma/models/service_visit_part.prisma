@@ -1,0 +1,19 @@
+// AS로 방문해서 쓴 소모품 한 줄. 재고는 방문을 기록할 때 StockMovement로 빠지고, 여기에는 받을 돈을 남김
+model ServiceVisitPart {
+  id String @id @default(uuid()) @db.Uuid
+
+  quantity  Int // 1 이상 (raw SQL CHECK)
+  unitPrice Int @map("unit_price") // 단가. 무상이면 0. 부가세가 들어 있는지는 접수의 vatIncluded
+  amount    Int // 수량 × 단가 (raw SQL CHECK)
+
+  companyId String       @map("company_id") @db.Uuid
+  visitId   String       @map("visit_id") @db.Uuid
+  visit     ServiceVisit @relation(fields: [visitId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visit_parts_visit")
+  productId String       @map("product_id") @db.Uuid
+  product   Product      @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict, map: "fk_service_visit_parts_product")
+
+  // 한 방문에 같은 소모품은 한 줄
+  @@unique([visitId, productId], map: "uk_service_visit_parts_visit_product")
+  @@index([productId], map: "idx_service_visit_parts_product")
+  @@map("service_visit_parts")
+}

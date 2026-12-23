@@ -9,6 +9,8 @@ export interface StockItem {
     spec: string | null;
     unit: ProductUnit;
     status: ProductStatus;
+    // 원 단위. 정하지 않았으면 null
+    defaultSalePrice: number | null;
     category: { id: string; name: string; parent: { id: string; name: string } | null };
   };
   quantity: number;

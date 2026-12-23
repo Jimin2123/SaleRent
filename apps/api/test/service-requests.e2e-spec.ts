@@ -1,4 +1,5 @@
 import type { ServiceRequestDetail, ServiceRequestList } from './../src/interfaces/service-request.interface.js';
+import { todayInKorea } from './../src/utils/date.util.js';
 import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
 
 describe('AS 접수 (e2e)', () => {
@@ -19,7 +20,7 @@ describe('AS 접수 (e2e)', () => {
   async function setup() {
     const company = await t.newCompany();
     const { token, companyId } = company;
-    const send = (method: 'post' | 'patch' | 'delete', path: string, body: Body = {}, as = token) =>
+    const send = (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: Body = {}, as = token) =>
       call(method, path, as, companyId).send(body);
     const make = async (path: string, body: Body) => (await send('post', path, body).expect(201)).body as Created;
     const category = await make('/product-categories', { name: '복합기' });
@@ -246,40 +247,41 @@ describe('AS 접수 (e2e)', () => {
     });
   });
 
-  describe('쓴 소모품', () => {
-    // 검정 토너 5개와 드럼 1개가 있고, AS 한 건을 접수했다
-    async function setupParts() {
-      const s = await setup();
-      const category = await s.make('/product-categories', { name: '소모품' });
-      const consumable = async (name: string, quantity: number) => {
-        const { id } = await s.make('/products', {
-          name,
-          categoryId: category.id,
-          productType: 'CONSUMABLE',
-          trackingType: 'QUANTITY',
-          unit: 'PIECE',
-          isSellable: true,
-        });
-        await s.make(`/stocks/${id}/receipts`, { quantity });
-        return id;
-      };
-      const toner = await consumable('검정 토너', 5);
-      const drum = await consumable('드럼', 1);
-      const { id } = await s.received();
-      const visit = (parts: unknown, as = s.token) =>
-        s.send('post', `/service-requests/${id}/visits`, { visitedOn: '2026-12-05', work: '토너 교환', parts }, as);
-      // 재고 수량. 이력 합계와 늘 같아야 한다
-      const stockOf = async (productId: string) => {
-        const { quantity } = await t.prisma.inventoryStock.findUniqueOrThrow({ where: { productId } });
-        const sum = await t.prisma.stockMovement.aggregate({ where: { productId }, _sum: { quantityDelta: true } });
-        expect(sum._sum.quantityDelta).toBe(quantity);
-        return quantity;
-      };
-      const lastMovement = (productId: string) =>
-        t.prisma.stockMovement.findFirst({ where: { productId }, orderBy: { createdAt: 'desc' } });
-      return { ...s, id, toner, drum, visit, stockOf, lastMovement };
-    }
+  // 검정 토너 5개와 드럼 1개가 있고, AS 한 건을 접수했다
+  async function setupParts() {
+    const s = await setup();
+    const category = await s.make('/product-categories', { name: '소모품' });
+    const consumable = async (name: string, quantity: number) => {
+      const { id } = await s.make('/products', {
+        name,
+        categoryId: category.id,
+        productType: 'CONSUMABLE',
+        trackingType: 'QUANTITY',
+        unit: 'PIECE',
+        isSellable: true,
+        defaultSalePrice: 30000,
+      });
+      await s.make(`/stocks/${id}/receipts`, { quantity });
+      return id;
+    };
+    const toner = await consumable('검정 토너', 5);
+    const drum = await consumable('드럼', 1);
+    const { id } = await s.received();
+    const visit = (parts: unknown, as = s.token) =>
+      s.send('post', `/service-requests/${id}/visits`, { visitedOn: '2026-12-05', work: '토너 교환', parts }, as);
+    // 재고 수량. 이력 합계와 늘 같아야 한다
+    const stockOf = async (productId: string) => {
+      const { quantity } = await t.prisma.inventoryStock.findUniqueOrThrow({ where: { productId } });
+      const sum = await t.prisma.stockMovement.aggregate({ where: { productId }, _sum: { quantityDelta: true } });
+      expect(sum._sum.quantityDelta).toBe(quantity);
+      return quantity;
+    };
+    const lastMovement = (productId: string) =>
+      t.prisma.stockMovement.findFirst({ where: { productId }, orderBy: { createdAt: 'desc' } });
+    return { ...s, id, toner, drum, visit, stockOf, lastMovement };
+  }
 
+  describe('쓴 소모품', () => {
     it('직원이 방문 기록에 쓴 소모품을 적으면 재고가 줄고, 기록을 지우면 돌아온다', async () => {
       const s = await setupParts();
       const staff = await t.newMember(s.companyId, 'STAFF');
@@ -363,6 +365,107 @@ describe('AS 접수 (e2e)', () => {
       const removed = await Promise.all([s.send('delete', path), s.send('delete', path)]);
       expect(removed.map((res) => res.status).sort()).toEqual([200, 404]);
       expect(await s.stockOf(s.toner)).toBe(3);
+    });
+  });
+
+  describe('청구금액', () => {
+    async function setupCharge() {
+      const s = await setupParts();
+      const { id } = await s.received();
+      const act = (path: string, data: Body = {}) => s.send('post', `/service-requests/${id}${path}`, data);
+      const visit = async (parts: unknown) =>
+        (await act('/visits', { visitedOn: '2026-12-05', work: '토너 교환', parts }).expect(201))
+          .body as ServiceRequestDetail;
+      const charge = (data: Body, as = s.token) => s.send('put', `/service-requests/${id}/charge`, data, as);
+      return { ...s, id, act, visit, charge };
+    }
+
+    it('수리비와 쓴 소모품을 더하고, 부가세를 붙이거나 뺀다', async () => {
+      const s = await setupCharge();
+      const staff = await t.newMember(s.companyId, 'STAFF');
+      expect(await s.get(s.id)).toMatchObject({ laborFee: 0, hasVat: true, vatIncluded: false, totalAmount: 0 });
+
+      // 단가를 적지 않으면 품목의 판매가, 0원이면 무상
+      const visited = await s.visit([
+        { productId: s.toner, quantity: 2 },
+        { productId: s.drum, quantity: 1, unitPrice: 0 },
+      ]);
+      const [toner, drum] = visited.visits[0].parts;
+      expect(toner).toMatchObject({ quantity: 2, unitPrice: 30000, amount: 60000 });
+      expect(drum).toMatchObject({ unitPrice: 0, amount: 0 });
+      expect(visited).toMatchObject({ supplyAmount: 60000, vatAmount: 6000, totalAmount: 66000 });
+
+      const parts = [{ id: toner.id, unitPrice: 25000 }];
+      expect((await s.charge({ laborFee: 40000, hasVat: true, parts }, staff).expect(200)).body).toMatchObject({
+        laborFee: 40000,
+        supplyAmount: 90000,
+        vatAmount: 9000,
+        totalAmount: 99000,
+      });
+      const withoutVat = await s.charge({ laborFee: 40000, hasVat: false, parts: [] }).expect(200);
+      expect(withoutVat.body).toMatchObject({ supplyAmount: 90000, vatAmount: 0, totalAmount: 90000 });
+      // 재고는 방문을 기록할 때 한 번만 빠진다
+      expect(await s.stockOf(s.toner)).toBe(3);
+
+      const removed = await s.send('delete', `/service-requests/${s.id}/visits/${visited.visits[0].id}`).expect(200);
+      expect(removed.body).toMatchObject({ laborFee: 40000, totalAmount: 40000 });
+    });
+
+    it('회사가 부가세 포함으로 정했으면 적은 금액에서 부가세를 떼고, 설정을 바꿔도 접수한 AS는 그대로다', async () => {
+      const s = await setupParts();
+      const setIncluded = (saleVatIncluded: boolean) =>
+        t.prisma.company.update({ where: { id: s.companyId }, data: { saleVatIncluded } });
+      await setIncluded(true);
+      const { id } = await s.received();
+      await setIncluded(false);
+      const res = await s.send('put', `/service-requests/${id}/charge`, { laborFee: 11000, hasVat: true, parts: [] });
+      expect(res.body).toMatchObject({ vatIncluded: true, supplyAmount: 10000, vatAmount: 1000, totalAmount: 11000 });
+    });
+
+    it('임대 장비의 AS는 소모품 단가를 0원으로 시작한다', async () => {
+      const base = await setupParts();
+      const { id } = await base.received({ rentalItemId: base.item1.id });
+      const body = { visitedOn: '2026-12-05', work: '토너 교환', parts: [{ productId: base.toner, quantity: 1 }] };
+      const res = await base.send('post', `/service-requests/${id}/visits`, body).expect(201);
+      expect(res.body).toMatchObject({ visits: [{ parts: [{ unitPrice: 0, amount: 0 }] }], totalAmount: 0 });
+    });
+
+    it('완료하면 받을 돈이 있을 때만 결제 기한이 생기고, 다시 열면 없어진다', async () => {
+      const s = await setupCharge();
+      await t.prisma.partner.update({ where: { id: s.partner.id }, data: { defaultPaymentDay: 1 } });
+      await s.charge({ laborFee: 10000, hasVat: true, parts: [] }).expect(200);
+      // 결제일이 오늘보다 앞이면 오늘까지로 한다
+      await t.prisma.company.update({ where: { id: s.companyId }, data: { paymentDueMonth: 'SAME_MONTH' } });
+      const done = (await s.act('/complete').expect(200)).body as ServiceRequestDetail;
+      expect(done.dueDate).toBe(`${todayInKorea()}T00:00:00.000Z`);
+      await s.charge({ laborFee: 0, hasVat: true, parts: [] }).expect(409);
+      expect((await s.act('/reopen').expect(200)).body).toMatchObject({ dueDate: null, totalAmount: 11000 });
+      expect((await s.act('/cancel').expect(200)).body).toMatchObject({ dueDate: null });
+      await s.act('/reopen').expect(200);
+      await s.charge({ laborFee: 0, hasVat: true, parts: [] }).expect(200);
+      expect((await s.act('/complete').expect(200)).body).toMatchObject({ dueDate: null, totalAmount: 0 });
+    });
+
+    it('잘못된 금액이나 다른 접수의 소모품이면 바꾸지 않는다', async () => {
+      const s = await setupCharge();
+      const other = await setupCharge();
+      const { visits } = await other.visit([{ productId: other.toner, quantity: 1 }]);
+      await s.charge({ laborFee: -1, hasVat: true, parts: [] }).expect(400);
+      await s.charge({ laborFee: 1000, parts: [] }).expect(400);
+      await s.charge({ laborFee: 2_147_483_647, hasVat: true, parts: [] }).expect(400);
+      const parts = [{ id: visits[0].parts[0].id, unitPrice: 1 }];
+      await s.charge({ laborFee: 1000, hasVat: true, parts }).expect(404);
+      await s.charge({ laborFee: 1000, hasVat: true, parts: [parts[0], parts[0]] }).expect(400);
+      await s
+        .act('/visits', {
+          visitedOn: '2026-12-05',
+          work: '토너 교환',
+          parts: [{ productId: s.toner, quantity: 2, unitPrice: 2_147_483_647 }],
+        })
+        .expect(400);
+      expect(await s.get(s.id)).toMatchObject({ laborFee: 0, totalAmount: 0, visits: [] });
+      expect(await s.stockOf(s.toner)).toBe(5);
+      await other.send('put', `/service-requests/${s.id}/charge`, { laborFee: 0, hasVat: true, parts: [] }).expect(404);
     });
   });
 

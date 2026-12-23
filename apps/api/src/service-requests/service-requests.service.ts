@@ -2,24 +2,22 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 
 import type { Prisma, ServiceRequest } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
-import type {
-  RentedItem,
-  ServicePart,
-  ServiceRequestDetail,
-  ServiceRequestList,
-} from '../interfaces/service-request.interface.js';
+import type { RentedItem, ServiceRequestDetail, ServiceRequestList } from '../interfaces/service-request.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RentalContractsService } from '../rental-contracts/rental-contracts.service.js';
 import { RentalDispatchService } from '../rental-contracts/rental-dispatch.service.js';
 import { StocksService } from '../stocks/stocks.service.js';
 import { todayInKorea } from '../utils/date.util.js';
 import { toDate } from '../utils/prisma.util.js';
+import { documentDueDate } from '../utils/rental-invoice.util.js';
+import { calculateSaleAmounts, MAX_AMOUNT } from '../utils/sale.util.js';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto.js';
 import { CreateServiceVisitDto } from './dto/create-service-visit.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
 import { ReplaceServiceItemDto } from './dto/replace-service-item.dto.js';
 import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
 import { ServicePartDto } from './dto/service-part.dto.js';
+import { UpdateServiceChargeDto } from './dto/update-service-charge.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 
 // AS 접수와 방문 기록. 모든 조회·수정은 companyId로 범위를 좁히고, 다른 회사 접수는 404
@@ -63,6 +61,14 @@ export class ServiceRequestsService {
   } satisfies Prisma.ServiceRequestSelect;
   private static readonly DETAIL_SELECT = {
     ...ServiceRequestsService.ITEM_SELECT,
+    laborFee: true,
+    hasVat: true,
+    vatIncluded: true,
+    supplyAmount: true,
+    vatAmount: true,
+    totalAmount: true,
+    dueDate: true,
+    allocations: { select: { amount: true } },
     actorMember: ServiceRequestsService.MEMBER_SELECT,
     closedByMember: ServiceRequestsService.MEMBER_SELECT,
     rentalItem: {
@@ -85,6 +91,16 @@ export class ServiceRequestsService {
         work: true,
         createdAt: true,
         actorMember: ServiceRequestsService.MEMBER_SELECT,
+        parts: {
+          select: {
+            id: true,
+            quantity: true,
+            unitPrice: true,
+            amount: true,
+            product: { select: { id: true, name: true, spec: true, unit: true } },
+          },
+          orderBy: { product: { name: 'asc' } },
+        },
       },
       orderBy: [{ visitedOn: 'asc' }, { createdAt: 'asc' }],
     },
@@ -106,8 +122,12 @@ export class ServiceRequestsService {
     if (!partner) throw new NotFoundException('거래처를 찾을 수 없습니다');
     await this.assertRentalItem(partner.id, dto.rentalItemId);
     await this.assertAssignee(companyId, dto.assigneeMemberId);
+    const { saleVatIncluded: vatIncluded } = await this.prisma.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { saleVatIncluded: true },
+    });
     const { id } = await this.prisma.serviceRequest.create({
-      data: { ...data, visitDueOn: toDate(visitDueOn), companyId, actorMemberId },
+      data: { ...data, vatIncluded, visitDueOn: toDate(visitDueOn), companyId, actorMemberId },
       select: { id: true },
     });
     return this.get(companyId, id);
@@ -163,19 +183,16 @@ export class ServiceRequestsService {
   }
 
   async get(companyId: string, id: string): Promise<ServiceRequestDetail> {
-    const request = await this.prisma.serviceRequest.findFirst({
+    const found = await this.prisma.serviceRequest.findFirst({
       where: { id, companyId },
       select: ServiceRequestsService.DETAIL_SELECT,
     });
-    if (!request) throw new NotFoundException('AS 접수를 찾을 수 없습니다');
-    const parts = await this.findParts(
-      companyId,
-      request.visits.map((visit) => visit.id),
-    );
-    const visits = request.visits.map((visit) => ({ ...visit, parts: parts.get(visit.id) ?? [] }));
-    if (!request.rentalItem) return { ...request, visits, rentalItem: null };
+    if (!found) throw new NotFoundException('AS 접수를 찾을 수 없습니다');
+    const { allocations, ...rest } = found;
+    const request = { ...rest, paidAmount: allocations.reduce((sum, allocation) => sum + allocation.amount, 0) };
+    if (!request.rentalItem) return { ...request, rentalItem: null };
     const { readings, ...rentalItem } = request.rentalItem;
-    return { ...request, visits, rentalItem: { ...rentalItem, lastReading: readings[0] ?? null } };
+    return { ...request, rentalItem: { ...rentalItem, lastReading: readings[0] ?? null } };
   }
 
   async update(companyId: string, id: string, dto: UpdateServiceRequestDto): Promise<ServiceRequestDetail> {
@@ -186,6 +203,28 @@ export class ServiceRequestsService {
       if (dto.rentalItemId !== current.rentalItemId) await this.assertRentalItem(current.partnerId, dto.rentalItemId);
       if (dto.assigneeMemberId !== current.assigneeMemberId) await this.assertAssignee(companyId, dto.assigneeMemberId);
       await tx.serviceRequest.update({ where: { id }, data: { ...data, visitDueOn: toDate(visitDueOn) } });
+    });
+    return this.get(companyId, id);
+  }
+
+  // 수리비와 부가세, 이미 적은 소모품의 단가를 고치고 합계를 다시 계산한다
+  async updateCharge(companyId: string, id: string, dto: UpdateServiceChargeDto): Promise<ServiceRequestDetail> {
+    const { parts, ...charge } = dto;
+    await this.prisma.$transaction(async (tx) => {
+      const request = await this.lockUnfinished(tx, companyId, id);
+      const rows = await tx.serviceVisitPart.findMany({
+        where: { id: { in: parts.map((part) => part.id) }, visit: { requestId: id } },
+      });
+      const quantities = new Map(rows.map((row) => [row.id, row.quantity]));
+      for (const { id: partId, unitPrice } of parts) {
+        const quantity = quantities.get(partId);
+        if (!quantity) throw new NotFoundException('쓴 소모품을 찾을 수 없습니다');
+        await tx.serviceVisitPart.update({
+          where: { id: partId },
+          data: { unitPrice, amount: this.partAmount(quantity, unitPrice) },
+        });
+      }
+      await this.recalculate(tx, { ...request, ...charge });
     });
     return this.get(companyId, id);
   }
@@ -202,8 +241,12 @@ export class ServiceRequestsService {
   async close(member: AuthMember, id: string, status: 'DONE' | 'CANCELED'): Promise<ServiceRequestDetail> {
     const { companyId, memberId: closedByMemberId } = member;
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUnfinished(tx, companyId, id);
-      await tx.serviceRequest.update({ where: { id }, data: { status, closedAt: new Date(), closedByMemberId } });
+      const { partnerId, totalAmount } = await this.lockUnfinished(tx, companyId, id);
+      const dueDate = status === 'DONE' && totalAmount > 0 ? await this.findDueDate(tx, companyId, partnerId) : null;
+      await tx.serviceRequest.update({
+        where: { id },
+        data: { status, dueDate, closedAt: new Date(), closedByMemberId },
+      });
     });
     return this.get(companyId, id);
   }
@@ -213,9 +256,16 @@ export class ServiceRequestsService {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.lock(tx, companyId, id);
       if (!current.closedAt) throw new ConflictException('아직 끝나지 않은 AS 접수입니다');
+      const paid = await tx.paymentAllocation.findFirst({ where: { serviceRequestId: id }, select: { id: true } });
+      if (paid) throw new ConflictException('입금이 기록된 AS입니다. 입금을 먼저 취소하세요');
       await tx.serviceRequest.update({
         where: { id },
-        data: { status: current.startedAt ? 'IN_PROGRESS' : 'OPEN', closedAt: null, closedByMemberId: null },
+        data: {
+          status: current.startedAt ? 'IN_PROGRESS' : 'OPEN',
+          dueDate: null,
+          closedAt: null,
+          closedByMemberId: null,
+        },
       });
     });
     return this.get(companyId, id);
@@ -230,7 +280,10 @@ export class ServiceRequestsService {
       const visit = await tx.serviceVisit.create({
         data: { work: dto.work, visitedOn: new Date(dto.visitedOn), requestId: id, companyId, actorMemberId },
       });
-      if (dto.parts?.length) await this.useParts(tx, member, visit.id, request.partnerId, dto.parts);
+      if (dto.parts?.length) {
+        await this.useParts(tx, member, visit.id, request, dto.parts);
+        await this.recalculate(tx, request);
+      }
     });
     return this.get(companyId, id);
   }
@@ -239,7 +292,8 @@ export class ServiceRequestsService {
   async removeVisit(member: AuthMember, id: string, visitId: string): Promise<ServiceRequestDetail> {
     const { companyId } = member;
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUnfinished(tx, companyId, id);
+      const request = await this.lockUnfinished(tx, companyId, id);
+      await tx.serviceVisitPart.deleteMany({ where: { visitId, visit: { requestId: id } } });
       const { count } = await tx.serviceVisit.deleteMany({ where: { id: visitId, requestId: id } });
       if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
       const used = await tx.stockMovement.findMany({
@@ -256,6 +310,7 @@ export class ServiceRequestsService {
           memo,
         });
       }
+      await this.recalculate(tx, request);
     });
     return this.get(companyId, id);
   }
@@ -298,37 +353,75 @@ export class ServiceRequestsService {
     return { itemId: request.rentalItemId, contractId, symptom: request.symptom.slice(0, 200) };
   }
 
-  // 쓴 소모품을 재고에서 뺀다. 무엇을 썼는지는 재고 이력에만 남긴다
+  // 받을 돈을 수리비와 쓴 소모품으로 다시 계산한다. 접수를 잠근 뒤에 부른다
+  private async recalculate(tx: Prisma.TransactionClient, { id, laborFee, hasVat, vatIncluded }: ServiceRequest) {
+    const { _sum } = await tx.serviceVisitPart.aggregate({
+      where: { visit: { requestId: id } },
+      _sum: { amount: true },
+    });
+    const total = laborFee + (_sum.amount ?? 0);
+    const amounts = hasVat
+      ? calculateSaleAmounts(total, vatIncluded)
+      : { supplyAmount: total, vatAmount: 0, totalAmount: total };
+    this.assertAmount(amounts.totalAmount);
+    await tx.serviceRequest.update({ where: { id }, data: { laborFee, hasVat, ...amounts } });
+  }
+
+  private partAmount(quantity: number, unitPrice: number): number {
+    const amount = quantity * unitPrice;
+    this.assertAmount(amount);
+    return amount;
+  }
+
+  private assertAmount(amount: number) {
+    if (amount > MAX_AMOUNT) throw new BadRequestException('AS 청구금액이 너무 큽니다');
+  }
+
+  // 오늘 완료한 AS의 결제 기한. 판매와 같은 규칙
+  private async findDueDate(tx: Prisma.TransactionClient, companyId: string, partnerId: string): Promise<Date> {
+    const { defaultPaymentDay, company } = await tx.partner.findUniqueOrThrow({
+      where: { id: partnerId, companyId },
+      select: { defaultPaymentDay: true, company: { select: { paymentDueMonth: true } } },
+    });
+    return documentDueDate(todayInKorea(), defaultPaymentDay, company.paymentDueMonth);
+  }
+
+  // 쓴 소모품을 단가와 함께 남기고 재고에서 뺀다
   private async useParts(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     visitId: string,
-    partnerId: string,
+    { partnerId, rentalItemId }: ServiceRequest,
     parts: ServicePartDto[],
   ) {
-    const quantities = new Map(parts.map((part) => [part.productId, part.quantity]));
+    const partOf = new Map(parts.map((part) => [part.productId, part]));
     // 재고를 늘 같은 순서로 잠그도록 id 순으로 처리한다
     const products = await tx.product.findMany({
       where: {
-        id: { in: [...quantities.keys()] },
+        id: { in: [...partOf.keys()] },
         companyId: member.companyId,
         trackingType: 'QUANTITY',
         status: 'ACTIVE',
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, defaultSalePrice: true },
       orderBy: { id: 'asc' },
     });
     if (products.length !== parts.length) {
       throw new BadRequestException('수량으로 관리하고 단종하지 않은 품목만 쓸 수 있습니다');
     }
     const partner = await tx.partner.findUniqueOrThrow({ where: { id: partnerId }, select: { name: true } });
-    for (const { id: productId, name } of products) {
+    for (const { id: productId, name, defaultSalePrice } of products) {
+      const { quantity, unitPrice = rentalItemId ? 0 : (defaultSalePrice ?? 0) } = partOf.get(productId)!;
+      const amount = this.partAmount(quantity, unitPrice);
+      await tx.serviceVisitPart.create({
+        data: { quantity, unitPrice, amount, productId, visitId, companyId: member.companyId },
+      });
       await this.stocks.change(
         tx,
         member,
         {
           productId,
-          quantityDelta: -quantities.get(productId)!,
+          quantityDelta: -quantity,
           reason: 'SERVICE_USE',
           sourceType: 'SERVICE_VISIT',
           sourceId: visitId,
@@ -337,25 +430,6 @@ export class ServiceRequestsService {
         `${name}: `,
       );
     }
-  }
-
-  // 방문 기록마다 쓴 소모품. 품목 이름순
-  private async findParts(companyId: string, visitIds: string[]): Promise<Map<string, ServicePart[]>> {
-    const movements = await this.prisma.stockMovement.findMany({
-      where: { companyId, sourceType: 'SERVICE_VISIT', reason: 'SERVICE_USE', sourceId: { in: visitIds } },
-      select: {
-        sourceId: true,
-        quantityDelta: true,
-        product: { select: { id: true, name: true, spec: true, unit: true } },
-      },
-      orderBy: { product: { name: 'asc' } },
-    });
-    const parts = new Map<string, ServicePart[]>();
-    for (const { sourceId, quantityDelta, product } of movements) {
-      const part = { product, quantity: -quantityDelta };
-      parts.set(sourceId!, [...(parts.get(sourceId!) ?? []), part]);
-    }
-    return parts;
   }
 
   private async lock(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<ServiceRequest> {

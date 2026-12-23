@@ -19,6 +19,7 @@ export class StocksService {
     spec: true,
     unit: true,
     status: true,
+    defaultSalePrice: true,
     category: { select: { id: true, name: true, parent: { select: { id: true, name: true } } } },
   } satisfies Prisma.ProductSelect;
 

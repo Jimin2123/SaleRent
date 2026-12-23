@@ -14,6 +14,9 @@ export type UnpaidInvoice = UnpaidDocument & { month: Date };
 // 다 받지 못한 판매. 출고 전인 판매도 있다
 export type UnpaidSale = UnpaidDocument & { saleNo: string; soldOn: Date };
 
+// 완료했지만 청구금액을 다 받지 못한 AS
+export type UnpaidServiceRequest = UnpaidDocument & { symptom: string; closedAt: Date };
+
 export interface ReceivableAmounts {
   unpaidAmount: number;
   // 그중 결제 기한이 지난 금액
@@ -25,9 +28,10 @@ export type ReceivableItem = ReceivableAmounts & {
   partner: { id: string; name: string };
   invoiceCount: number;
   saleCount: number;
+  serviceRequestCount: number;
   // 가장 오래된 결제 기한
   oldestDueDate: Date;
-  // 받았지만 아직 청구서나 판매에 쓰지 않은 돈. unpaidAmount에서 빼지 않은 값
+  // 받았지만 아직 청구서나 판매, AS에 쓰지 않은 돈. unpaidAmount에서 빼지 않은 값
   unusedAmount: number;
 };
 
@@ -46,4 +50,6 @@ export type ReceivableDetail = ReceivableAmounts & {
   invoices: UnpaidInvoice[];
   // 등록한 순
   sales: UnpaidSale[];
+  // 완료한 순
+  serviceRequests: UnpaidServiceRequest[];
 };
