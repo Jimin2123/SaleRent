@@ -172,7 +172,7 @@ function AssetForm({ initial, defaultProductId = '', submitLabel, cancelTo, onSu
               defaultValue={dateOnly(initial?.purchasedAt ?? null) ?? ''}
             />
             <AmountField
-              label="매입가 (원)"
+              label="매입가 (원, 부가세 별도)"
               name="purchasePrice"
               error={fieldErrors.purchasePrice}
               defaultValue={initial?.purchasePrice ?? ''}
