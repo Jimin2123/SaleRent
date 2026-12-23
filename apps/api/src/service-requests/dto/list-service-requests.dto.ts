@@ -1,13 +1,14 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 import { ServiceRequestStatus } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 
 export class ListServiceRequestsDto {
+  // UNFINISHED면 접수와 진행 중을 함께
   @IsOptional()
-  @IsEnum(ServiceRequestStatus)
-  status?: ServiceRequestStatus;
+  @IsIn([...Object.values(ServiceRequestStatus), 'UNFINISHED'])
+  status?: ServiceRequestStatus | 'UNFINISHED';
 
   // 이 직원(회사 멤버 id)이 담당하는 접수만
   @IsOptional()

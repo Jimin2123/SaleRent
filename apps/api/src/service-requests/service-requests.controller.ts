@@ -61,6 +61,13 @@ export class ServiceRequestsController {
     return this.requests.update(member.companyId, id, dto);
   }
 
+  // 방문하기 전에 직접 진행 중으로 바꾼다
+  @Post(':id/start')
+  @HttpCode(200)
+  start(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<ServiceRequestDetail> {
+    return this.requests.start(member.companyId, id);
+  }
+
   @Post(':id/complete')
   @HttpCode(200)
   complete(@CurrentMember() member: AuthMember, @Param('id', ParseUUIDPipe) id: string): Promise<ServiceRequestDetail> {

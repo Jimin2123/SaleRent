@@ -23,7 +23,7 @@ type Moves = Pick<
 
 export type ServiceRequestItem = Pick<
   ServiceRequest,
-  'id' | 'symptom' | 'contactName' | 'contactPhone' | 'visitDueOn' | 'status' | 'createdAt' | 'closedAt'
+  'id' | 'symptom' | 'contactName' | 'contactPhone' | 'visitDueOn' | 'status' | 'createdAt' | 'startedAt' | 'closedAt'
 > & {
   partner: { id: string; name: string };
   assigneeMember: Member | null;
