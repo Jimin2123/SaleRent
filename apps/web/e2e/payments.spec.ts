@@ -6,6 +6,7 @@ const RECEIVABLE = {
   partner: { id: 'partner-1', name: '서윤치과' },
   invoiceCount: 2,
   saleCount: 0,
+  serviceRequestCount: 0,
   oldestDueDate: '2026-12-10T00:00:00.000Z',
   unpaidAmount: 200000,
   overdueAmount: 100000,
@@ -19,6 +20,7 @@ const RECEIVABLES = {
       partner: { id: 'partner-2', name: '한빛상사' },
       invoiceCount: 0,
       saleCount: 1,
+      serviceRequestCount: 3,
       oldestDueDate: '2027-01-10T00:00:00.000Z',
       unpaidAmount: 50000,
       overdueAmount: 0,
@@ -43,6 +45,7 @@ const DETAIL = {
     { ...INVOICE, id: 'inv-11', month: '2026-11-01T00:00:00.000Z', dueDate: '2027-01-10' },
   ],
   sales: [],
+  serviceRequests: [],
 };
 const SALE = {
   ...INVOICE,
@@ -74,7 +77,9 @@ const PAYMENT = {
   bankAccount: { id: 'account-1', bankName: '국민은행', accountNumber: '123-45', alias: null },
   actorMember: { id: 'member-1', user: { name: '이직원' } },
   canceledByMember: null,
-  allocations: [{ invoiceId: 'inv-10', month: '2026-10-01T00:00:00.000Z', saleId: null, saleNo: null, amount: 100000 }],
+  allocations: [
+    { invoiceId: 'inv-10', month: '2026-10-01T00:00:00.000Z', saleId: null, serviceRequestId: null, amount: 100000 },
+  ] as Record<string, unknown>[],
   unusedAmount: 50000,
 };
 const CANCELED = {
@@ -113,8 +118,8 @@ test('거래처별 미수를 보고, 기한 지난 거래처와 이름으로 찾
   });
   await page.getByRole('link', { name: '수납', exact: true }).click();
   await expect(page.getByText('받을 돈 250,000원 · 기한 지남 100,000원')).toBeVisible();
-  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText('2건—2026-12-10100,000원200,000원—');
-  await expect(page.getByRole('row', { name: /한빛상사/ })).toContainText('—1건2027-01-10—50,000원20,000원');
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText('2건——2026-12-10100,000원200,000원—');
+  await expect(page.getByRole('row', { name: /한빛상사/ })).toContainText('—1건3건2027-01-10—50,000원20,000원');
 
   await page.getByLabel('결제 기한').selectOption('기한 지난 거래처');
   await expect.poll(() => queries.at(-1)?.get('status')).toBe('OVERDUE');
@@ -225,7 +230,9 @@ test('청구서와 판매를 결제 기한이 빠른 것부터 함께 채운다'
 
 test('판매에 쓴 입금은 판매번호로 보이고, 다른 곳으로 옮길 수 있다', async ({ page }) => {
   let body: unknown;
-  const allocations = [{ invoiceId: null, month: null, saleId: 'sale-1', saleNo: 'SL-000001', amount: 30000 }];
+  const allocations = [
+    { invoiceId: null, month: null, saleId: 'sale-1', saleNo: 'SL-000001', serviceRequestId: null, amount: 30000 },
+  ];
   await open(page, '/payments?tab=history', {
     'GET /payments': paymentsOf([{ ...PAYMENT, amount: 30000, unusedAmount: 0, allocations }]),
     'PUT /payments/pay-1/allocations': (route: Route) => {
@@ -246,6 +253,59 @@ test('판매에 쓴 입금은 판매번호로 보이고, 다른 곳으로 옮길
       { invoiceId: 'inv-10', amount: 20000 },
     ],
   });
+});
+
+test('완료한 AS도 기한 순으로 함께 채우고, 입금 내역에서 다시 나눌 수 있다', async ({ page }) => {
+  const service = {
+    ...INVOICE,
+    id: 'request-1',
+    symptom: '종이가 자꾸 걸려요. 어제부터 두 번째 트레이만 그래요',
+    closedAt: '2026-12-20T03:00:00.000Z',
+    dueDate: '2026-12-10',
+    totalAmount: 66000,
+    unpaidAmount: 66000,
+  };
+  const label = 'AS 12월 20일 · 종이가 자꾸 걸려요. 어제부터 두 번…';
+  let body: unknown;
+  await open(page, '/payments/new?partnerId=partner-1', {
+    'GET /receivables/partner-1': json({ ...DETAIL, sales: [SALE], serviceRequests: [service] }),
+    'POST /payments': (route: Route) => {
+      body = route.request().postDataJSON();
+      return json(PAYMENT, 201)(route);
+    },
+    'GET /payments': paymentsOf([
+      {
+        ...PAYMENT,
+        allocations: [
+          {
+            invoiceId: null,
+            saleId: null,
+            serviceRequestId: 'request-1',
+            symptom: service.symptom,
+            closedAt: service.closedAt,
+            amount: 66000,
+          },
+        ],
+        unusedAmount: 84000,
+      },
+    ]),
+  });
+  await page.getByLabel('금액 (원)').fill('150000');
+  // 기한이 같은 판매 다음에 AS를 채운다
+  await expect(page.getByLabel(`${label}에 쓸 금액`)).toHaveValue('20,000');
+  await page.getByRole('button', { name: '저장' }).click();
+  await expect(page).toHaveURL(/tab=history/);
+  await expect
+    .poll(() => body)
+    .toMatchObject({
+      allocations: [
+        { invoiceId: 'inv-10', amount: 100000 },
+        { saleId: 'sale-1', amount: 30000 },
+        { serviceRequestId: 'request-1', amount: 20000 },
+      ],
+    });
+
+  await expect(page.getByRole('row', { name: /서윤치과/ })).toContainText(`${label} 66,000원`);
 });
 
 test('거래처를 찾아 고르고, 받을 청구서가 없어도 기록할 수 있다', async ({ page }) => {

@@ -10,11 +10,12 @@ export interface ReceivableItem {
   partner: { id: string; name: string };
   invoiceCount: number;
   saleCount: number;
+  serviceRequestCount: number;
   oldestDueDate: string;
   unpaidAmount: number;
   // 그중 결제 기한이 지난 금액
   overdueAmount: number;
-  // 받았지만 아직 청구서나 판매에 쓰지 않은 돈
+  // 받았지만 아직 청구서나 판매, AS에 쓰지 않은 돈
   unusedAmount: number;
 }
 
@@ -28,7 +29,7 @@ export interface ReceivableList {
   overdueAmount: number;
 }
 
-// 다 받지 못한 청구서나 판매
+// 다 받지 못한 청구서나 판매, AS
 interface UnpaidDocument {
   id: string;
   dueDate: string;
@@ -48,12 +49,14 @@ export interface ReceivableDetail {
   invoices: (UnpaidDocument & { month: string })[];
   // 등록한 순
   sales: (UnpaidDocument & { saleNo: string; soldOn: string })[];
+  // 완료한 순
+  serviceRequests: (UnpaidDocument & { symptom: string; closedAt: string })[];
 }
 
 // 받은 돈을 쓰는 곳. API에 보내는 모양
-type AllocationTarget = { invoiceId: string } | { saleId: string };
+type AllocationTarget = { invoiceId: string } | { saleId: string } | { serviceRequestId: string };
 
-// 받은 돈을 쓸 수 있는 청구서나 판매. unpaidAmount까지 쓸 수 있다
+// 받은 돈을 쓸 수 있는 청구서나 판매, AS. unpaidAmount까지 쓸 수 있다
 export interface AllocatableDocument {
   id: string;
   label: string;
@@ -62,14 +65,19 @@ export interface AllocatableDocument {
   target: AllocationTarget;
 }
 
-// 청구서·판매 id별로 입력한 금액
+// 청구서·판매·AS id별로 입력한 금액
 export type AllocationValues = Record<string, string>;
 
 const invoiceLabel = (month: string) => monthLabel(month.slice(0, 7));
 const saleLabel = (saleNo: string) => `판매 ${saleNo}`;
+// 예: AS 12월 22일 · 종이가 자꾸 걸려요. AS는 번호가 없어 완료한 날과 증상으로 알아본다
+const serviceLabel = (closedAt: string, symptom: string) => {
+  const date = new Date(closedAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
+  return `AS ${date} · ${symptom.length > 20 ? `${symptom.slice(0, 20)}…` : symptom}`;
+};
 
-// 받을 청구서와 판매를 결제 기한이 빠른 순으로. 기한이 같으면 청구서가 먼저 (API가 채우는 순서와 같다)
-export function unpaidDocuments({ invoices, sales }: ReceivableDetail): AllocatableDocument[] {
+// 받을 청구서와 판매, AS를 결제 기한이 빠른 순으로. 기한이 같으면 청구서, 판매, AS 순 (API가 채우는 순서와 같다)
+export function unpaidDocuments({ invoices, sales, serviceRequests }: ReceivableDetail): AllocatableDocument[] {
   return [
     ...invoices.map((invoice) => ({
       ...invoice,
@@ -77,6 +85,11 @@ export function unpaidDocuments({ invoices, sales }: ReceivableDetail): Allocata
       target: { invoiceId: invoice.id },
     })),
     ...sales.map((sale) => ({ ...sale, label: saleLabel(sale.saleNo), target: { saleId: sale.id } })),
+    ...serviceRequests.map((request) => ({
+      ...request,
+      label: serviceLabel(request.closedAt, request.symptom),
+      target: { serviceRequestId: request.id },
+    })),
   ].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
@@ -112,10 +125,11 @@ export function readAllocations(amount: number, documents: AllocatableDocument[]
 
 type Actor = { id: string; user: { name: string } };
 
-// 받은 돈을 쓴 청구서나 판매
+// 받은 돈을 쓴 청구서나 판매, AS. 셋 중 하나만 있다
 type PaymentAllocation = { amount: number } & (
-  | { invoiceId: string; month: string; saleId: null; saleNo: null }
-  | { invoiceId: null; month: null; saleId: string; saleNo: string }
+  | { invoiceId: string; month: string; saleId: null; serviceRequestId: null }
+  | { invoiceId: null; saleId: string; saleNo: string; serviceRequestId: null }
+  | { invoiceId: null; saleId: null; serviceRequestId: string; symptom: string; closedAt: string }
 );
 
 // GET /payments 항목. 거래처에게 받은 돈 한 번
@@ -130,7 +144,7 @@ export interface Payment {
   bankAccount: { id: string; bankName: string; accountNumber: string; alias: string | null } | null;
   actorMember: Actor;
   canceledByMember: Actor | null;
-  // 청구한 달이 오래된 청구서부터, 그다음 판매
+  // 청구한 달이 오래된 청구서부터, 그다음 판매, AS
   allocations: PaymentAllocation[];
   // 쓰지 않고 남은 돈. 취소했으면 0
   unusedAmount: number;
@@ -145,16 +159,19 @@ export interface PaymentList {
 
 // 입금을 쓴 곳의 id와 이름
 export function allocatedDocument(allocation: PaymentAllocation) {
-  return allocation.invoiceId !== null
-    ? {
-        id: allocation.invoiceId,
-        label: invoiceLabel(allocation.month),
-        target: { invoiceId: allocation.invoiceId },
-      }
-    : { id: allocation.saleId, label: saleLabel(allocation.saleNo), target: { saleId: allocation.saleId } };
+  if (allocation.invoiceId !== null) {
+    const { invoiceId, month } = allocation;
+    return { id: invoiceId, label: invoiceLabel(month), target: { invoiceId } };
+  }
+  if (allocation.saleId !== null) {
+    const { saleId, saleNo } = allocation;
+    return { id: saleId, label: saleLabel(saleNo), target: { saleId } };
+  }
+  const { serviceRequestId, symptom, closedAt } = allocation;
+  return { id: serviceRequestId, label: serviceLabel(closedAt, symptom), target: { serviceRequestId } };
 }
 
-// 이미 기록한 입금을 다시 나눠 쓸 수 있는 청구서와 판매. 이 입금이 채운 금액은 되돌려 놓고 센다
+// 이미 기록한 입금을 다시 나눠 쓸 수 있는 청구서와 판매, AS. 이 입금이 채운 금액은 되돌려 놓고 센다
 // 이 입금으로 다 받은 것은 미수 목록에 없어 입금 내역에서 가져와 앞에 둔다
 export function allocatableDocuments(payment: Payment, receivable: ReceivableDetail): AllocatableDocument[] {
   const used = payment.allocations.map((allocation) => ({

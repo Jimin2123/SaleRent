@@ -14,7 +14,7 @@ function PaymentsPage() {
     <div className="space-y-4">
       <PageHeader
         title="수납"
-        description="확정한 청구서와 판매의 돈을 받았는지 거래처별로 확인해요"
+        description="확정한 청구서와 판매, 완료한 AS의 돈을 받았는지 거래처별로 확인해요"
         actions={<ButtonLink to="/payments/new">+ 입금 기록</ButtonLink>}
       />
       <div role="tablist" className="flex gap-1 border-b border-slate-200">

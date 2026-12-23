@@ -124,7 +124,7 @@ function PaymentForm({ receivable, onChangePartner, onStale }: PaymentFormProps)
 
         <FormSection
           title="쓸 곳"
-          description="결제 기한이 빠른 청구서와 판매부터 채워요. 거래처가 다른 것을 냈다고 하면 금액을 바꾸세요"
+          description="결제 기한이 빠른 청구서와 판매, AS부터 채워요. 거래처가 다른 것을 냈다고 하면 금액을 바꾸세요"
         >
           {documents.length === 0 ? (
             <p className="text-sm text-slate-500">받을 돈이 없어요. 받은 돈은 거래처에 남겨 두고 나중에 쓸 수 있어요</p>

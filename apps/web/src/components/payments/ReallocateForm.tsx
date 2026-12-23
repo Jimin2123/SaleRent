@@ -71,7 +71,9 @@ function ReallocateForm({ payment, onDone, onCancel }: ReallocateFormProps) {
         (documents.length > 0 ? (
           <AllocationFields documents={documents} values={values} result={result} onChange={setValues} />
         ) : (
-          <p className="text-sm text-slate-500">받을 돈이 없어요. 다음 청구서를 확정하거나 판매한 뒤에 쓸 수 있어요</p>
+          <p className="text-sm text-slate-500">
+            받을 돈이 없어요. 다음 청구서를 확정하거나 판매, AS를 한 뒤에 쓸 수 있어요
+          </p>
         ))}
       {(error || requestError) && (
         <p role="alert" className="text-sm text-red-500">

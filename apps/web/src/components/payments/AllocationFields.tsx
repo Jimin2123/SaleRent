@@ -10,7 +10,7 @@ interface AllocationFieldsProps {
   onChange: (values: AllocationValues) => void;
 }
 
-// 받은 돈을 어느 청구서와 판매에 얼마 쓸지 적는 칸. 저장하기 전에 더 받을 돈과 남는 입금액을 바로 보여 준다
+// 받은 돈을 어느 청구서와 판매, AS에 얼마 쓸지 적는 칸. 저장하기 전에 더 받을 돈과 남는 입금액을 바로 보여 준다
 function AllocationFields({ documents, values, result, onChange }: AllocationFieldsProps) {
   const { used: usedBy, errors, unusedAmount } = result;
   return (
