@@ -28,6 +28,8 @@ export interface Product {
   isRentable: boolean;
   isSellable: boolean;
   defaultSalePrice: number | null;
+  // 마지막으로 산 단가. 부가세를 뺀 금액
+  lastPurchasePrice: number | null;
   status: ProductStatus;
   memo: string | null;
   categoryId: string;

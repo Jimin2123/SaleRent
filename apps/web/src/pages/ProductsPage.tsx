@@ -10,15 +10,18 @@ import {
   TRACKING_TYPE_LABEL,
   type ProductList,
 } from '@/api/products';
+import type { BillingSettings } from '@/api/rentalContracts';
 import TextField from '@/components/form/TextField';
 import PageHeader from '@/components/layout/PageHeader';
 import CategoryOptions from '@/components/products/CategoryOptions';
+import MarginRate from '@/components/products/MarginRate';
 import ProductStatusBadge from '@/components/products/ProductStatusBadge';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import EmptyRow from '@/components/ui/EmptyRow';
 import Pagination from '@/components/ui/Pagination';
+import useFetch from '@/hooks/useFetch';
 import useProductCategories from '@/hooks/useProductCategories';
 import { formatWon } from '@/utils/format';
 
@@ -31,6 +34,7 @@ function ProductsPage() {
   const status = params.get('status') ?? '';
   const page = Number(params.get('page')) || 1;
   const { categories } = useProductCategories();
+  const { data: settings } = useFetch<BillingSettings>('/company/billing-settings', {}, '');
   const [list, setList] = useState<ProductList | null>(null);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -189,6 +193,13 @@ function ProductsPage() {
                       </td>
                       <td className="px-4 py-3 text-right text-slate-500">
                         {p.defaultSalePrice === null ? '—' : formatWon(p.defaultSalePrice)}
+                        <div>
+                          <MarginRate
+                            salePrice={p.defaultSalePrice}
+                            purchasePrice={p.lastPurchasePrice}
+                            vatIncluded={settings?.saleVatIncluded}
+                          />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <ProductStatusBadge status={p.status} />

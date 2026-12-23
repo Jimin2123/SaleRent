@@ -12,15 +12,18 @@ import {
   type ProductType,
   type TrackingType,
 } from '@/api/products';
+import { parseAmount, type BillingSettings } from '@/api/rentalContracts';
 import AmountField from '@/components/form/AmountField';
 import ChoiceOption from '@/components/form/ChoiceOption';
 import FieldError from '@/components/form/FieldError';
 import FormSection from '@/components/form/FormSection';
 import TextField from '@/components/form/TextField';
 import CategoryPicker from '@/components/products/CategoryPicker';
+import MarginRate from '@/components/products/MarginRate';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
+import useFetch from '@/hooks/useFetch';
 
 interface ProductFormProps {
   // 주면 수정, 없으면 등록
@@ -37,6 +40,10 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
   const [trackingType, setTrackingType] = useState<TrackingType>(initial?.trackingType ?? 'SERIAL');
   const [isRentable, setIsRentable] = useState(initial?.isRentable ?? true);
   const [category, setCategory] = useState<CategorySummary | null>(initial?.category ?? null);
+  // 마진율을 바로 보여 주려고 입력한 글자를 들고 있는다
+  const [salePrice, setSalePrice] = useState(String(initial?.defaultSalePrice ?? ''));
+  const [purchasePrice, setPurchasePrice] = useState(String(initial?.lastPurchasePrice ?? ''));
+  const { data: settings } = useFetch<BillingSettings>('/company/billing-settings', {}, '');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -77,8 +84,10 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
     if (!field('name')) errors.name = '품목명을 입력하세요';
     if (!category) errors.categoryId = '분류를 고르세요';
     if (!rentable && !isSellable) errors.usage = '렌탈과 판매 중 하나 이상 고르세요';
-    const price = field('defaultSalePrice').replace(/,/g, '');
-    if (price && !/^\d+$/.test(price)) errors.defaultSalePrice = '0 이상 숫자로 입력하세요';
+    const defaultSalePrice = parseAmount(salePrice);
+    const lastPurchasePrice = parseAmount(purchasePrice);
+    if (Number.isNaN(defaultSalePrice)) errors.defaultSalePrice = PRICE_ERROR;
+    if (Number.isNaN(lastPurchasePrice)) errors.lastPurchasePrice = PRICE_ERROR;
     if (!showErrors(formElement, errors)) return;
 
     setError('');
@@ -93,7 +102,8 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
         isRentable: rentable,
         isSellable,
         spec: field('spec') || empty,
-        defaultSalePrice: price ? Number(price) : empty,
+        defaultSalePrice: defaultSalePrice ?? empty,
+        lastPurchasePrice: lastPurchasePrice ?? empty,
         memo: field('memo') || empty,
       });
     } catch (err) {
@@ -234,13 +244,34 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
         </FormSection>
 
         <FormSection title="가격과 메모" description="판매 주문을 만들 때 기본값으로 들어가요">
-          <AmountField
-            label="기본 판매가 (원)"
-            name="defaultSalePrice"
-            error={fieldErrors.defaultSalePrice}
-            defaultValue={initial?.defaultSalePrice ?? ''}
-            placeholder="1,500,000"
-          />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <AmountField
+                label="기본 판매가 (원)"
+                name="defaultSalePrice"
+                error={fieldErrors.defaultSalePrice}
+                value={salePrice}
+                onChange={(e) => setSalePrice(e.target.value)}
+                placeholder="1,500,000"
+              />
+              <MarginRate
+                salePrice={parseAmount(salePrice)}
+                purchasePrice={parseAmount(purchasePrice)}
+                vatIncluded={settings?.saleVatIncluded}
+              />
+            </div>
+            <div className="space-y-2">
+              <AmountField
+                label="최종매입단가 (원)"
+                name="lastPurchasePrice"
+                error={fieldErrors.lastPurchasePrice}
+                value={purchasePrice}
+                onChange={(e) => setPurchasePrice(e.target.value)}
+                placeholder="1,000,000"
+              />
+              <p className="text-xs text-slate-500">부가세를 뺀 금액. 입고할 때 단가를 적으면 바뀌어요</p>
+            </div>
+          </div>
           <label className="block space-y-2">
             <span className="block text-sm leading-none font-medium text-slate-950">메모</span>
             <textarea
@@ -268,6 +299,8 @@ function ProductForm({ initial, submitLabel, cancelTo, onSubmit }: ProductFormPr
     </form>
   );
 }
+
+const PRICE_ERROR = '0 이상 정수로 입력하세요 (9자리까지)';
 
 const PRODUCT_TYPES: ProductType[] = ['EQUIPMENT', 'CONSUMABLE', 'SERVICE'];
 

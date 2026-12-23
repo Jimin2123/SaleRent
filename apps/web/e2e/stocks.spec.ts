@@ -152,11 +152,12 @@ test('직원도 산 개수만 넣어 입고하고, 이력에 입고로 남는다
   expect(body).toBeUndefined();
 
   await page.getByLabel('들어온 수량').fill('10');
+  await page.getByLabel('산 단가').fill('30000');
   await page.getByLabel('메모').fill('토너상사');
   await page.getByRole('button', { name: '입고' }).last().click();
   await expect(page.getByRole('row', { name: /입고/ })).toContainText('+10');
   await expect(page.getByRole('main')).toContainText('15개');
-  expect(body).toEqual({ quantity: 10, memo: '토너상사' });
+  expect(body).toEqual({ quantity: 10, unitPrice: 30000, memo: '토너상사' });
 });
 
 test('직원에게는 조정·폐기 버튼이 보이지 않는다', async ({ page }) => {

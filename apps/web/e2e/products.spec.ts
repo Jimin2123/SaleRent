@@ -24,6 +24,7 @@ const PRODUCT = {
   isRentable: true,
   isSellable: true,
   defaultSalePrice: 1500000,
+  lastPurchasePrice: 900000,
   status: 'ACTIVE',
   memo: null,
   categoryId: 'cat-color',
@@ -44,6 +45,7 @@ const loggedIn = {
   'POST /auth/refresh': json({ accessToken: ACCESS_TOKEN }),
   'GET /product-categories': json(CATEGORIES),
   'GET /product-categories/search': searchCategories,
+  'GET /company/billing-settings': json({ saleVatIncluded: false }),
 };
 
 const staff = { 'GET /auth/me': json({ ...ME, memberships: [{ ...ME.memberships[0], role: 'STAFF' }] }) };
@@ -72,6 +74,7 @@ test('목록에 품목이 보이고 검색·필터 조건으로 다시 부른다
   await expect(row).toContainText('한 대씩');
   await expect(row).toContainText('렌탈 · 판매');
   await expect(row).toContainText('1,500,000원');
+  await expect(row).toContainText('마진율 40%');
   await expect(row).toContainText('판매중');
 
   // 필터에는 사용 중지한 분류도 보인다
@@ -114,6 +117,7 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
   await expect(page.getByLabel(/^단위/)).toHaveValue('DEVICE');
   await page.getByRole('main').getByText('판매', { exact: true }).click();
   await page.getByLabel('기본 판매가 (원)').fill('1500000');
+  await page.getByLabel('최종매입단가 (원)').fill('1000000');
   await page.getByRole('button', { name: '등록', exact: true }).click();
 
   await expect(page).toHaveURL('/products');
@@ -127,6 +131,7 @@ test('장비 품목을 등록하면 목록으로 돌아간다', async ({ page })
     isSellable: true,
     spec: 'A3 / 35ppm',
     defaultSalePrice: 1500000,
+    lastPurchasePrice: 1000000,
   });
 });
 
@@ -276,6 +281,36 @@ test('수정 화면에서 저장하고, 매니저 이상은 단종 처리할 수
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page).toHaveURL('/products');
   expect(saved).toMatchObject({ spec: null, memo: null, isRentable: true, isSellable: true });
+});
+
+test('마진율은 부가세를 빼고 계산하고, 금액을 고치면 바로 바뀐다', async ({ page }) => {
+  let saved: Record<string, unknown> | undefined;
+  await mockApi(page, {
+    ...loggedIn,
+    'GET /company/billing-settings': json({ saleVatIncluded: true }),
+    'GET /products': listOf([PRODUCT]),
+    'GET /products/product-1': json({ ...PRODUCT, defaultSalePrice: 110000, lastPurchasePrice: 70000 }),
+    'PATCH /products/product-1': (route: Route) => {
+      saved = bodyOf(route);
+      return route.fulfill({ json: PRODUCT });
+    },
+  });
+
+  await page.goto('/products/product-1/edit');
+  // 110,000원에서 부가세 10,000원을 뺀 100,000원 기준
+  await expect(page.getByText('마진율 30%')).toBeVisible();
+  const purchase = page.getByLabel('최종매입단가 (원)');
+  await purchase.fill('125000');
+  await expect(page.getByText('마진율 -25%')).toBeVisible();
+  await page.getByLabel('기본 판매가 (원)').fill('0');
+  await expect(page.getByText(/마진율/)).toHaveCount(0);
+  await purchase.fill('천원');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(purchase).toHaveAccessibleDescription('0 이상 정수로 입력하세요 (9자리까지)');
+  await purchase.fill('');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page).toHaveURL('/products');
+  expect(saved).toMatchObject({ defaultSalePrice: 0, lastPurchasePrice: null });
 });
 
 test('직원에게는 단종 버튼이 보이지 않는다', async ({ page }) => {
