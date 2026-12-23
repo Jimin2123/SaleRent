@@ -40,6 +40,11 @@ export class CreateSaleDto {
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod | null;
 
+  // 바로 받은 돈이 들어온 우리 계좌. 거래처가 없으면 저장하지 않는다
+  @IsOptional()
+  @IsUUID()
+  bankAccountId?: string | null;
+
   @IsOptional()
   @Transform(trim)
   @IsString()

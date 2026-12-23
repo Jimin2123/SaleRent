@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { Payment, Prisma } from '../generated/prisma/client.js';
+import type { PaymentMethod } from '../generated/prisma/enums.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { Allocation, OpenDocument, PaymentItem, PaymentList } from '../interfaces/payment.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -67,6 +68,24 @@ export class PaymentsService {
       return payment.id;
     });
     return this.get(companyId, id);
+  }
+
+  // 판매하면서 바로 받은 돈을 그 판매에 모두 쓴다. 0원 판매는 받은 돈이 없어 기록하지 않는다
+  async recordSale(
+    tx: Prisma.TransactionClient,
+    member: AuthMember,
+    sale: { id: string; partnerId: string; totalAmount: number; soldOn: Date },
+    { method, bankAccountId }: { method: PaymentMethod; bankAccountId?: string | null },
+  ): Promise<void> {
+    const { companyId, memberId: actorMemberId } = member;
+    const { partnerId, totalAmount: amount, soldOn: receivedOn } = sale;
+    await this.assertBankAccount(companyId, bankAccountId);
+    if (amount === 0) return;
+    const { id } = await tx.payment.create({
+      data: { companyId, actorMemberId, partnerId, amount, receivedOn, method, bankAccountId },
+      select: { id: true },
+    });
+    await this.saveAllocations(tx, { id, companyId, partnerId }, [{ saleId: sale.id, amount }]);
   }
 
   // 받은 날 최신순. 취소한 입금도 포함한다

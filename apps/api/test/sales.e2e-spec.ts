@@ -1,4 +1,4 @@
-import type { PaymentItem } from './../src/interfaces/payment.interface.js';
+import type { PaymentItem, PaymentList } from './../src/interfaces/payment.interface.js';
 import type { ReceivableDetail } from './../src/interfaces/receivable.interface.js';
 import type { SaleDetail, SaleList } from './../src/interfaces/sale.interface.js';
 import { createCompanyApp, type CompanyApp } from './helpers/company-app.js';
@@ -284,6 +284,40 @@ describe('판매 (e2e)', () => {
     await s
       .send('post', '/payments', { partnerId, amount: 1000, receivedOn: '2026-12-02', method: 'CASH', allocations })
       .expect(409);
+  });
+
+  it('돈을 바로 받았으면 입금도 함께 기록한다', async () => {
+    const s = await setup();
+    const account = { bankName: '국민은행', accountNumber: '123-45', accountHolder: '테스트렌탈' };
+    const res = await s.send('post', '/company/bank-accounts', account).expect(201);
+    const { id: bankAccountId } = res.body as { id: string };
+    const sale = await s.sold({ paymentMethod: 'BANK_TRANSFER', bankAccountId });
+    expect(sale).toMatchObject({ totalAmount: 110000, paidAmount: 110000, paymentMethod: null });
+    const payments = (await call('get', '/payments', s.token, s.companyId).expect(200)).body as PaymentList;
+    expect(payments).toMatchObject({
+      total: 1,
+      items: [
+        {
+          amount: 110000,
+          method: 'BANK_TRANSFER',
+          receivedOn: '2026-12-01T00:00:00.000Z',
+          bankAccount: { id: bankAccountId },
+          allocations: [{ saleId: sale.id, amount: 110000 }],
+        },
+      ],
+    });
+
+    // 계좌가 잘못되면 판매도 등록하지 않는다
+    const other = await t.newCompany();
+    const wrong = await call('post', '/company/bank-accounts', other.token, other.companyId).send(account).expect(201);
+    await s.sell({ paymentMethod: 'CARD', bankAccountId: (wrong.body as { id: string }).id }).expect(404);
+    expect((await s.list()).total).toBe(1);
+    expect(await s.stock()).toBe(8);
+
+    // 0원이면 받을 돈도 입금 기록도 없다
+    await s.sold({ paymentMethod: 'CASH', items: [{ ...s.toner, unitPrice: 0 }] });
+    expect((await call('get', '/payments', s.token, s.companyId)).body).toMatchObject({ total: 1 });
+    expect((await call('get', '/receivables', s.token, s.companyId)).body).toMatchObject({ total: 0 });
   });
 
   it.each([

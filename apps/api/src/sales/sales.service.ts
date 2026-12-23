@@ -4,6 +4,7 @@ import { AssetStatusService } from '../assets/asset-status.service.js';
 import type { Partner, Prisma, Sale } from '../generated/prisma/client.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import type { SaleDetail, SaleLine, SaleList, ShippableItem } from '../interfaces/sale.interface.js';
+import { PaymentsService } from '../payments/payments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StocksService } from '../stocks/stocks.service.js';
 import { todayInKorea } from '../utils/date.util.js';
@@ -68,6 +69,7 @@ export class SalesService {
     private readonly prisma: PrismaService,
     private readonly assetStatus: AssetStatusService,
     private readonly stocks: StocksService,
+    private readonly payments: PaymentsService,
   ) {}
 
   async create(member: AuthMember, dto: CreateSaleDto): Promise<SaleDetail> {
@@ -108,6 +110,10 @@ export class SalesService {
       });
       await tx.saleItem.createMany({ data: lines.map((line) => ({ ...line, saleId: sale.id, companyId })) });
       if (!dto.shipLater) await this.takeOut(tx, member, sale);
+      if (partner && dto.paymentMethod) {
+        const { paymentMethod: method, bankAccountId } = dto;
+        await this.payments.recordSale(tx, member, { ...sale, partnerId: partner.id }, { method, bankAccountId });
+      }
       return sale.id;
     });
     return this.get(companyId, id);
