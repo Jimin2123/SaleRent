@@ -11,7 +11,7 @@ import { todayInKorea } from '../utils/date.util.js';
 import { nextDocumentNo } from '../utils/document-no.util.js';
 import { monthStart, nextMonthStart } from '../utils/rental-fee.util.js';
 import { documentDueDate } from '../utils/rental-invoice.util.js';
-import { calculateSaleAmounts } from '../utils/sale.util.js';
+import { calculateSaleAmounts, MAX_AMOUNT } from '../utils/sale.util.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { ListSalesDto } from './dto/list-sales.dto.js';
 import { ListSellablesDto } from './dto/list-sellables.dto.js';
@@ -24,9 +24,6 @@ import { ShipSaleDto } from './dto/ship-sale.dto.js';
 export class SalesService {
   // 판매번호: SL-000001부터 회사마다 하나씩 올린다
   private static readonly NO_PREFIX = 'SL-';
-
-  // 금액 칸(Int)에 담을 수 있는 가장 큰 값
-  private static readonly MAX_AMOUNT = 2_147_483_647;
 
   private static readonly HEAD_SELECT = {
     id: true,
@@ -88,7 +85,7 @@ export class SalesService {
         lines.reduce((sum, line) => sum + line.amount, 0),
         saleVatIncluded,
       );
-      if (amounts.totalAmount > SalesService.MAX_AMOUNT) throw new BadRequestException('판매 금액이 너무 큽니다');
+      if (amounts.totalAmount > MAX_AMOUNT) throw new BadRequestException('판매 금액이 너무 큽니다');
       const sale = await tx.sale.create({
         data: {
           ...amounts,
