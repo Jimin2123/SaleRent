@@ -10,7 +10,9 @@ model ServiceRequest {
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  // 완료하거나 취소한 때와 직원. OPEN이면 둘 다 없고, 아니면 둘 다 있음 (raw SQL CHECK)
+  // 진행 중이 된 때. 접수면 없고 진행 중이면 있음 (raw SQL CHECK). 시작하지 않고 끝낼 수도 있어 끝난 접수는 둘 다 가능
+  startedAt DateTime? @map("started_at") @db.Timestamptz(6)
+  // 완료하거나 취소한 때와 직원. 끝나지 않았으면 둘 다 없고, 끝났으면 둘 다 있음 (raw SQL CHECK)
   closedAt  DateTime? @map("closed_at") @db.Timestamptz(6)
 
   companyId        String              @map("company_id") @db.Uuid

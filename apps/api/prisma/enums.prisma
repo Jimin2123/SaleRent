@@ -191,7 +191,8 @@ enum MeterReadingSource {
 }
 
 enum ServiceRequestStatus {
-  OPEN // 접수: 아직 끝나지 않음
+  OPEN // 접수: 아직 시작하지 않음
+  IN_PROGRESS // 진행 중: 방문하거나 장비를 회수함
   DONE // 완료
   CANCELED // 취소 (잘못 접수했거나 고객이 취소)
 
