@@ -4,11 +4,11 @@ import { Link, useParams } from 'react-router';
 import { dateOnly } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
-import { rentalItemLabel, SERVICE_REQUEST_STATUS_LABEL } from '@/api/serviceRequests';
-import WorkRecordForm from '@/components/form/WorkRecordForm';
+import { partsLabel, rentalItemLabel, SERVICE_REQUEST_STATUS_LABEL } from '@/api/serviceRequests';
 import PageHeader from '@/components/layout/PageHeader';
 import ServiceItemCard from '@/components/service-requests/ServiceItemCard';
 import ServiceRequestStatusBadge from '@/components/service-requests/ServiceRequestStatusBadge';
+import ServiceVisitForm from '@/components/service-requests/ServiceVisitForm';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
@@ -131,11 +131,15 @@ function ServiceRequestDetailPage() {
 
       <Card title="방문 기록" flush>
         <WorkRecordList
-          records={request.visits.map(({ id, visitedOn, work, actorMember }) => ({
+          records={request.visits.map(({ id, visitedOn, work, actorMember, parts }) => ({
             id,
             date: visitedOn.slice(0, 10),
             work,
             memberName: actorMember.user.name,
+            ...(parts.length > 0 && {
+              note: `쓴 소모품: ${partsLabel(parts)}`,
+              removeNotice: '쓴 소모품은 재고로 돌아와요',
+            }),
           }))}
           title="방문 기록"
           disabled={submitting}
@@ -145,15 +149,7 @@ function ServiceRequestDetailPage() {
         />
         {isOpen && (
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-4">
-            <WorkRecordForm
-              title="방문 기록"
-              dateLabel="간 날"
-              workPlaceholder="한 일, 예: 정착기 교환"
-              onSubmit={async (visitedOn, work) => {
-                await api.post(`/service-requests/${request.id}/visits`, { visitedOn, work });
-                reload();
-              }}
-            />
+            <ServiceVisitForm requestId={request.id} onDone={reload} />
           </div>
         )}
       </Card>

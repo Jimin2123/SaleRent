@@ -4,6 +4,9 @@ import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import FieldError from '@/components/form/FieldError';
 
+// 재고 목록처럼 항목에 id가 없으면 품목 id로 구분한다
+type Pickable = { id: string } | { product: { id: string } };
+
 interface SearchPickerProps<T> {
   label: string;
   required?: boolean;
@@ -20,7 +23,7 @@ interface SearchPickerProps<T> {
 
 // 항목이 많은 목록에서 하나 고르기. 키워드를 치고 엔터를 누르면 맞는 것이 뜨고, 하나를 고른다
 // 빈 칸에서 엔터를 누르면 앞에서부터 보인다
-function SearchPicker<T extends { id: string }>(props: SearchPickerProps<T>) {
+function SearchPicker<T extends Pickable>(props: SearchPickerProps<T>) {
   const { label, required, placeholder, path, params, itemLabel, onPick, excludeIds = [], error } = props;
   const [query, setQuery] = useState('');
   // 찾기 전이면 null
@@ -28,7 +31,7 @@ function SearchPicker<T extends { id: string }>(props: SearchPickerProps<T>) {
   const [requestError, setRequestError] = useState('');
   const errorId = useId();
   const message = requestError || error;
-  const items = found?.items.filter((item) => !excludeIds.includes(item.id)) ?? [];
+  const items = found?.items.filter((item) => !excludeIds.includes(idOf(item))) ?? [];
 
   const search = async () => {
     setRequestError('');
@@ -79,7 +82,7 @@ function SearchPicker<T extends { id: string }>(props: SearchPickerProps<T>) {
           className="max-h-[11.5rem] divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 text-sm"
         >
           {items.map((item) => (
-            <li key={item.id}>
+            <li key={idOf(item)}>
               <button
                 type="button"
                 onClick={() => pick(item)}
@@ -101,5 +104,9 @@ function SearchPicker<T extends { id: string }>(props: SearchPickerProps<T>) {
 }
 
 const SEARCH_SIZE = 50;
+
+function idOf(item: Pickable) {
+  return 'id' in item ? item.id : item.product.id;
+}
 
 export default SearchPicker;

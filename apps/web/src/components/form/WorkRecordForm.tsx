@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { apiErrorMessage } from '@/api/error';
 import { today } from '@/api/rentalContracts';
@@ -14,6 +14,10 @@ interface WorkRecordFormProps {
   // 저장하지 못했을 때 보여 줄 문구
   errorText?: string;
   onSubmit: (date: string, work: string) => Promise<void>;
+  // 한 일 아래에 더 받을 입력. 있으면 저장 버튼은 그 아래에 둔다
+  children?: ReactNode;
+  // children의 입력을 확인한다. false면 저장하지 않는다
+  validateMore?: () => boolean;
 }
 
 // 다녀온 날과 한 일을 적는다 (AS 방문, 정기점검). 날짜는 오늘까지
@@ -23,6 +27,8 @@ function WorkRecordForm({
   workPlaceholder,
   errorText = '저장하지 못했습니다. 다시 시도하세요',
   onSubmit,
+  children,
+  validateMore = () => true,
 }: WorkRecordFormProps) {
   const [errors, setErrors] = useState<{ date?: string; work?: string }>({});
   const [requestError, setRequestError] = useState('');
@@ -39,7 +45,8 @@ function WorkRecordForm({
       work: work ? undefined : '한 일을 입력하세요',
     };
     setErrors(found);
-    if (found.date || found.work) return;
+    const isMoreValid = validateMore();
+    if (found.date || found.work || !isMoreValid) return;
 
     setRequestError('');
     setSubmitting(true);
@@ -52,6 +59,12 @@ function WorkRecordForm({
       setSubmitting(false);
     }
   };
+
+  const submitButton = (
+    <Button type="submit" disabled={submitting}>
+      기록 추가
+    </Button>
+  );
 
   return (
     <form onSubmit={handleSubmit} noValidate aria-label={title} className="space-y-2">
@@ -75,10 +88,10 @@ function WorkRecordForm({
             error={errors.work}
           />
         </div>
-        <Button type="submit" disabled={submitting}>
-          기록 추가
-        </Button>
+        {!children && submitButton}
       </div>
+      {children}
+      {children && <div className="flex justify-end pt-2">{submitButton}</div>}
       {requestError && (
         <p role="alert" className="text-sm text-red-500">
           {requestError}

@@ -1,6 +1,6 @@
 // AS 접수·방문 기록 API 응답 타입과 화면에 쓰는 이름표
 
-import { productLabel } from '@/api/products';
+import { PRODUCT_UNIT_LABEL, productLabel, type ProductUnit } from '@/api/products';
 import type { MoveItem } from '@/api/rentalContracts';
 
 export type ServiceRequestStatus = 'OPEN' | 'DONE' | 'CANCELED';
@@ -52,11 +52,19 @@ export interface ServiceRequestList {
   size: number;
 }
 
+// 방문해서 쓴 소모품
+interface ServicePart {
+  product: { id: string; name: string; spec: string | null; unit: ProductUnit };
+  quantity: number;
+}
+
 interface ServiceVisit {
   id: string;
   visitedOn: string;
   work: string;
   actorMember: ServiceMember;
+  // 쓴 것이 없으면 빈 배열
+  parts: ServicePart[];
 }
 
 // 상세의 고장 난 장비. 회수·교체에 필요한 값과 결과가 함께 온다
@@ -90,4 +98,14 @@ export function rentalItemLabel({ asset, site }: ServiceRentalItem | RentedItem)
   return [asset.assetNo, productLabel(asset.product), 'serialNo' in asset && asset.serialNo, site?.name]
     .filter(Boolean)
     .join(' · ');
+}
+
+// 예: 검정 토너 (C3530용) 2개, 드럼 1개
+export function partsLabel(parts: ServicePart[]) {
+  return parts
+    .map(
+      ({ product, quantity }) =>
+        `${productLabel(product)} ${quantity.toLocaleString('ko-KR')}${PRODUCT_UNIT_LABEL[product.unit]}`,
+    )
+    .join(', ');
 }

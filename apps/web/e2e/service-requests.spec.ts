@@ -45,6 +45,7 @@ const VISIT = {
   id: 'visit-1',
   visitedOn: '2026-12-21T00:00:00.000Z',
   work: '부품 주문',
+  parts: [] as Record<string, unknown>[],
   actorMember: { id: 'member-1', user: { name: '이직원' } },
 };
 const REQUEST = {
@@ -278,7 +279,7 @@ test('방문한 날과 한 일을 적고, 잘못 적은 기록은 지운다', as
   await form.getByRole('button', { name: '기록 추가' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: '정착기 교환' })).toContainText('2026-12-22');
   await expect(form.getByLabel('한 일')).toHaveValue('');
-  expect(body).toEqual({ visitedOn: '2026-12-22', work: '정착기 교환' });
+  expect(body).toEqual({ visitedOn: '2026-12-22', work: '정착기 교환', parts: [] });
 
   page.once('dialog', (dialog) => void dialog.dismiss());
   await page.getByRole('button', { name: '2026-12-21 방문 기록 지우기' }).click();
@@ -286,6 +287,80 @@ test('방문한 날과 한 일을 적고, 잘못 적은 기록은 지운다', as
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: '2026-12-21 방문 기록 지우기' }).click();
   await expect(page.getByText('부품 주문')).toHaveCount(0);
+});
+
+test('방문해서 쓴 소모품을 골라 적고, 지우기 전에 재고로 돌아온다고 알려 준다', async ({ page }) => {
+  const stock = (id: string, name: string, spec: string | null, quantity: number) => ({
+    product: { id, name, spec, unit: 'PIECE', status: 'ACTIVE', category: { id: 'c', name: '소모품', parent: null } },
+    quantity,
+  });
+  const toner = stock('toner-1', '검정 토너', 'C3530용', 3);
+  const drum = stock('drum-1', '드럼', null, 1);
+  let visits = [VISIT];
+  let query: URLSearchParams | undefined;
+  const bodies: Record<string, unknown>[] = [];
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': (route: Route) => json({ ...REQUEST, visits })(route),
+    'GET /stocks': (route: Route) => {
+      query = new URL(route.request().url()).searchParams;
+      return listOf([toner, drum])(route);
+    },
+    'POST /service-requests/request-1/visits': (route: Route) => {
+      bodies.push(bodyOf(route));
+      // 화면에서 고른 뒤 다른 직원이 먼저 쓴 경우
+      if (bodies.length === 1) return json({ message: '검정 토너: 재고가 부족합니다 (지금 1개)' }, 400)(route);
+      const parts = [{ product: toner.product, quantity: 2 }];
+      visits = [{ ...VISIT, id: 'visit-2', visitedOn: '2026-12-22T00:00:00.000Z', work: '토너 교환', parts }];
+      return json({ ...REQUEST, visits }, 201)(route);
+    },
+  });
+  const form = page.getByRole('form', { name: '방문 기록' });
+  const picker = form.getByRole('textbox', { name: '쓴 소모품 (선택)' });
+  await form.getByLabel('한 일').fill('토너 교환');
+  await picker.press('Enter');
+  await form.getByRole('button', { name: '검정 토너 (C3530용) · 재고 3개' }).click();
+  expect(query?.get('status')).toBe('ACTIVE');
+  // 이미 고른 것은 다시 나오지 않고, 잘못 고른 것은 뺀다
+  await picker.press('Enter');
+  await expect(form.getByRole('button', { name: /^검정 토너 \(/ })).toHaveCount(0);
+  await form.getByRole('button', { name: '드럼 · 재고 1개' }).click();
+  await form.getByRole('button', { name: '드럼 빼기' }).click();
+
+  const quantity = form.getByLabel('검정 토너 수량');
+  await expect(quantity).toHaveValue('1');
+  for (const [value, message] of [
+    ['', '1 이상 입력하세요'],
+    ['4', '재고가 3개뿐이에요'],
+  ]) {
+    await quantity.fill(value);
+    await form.getByRole('button', { name: '기록 추가' }).click();
+    await expect(quantity).toHaveAccessibleDescription(message);
+  }
+  expect(bodies).toEqual([]);
+
+  // 실패하면 적은 내용을 그대로 둔다
+  await quantity.fill('2');
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  await expect(form.getByRole('alert')).toHaveText('검정 토너: 재고가 부족합니다 (지금 1개)');
+  await expect(quantity).toHaveValue('2');
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: '토너 교환' })).toContainText(
+    '쓴 소모품: 검정 토너 (C3530용) 2개',
+  );
+  await expect(quantity).toHaveCount(0);
+  expect(bodies[1]).toEqual({
+    visitedOn: '2026-12-22',
+    work: '토너 교환',
+    parts: [{ productId: 'toner-1', quantity: 2 }],
+  });
+
+  let message = '';
+  page.once('dialog', (dialog) => {
+    message = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole('button', { name: '2026-12-22 방문 기록 지우기' }).click();
+  expect(message).toContain('쓴 소모품은 재고로 돌아와요');
 });
 
 test('완료하면 고칠 수 없고, 다시 열면 고칠 수 있다', async ({ page }) => {
