@@ -135,6 +135,8 @@ export interface BillingSettings {
   prorationMethod: ProrationMethod;
   // 청구서를 확정할 때 결제 기한을 정하는 기준
   paymentDueMonth: PaymentDueMonth;
+  // 판매 단가에 부가세가 들어 있는지
+  saleVatIncluded: boolean;
 }
 
 // 달마다 정해 둔 날 (결제일, 점검일)
