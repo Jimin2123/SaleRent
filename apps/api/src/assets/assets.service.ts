@@ -59,6 +59,7 @@ export class AssetsService {
               actorMemberId: member.memberId,
             },
           });
+          await this.updateLastPurchasePrice(tx, asset);
           return asset;
         });
       } catch (e) {
@@ -120,6 +121,21 @@ export class AssetsService {
     const asset = await this.prisma.asset.findFirst({ where: { id, companyId } });
     if (!asset) throw new NotFoundException('자산을 찾을 수 없습니다');
     return asset;
+  }
+
+  // 매입가를 적은 장비면 품목의 최종매입단가로 쓴다. 더 나중에 산 장비가 있으면 그대로 둔다
+  private async updateLastPurchasePrice(
+    tx: Prisma.TransactionClient,
+    { id, productId, purchasePrice, purchasedAt }: Asset,
+  ) {
+    if (purchasePrice === null) return;
+    const newer =
+      purchasedAt &&
+      (await tx.asset.findFirst({
+        where: { productId, id: { not: id }, purchasePrice: { not: null }, purchasedAt: { gt: purchasedAt } },
+        select: { id: true },
+      }));
+    if (!newer) await tx.product.update({ where: { id: productId }, data: { lastPurchasePrice: purchasePrice } });
   }
 
   // DB에 맞게 바꾼다: 빈 시리얼은 모름(null), 날짜 문자열은 Date, Json null은 DB NULL

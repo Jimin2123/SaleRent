@@ -66,6 +66,20 @@ describe('자산 (e2e)', () => {
       expect(auto).toMatchObject({ assetNo: 'AS-00008' });
     });
 
+    it('매입가를 적으면 품목의 최종매입단가가 바뀐다. 더 나중에 산 장비가 있으면 그대로다', async () => {
+      const { token, companyId, productId } = await setup();
+      const lastPrice = async () =>
+        (await t.prisma.product.findUniqueOrThrow({ where: { id: productId } })).lastPurchasePrice;
+      await createAsset(token, companyId, { productId });
+      expect(await lastPrice()).toBeNull();
+      await createAsset(token, companyId, { productId, purchasePrice: 2_000_000, purchasedAt: '2026-05-01' });
+      expect(await lastPrice()).toBe(2_000_000);
+      await createAsset(token, companyId, { productId, purchasePrice: 1_000_000, purchasedAt: '2024-05-01' });
+      expect(await lastPrice()).toBe(2_000_000);
+      await createAsset(token, companyId, { productId, purchasePrice: 2_100_000 });
+      expect(await lastPrice()).toBe(2_100_000);
+    });
+
     it('기초 등록: 매입 정보와 사양을 넣고 점검중으로 시작할 수 있다', async () => {
       const { token, companyId, productId } = await setup();
       const partner = await call('post', '/partners', token, companyId)
