@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AdjustStockDto } from './dto/adjust-stock.dto.js';
 import { ListMovementsDto } from './dto/list-movements.dto.js';
 import { ListStocksDto } from './dto/list-stocks.dto.js';
+import { ReceiveStockDto } from './dto/receive-stock.dto.js';
 
 // 수량 품목의 재고. 수량은 입출고 이력 합계와 항상 같게, 이력과 한 트랜잭션으로 바꾼다
 // 다른 회사 품목은 404
@@ -65,6 +66,21 @@ export class StocksService {
     if (!product) throw new NotFoundException('수량으로 관리하는 품목을 찾을 수 없습니다');
     const { inventoryStock, ...rest } = product;
     return { product: rest, quantity: inventoryStock?.quantity ?? 0 };
+  }
+
+  async receive(member: AuthMember, productId: string, { quantity, memo }: ReceiveStockDto): Promise<StockItem> {
+    const { companyId } = member;
+    await this.get(companyId, productId);
+    await this.prisma.$transaction((tx) =>
+      this.change(tx, member, {
+        productId,
+        quantityDelta: quantity,
+        reason: 'PURCHASE',
+        sourceType: 'MANUAL',
+        memo: memo || null,
+      }),
+    );
+    return this.get(companyId, productId);
   }
 
   async adjust(member: AuthMember, productId: string, dto: AdjustStockDto): Promise<StockItem> {

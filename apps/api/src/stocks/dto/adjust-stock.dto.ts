@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, MaxLength, NotEquals } from 'class-v
 import type { StockMovementReason } from '../../generated/prisma/enums.js';
 import { trim } from '../../utils/transform.util.js';
 
-// 화면에서 직접 하는 재고 변경. 매입 입고·판매 출고는 매입·판매 문서에서만 생긴다
+// 실제 수량 맞추기와 폐기. 산 물건은 ReceiveStockDto로 넣고, 판매 출고와 AS 사용은 그 기록에서만 생긴다
 export class AdjustStockDto {
   // ADJUSTMENT: 기초 입력·실제 수량 맞추기 (+/-), DISPOSAL: 폐기 (-)
   @IsIn(['ADJUSTMENT', 'DISPOSAL'])
