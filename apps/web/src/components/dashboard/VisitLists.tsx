@@ -7,11 +7,11 @@ import Card from '@/components/ui/Card';
 import DueDate from '@/components/ui/DueDate';
 import useFetch from '@/hooks/useFetch';
 
-// 진행 중인 AS와 정기점검할 곳. 급한 순서로 몇 곳만 보여 준다
+// 끝나지 않은 AS와 정기점검할 곳. 급한 순서로 몇 곳만 보여 준다
 function VisitLists() {
   const services = useFetch<ServiceRequestList>(
     '/service-requests',
-    { status: 'OPEN', size: LIST_SIZE },
+    { status: 'UNFINISHED', size: LIST_SIZE },
     'AS를 불러오지 못했습니다',
   );
   const inspections = useFetch<DueInspectionList>(
@@ -23,10 +23,10 @@ function VisitLists() {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <VisitCard
-        title="진행 중인 AS"
+        title="끝나지 않은 AS"
         allTo="/service-requests"
         error={services.error}
-        emptyText="진행 중인 AS가 없습니다"
+        emptyText="끝나지 않은 AS가 없습니다"
         visits={services.data?.items.map((request) => ({
           id: request.id,
           to: `/service-requests/${request.id}`,

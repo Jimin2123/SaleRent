@@ -79,7 +79,7 @@ test('지난달에 남은 검침과 청구서를 알려 준다', async ({ page }
   );
 });
 
-test('진행 중인 AS와 점검할 곳을 보고 상세로 간다', async ({ page }) => {
+test('끝나지 않은 AS와 점검할 곳을 보고 상세로 간다', async ({ page }) => {
   let query: URLSearchParams | undefined;
   await open(page, {
     'GET /service-requests': (route: Route) => {
@@ -92,7 +92,7 @@ test('진행 중인 AS와 점검할 곳을 보고 상세로 간다', async ({ pa
   for (const text of ['용지 걸림', '이직원', '2026-12-21', '지남']) await expect(services.first()).toContainText(text);
   await expect(services.first()).toHaveAttribute('href', '/service-requests/service-1');
   for (const text of ['담당 미정', '날짜 미정']) await expect(services.last()).toContainText(text);
-  expect(query?.get('status')).toBe('OPEN');
+  expect(query?.get('status')).toBe('UNFINISHED');
 
   const due = page.getByRole('link', { name: /동해물산/ });
   for (const text of ['2대', '담당 미정', '2026-12-22', '오늘']) await expect(due).toContainText(text);
@@ -108,7 +108,7 @@ test('할 일이 없으면 없다고, 다 했으면 끝났다고 보여 준다',
     '10대를 모두 검침했어요',
     '이번 달에 청구할 거래처가 없어요',
     '확정한 청구서의 돈을 모두 받았어요',
-    '진행 중인 AS가 없습니다',
+    '끝나지 않은 AS가 없습니다',
     '점검할 곳이 없습니다',
   ]) {
     await expect(page.getByText(text)).toBeVisible();
