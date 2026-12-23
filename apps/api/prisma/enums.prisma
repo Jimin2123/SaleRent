@@ -108,16 +108,19 @@ enum HistorySourceType {
   RENTAL_CONTRACT // 렌탈 계약 (출고, 반납, 교체, 인수)
   SALES_ORDER // 판매 주문 (판매, 취소, 반품)
   STOCK_COUNT // 재고 실사
+  SERVICE_VISIT // AS 방문 기록 (쓴 소모품)
 
   @@map("history_source_type")
 }
 
 enum StockMovementReason {
-  PURCHASE // 매입 입고 (+)
+  PURCHASE // 산 물건 입고 (+)
   SALE // 판매 출고 (-)
   SALE_RETURN // 판매 반품 (+)
   DISPOSAL // 폐기 (-)
   ADJUSTMENT // 실사 조정 (+/-)
+  SERVICE_USE // AS에서 사용 (-)
+  SERVICE_USE_CANCEL // AS 방문 기록을 지워 되돌림 (+)
 
   @@map("stock_movement_reason")
 }
