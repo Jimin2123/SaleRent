@@ -3,6 +3,7 @@
 import { PRODUCT_UNIT_LABEL, productLabel, type ProductUnit } from '@/api/products';
 import { parseAmount, type MoveItem } from '@/api/rentalContracts';
 import { saleAmounts } from '@/api/sales';
+import type { StockItem } from '@/api/stocks';
 
 export type ServiceRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'CANCELED';
 
@@ -129,6 +130,37 @@ export function partsLabel(parts: ServicePart[]) {
         `${productLabel(product)} ${quantity.toLocaleString('ko-KR')}${PRODUCT_UNIT_LABEL[product.unit]}`,
     )
     .join(', ');
+}
+
+// 방문 기록에 담은 소모품. 수량과 단가는 입력한 글자 그대로
+export interface PartDraft {
+  item: StockItem;
+  quantity: string;
+  unitPrice: string;
+}
+
+// 품목 id별 오류
+export type PartErrors = Record<string, { quantity?: string; unitPrice?: string }>;
+
+// 예: 1,200개
+export function stockLabel({ quantity, product }: StockItem) {
+  return `${quantity.toLocaleString('ko-KR')}${PRODUCT_UNIT_LABEL[product.unit]}`;
+}
+
+// 담은 소모품의 오류. 없으면 빈 객체
+export function partErrors(parts: PartDraft[]): PartErrors {
+  const errors: PartErrors = {};
+  for (const { item, quantity, unitPrice } of parts) {
+    const error: PartErrors[string] = {};
+    const count = Number(parseAmount(quantity));
+    if (!(count >= 1)) error.quantity = '1 이상 입력하세요';
+    else if (count > item.quantity) error.quantity = `재고가 ${stockLabel(item)}뿐이에요`;
+    const price = parseAmount(unitPrice);
+    if (price === null) error.unitPrice = '단가를 입력하세요. 무상이면 0';
+    else if (Number.isNaN(price)) error.unitPrice = AMOUNT_ERROR;
+    if (error.quantity || error.unitPrice) errors[item.product.id] = error;
+  }
+  return errors;
 }
 
 // 아직 저장하지 않은 청구금액 입력. 고치지 않은 칸은 없다
