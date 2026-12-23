@@ -1,4 +1,4 @@
-import type { RentalContractItem, ServiceRequest, ServiceVisit } from '../generated/prisma/client.js';
+import type { Product, RentalContractItem, ServiceRequest, ServiceVisit } from '../generated/prisma/client.js';
 import type { LastReading } from './meter-reading.interface.js';
 
 // 담당하거나 처리한 직원. 정지·퇴사했어도 이름을 보여 준다
@@ -41,6 +41,12 @@ export interface ServiceRequestList {
   size: number;
 }
 
+// 방문해서 쓴 소모품
+export interface ServicePart {
+  product: Pick<Product, 'id' | 'name' | 'spec' | 'unit'>;
+  quantity: number;
+}
+
 export type ServiceRequestDetail = ServiceRequestItem & {
   actorMember: Member;
   closedByMember: Member | null;
@@ -56,5 +62,9 @@ export type ServiceRequestDetail = ServiceRequestItem & {
         })
     | null;
   // 방문한 날이 오래된 순
-  visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & { actorMember: Member })[];
+  visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & {
+    actorMember: Member;
+    // 쓴 것이 없으면 빈 배열
+    parts: ServicePart[];
+  })[];
 };

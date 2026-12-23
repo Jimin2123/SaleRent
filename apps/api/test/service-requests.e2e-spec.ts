@@ -201,6 +201,126 @@ describe('AS 접수 (e2e)', () => {
     });
   });
 
+  describe('쓴 소모품', () => {
+    // 검정 토너 5개와 드럼 1개가 있고, AS 한 건을 접수했다
+    async function setupParts() {
+      const s = await setup();
+      const category = await s.make('/product-categories', { name: '소모품' });
+      const consumable = async (name: string, quantity: number) => {
+        const { id } = await s.make('/products', {
+          name,
+          categoryId: category.id,
+          productType: 'CONSUMABLE',
+          trackingType: 'QUANTITY',
+          unit: 'PIECE',
+          isSellable: true,
+        });
+        await s.make(`/stocks/${id}/receipts`, { quantity });
+        return id;
+      };
+      const toner = await consumable('검정 토너', 5);
+      const drum = await consumable('드럼', 1);
+      const { id } = await s.received();
+      const visit = (parts: unknown, as = s.token) =>
+        s.send('post', `/service-requests/${id}/visits`, { visitedOn: '2026-12-05', work: '토너 교환', parts }, as);
+      // 재고 수량. 이력 합계와 늘 같아야 한다
+      const stockOf = async (productId: string) => {
+        const { quantity } = await t.prisma.inventoryStock.findUniqueOrThrow({ where: { productId } });
+        const sum = await t.prisma.stockMovement.aggregate({ where: { productId }, _sum: { quantityDelta: true } });
+        expect(sum._sum.quantityDelta).toBe(quantity);
+        return quantity;
+      };
+      const lastMovement = (productId: string) =>
+        t.prisma.stockMovement.findFirst({ where: { productId }, orderBy: { createdAt: 'desc' } });
+      return { ...s, id, toner, drum, visit, stockOf, lastMovement };
+    }
+
+    it('직원이 방문 기록에 쓴 소모품을 적으면 재고가 줄고, 기록을 지우면 돌아온다', async () => {
+      const s = await setupParts();
+      const staff = await t.newMember(s.companyId, 'STAFF');
+      const parts = [
+        { productId: s.drum, quantity: 1 },
+        { productId: s.toner, quantity: 2 },
+      ];
+      const { visits } = (await s.visit(parts, staff).expect(201)).body as ServiceRequestDetail;
+      expect(visits).toMatchObject([
+        {
+          work: '토너 교환',
+          parts: [
+            { product: { id: s.toner, name: '검정 토너', unit: 'PIECE' }, quantity: 2 },
+            { product: { id: s.drum, name: '드럼' }, quantity: 1 },
+          ],
+        },
+      ]);
+      expect([await s.stockOf(s.toner), await s.stockOf(s.drum)]).toEqual([3, 0]);
+      expect(await s.lastMovement(s.toner)).toMatchObject({
+        reason: 'SERVICE_USE',
+        sourceId: visits[0].id,
+        quantityDelta: -2,
+        memo: 'AS 서윤치과',
+      });
+
+      // 다른 방문에서 쓴 것은 그대로 둔다
+      await s.visit([{ productId: s.toner, quantity: 1 }]).expect(201);
+      const path = `/service-requests/${s.id}/visits/${visits[0].id}`;
+      const removed = (await s.send('delete', path, {}, staff).expect(200)).body as ServiceRequestDetail;
+      expect(removed.visits).toMatchObject([{ parts: [{ quantity: 1 }] }]);
+      expect([await s.stockOf(s.toner), await s.stockOf(s.drum)]).toEqual([4, 1]);
+      expect(await s.lastMovement(s.toner)).toMatchObject({ reason: 'SERVICE_USE_CANCEL', quantityDelta: 2 });
+      await s.send('delete', path).expect(404);
+      expect(await s.stockOf(s.toner)).toBe(4);
+    });
+
+    it('쓴 소모품이 없으면 재고가 그대로다', async () => {
+      const s = await setupParts();
+      expect((await s.visit(undefined).expect(201)).body).toMatchObject({ visits: [{ parts: [] }] });
+      await s.visit([]).expect(201);
+      expect(await s.stockOf(s.toner)).toBe(5);
+    });
+
+    it('하나라도 재고가 부족하면 방문 기록도 재고도 바뀌지 않는다', async () => {
+      const s = await setupParts();
+      const res = await s
+        .visit([
+          { productId: s.toner, quantity: 1 },
+          { productId: s.drum, quantity: 2 },
+        ])
+        .expect(400);
+      expect((res.body as { message: string }).message).toBe('드럼: 재고가 부족합니다 (지금 1개)');
+      expect((await s.get(s.id)).visits).toEqual([]);
+      expect([await s.stockOf(s.toner), await s.stockOf(s.drum)]).toEqual([5, 1]);
+    });
+
+    it('한 대씩 관리하는 품목, 단종한 품목, 다른 회사 품목, 겹친 품목, 0개는 400', async () => {
+      const s = await setupParts();
+      const other = await setupParts();
+      const one = { productId: s.toner, quantity: 1 };
+      await s.visit([{ productId: s.product.id, quantity: 1 }]).expect(400);
+      await s.visit([{ productId: other.toner, quantity: 1 }]).expect(400);
+      await s.visit([one, one]).expect(400);
+      await s.visit([{ productId: s.toner, quantity: 0 }]).expect(400);
+      await s.visit([null]).expect(400);
+      await s.visit(null).expect(400);
+      await s.send('patch', `/products/${s.toner}/status`, { status: 'DISCONTINUED' }).expect(200);
+      await s.visit([one]).expect(400);
+      expect([await s.stockOf(s.toner), await other.stockOf(other.toner)]).toEqual([5, 5]);
+    });
+
+    it('같은 소모품을 동시에 써도 있는 만큼만 나가고, 동시에 지워도 한 번만 돌아온다', async () => {
+      const s = await setupParts();
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () => s.visit([{ productId: s.toner, quantity: 2 }])),
+      );
+      expect(results.map((res) => res.status).sort()).toEqual([201, 201, 400, 400]);
+      expect(await s.stockOf(s.toner)).toBe(1);
+      const { visits } = await s.get(s.id);
+      const path = `/service-requests/${s.id}/visits/${visits[0].id}`;
+      const removed = await Promise.all([s.send('delete', path), s.send('delete', path)]);
+      expect(removed.map((res) => res.status).sort()).toEqual([200, 404]);
+      expect(await s.stockOf(s.toner)).toBe(3);
+    });
+  });
+
   describe('회수와 교체', () => {
     // 흑백만 검침하는 장비가 카운터 100으로 나가 있고, 그 장비로 접수했다
     async function setupMetered() {
