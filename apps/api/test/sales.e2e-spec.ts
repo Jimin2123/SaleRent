@@ -144,6 +144,32 @@ describe('판매 (e2e)', () => {
     expect(new Set(items.map((sale) => sale.saleNo)).size).toBe(3);
   });
 
+  it('취소하면 재고와 장비가 돌아오고, 취소한 기록은 남는다', async () => {
+    const s = await setup();
+    const sale = await s.sold({ items: [s.toner, { ...s.toner, unitPrice: 0 }, s.machine] });
+    expect(await s.stock()).toBe(6);
+    const path = `/sales/${sale.id}/cancel`;
+    const staff = await t.newMember(s.companyId, 'STAFF');
+    await s.send('post', path, {}, staff).expect(403);
+    const res = await s.send('post', path, {}).expect(200);
+    expect(res.body).toMatchObject({
+      status: 'CANCELED',
+      shippedOn: '2026-12-01T00:00:00.000Z',
+      canceledByMember: { user: { name: '김대표' } },
+    });
+    expect(await s.stock()).toBe(10);
+    expect(await s.assetStatus()).toBe('AVAILABLE');
+    await s.send('post', path, {}).expect(409);
+    expect(await s.stock()).toBe(10);
+    // 돌아온 장비를 다시 팔 수 있다
+    await s.sold({ items: [s.machine] });
+
+    const waiting = await s.sold({ shipLater: true });
+    await s.send('post', `/sales/${waiting.id}/cancel`, {}).expect(200);
+    expect(await s.stock()).toBe(10);
+    await s.send('post', `/sales/${waiting.id}/ship`, { shippedOn: '2026-12-03' }).expect(409);
+  });
+
   it('거래처 없이 팔면 바로 받은 방법을 남긴다', async () => {
     const s = await setup();
     await s.sell({ partnerId: null }).expect(400);
@@ -200,6 +226,7 @@ describe('판매 (e2e)', () => {
     const { id } = await other.sold();
     await call('get', `/sales/${id}`, s.token, s.companyId).expect(404);
     await s.send('post', `/sales/${id}/ship`, { shippedOn: '2026-12-03' }).expect(404);
+    await s.send('post', `/sales/${id}/cancel`, {}).expect(404);
     expect((await s.list()).total).toBe(0);
   });
 

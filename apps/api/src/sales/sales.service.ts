@@ -170,6 +170,21 @@ export class SalesService {
     return this.get(member.companyId, id);
   }
 
+  // 출고한 판매면 재고와 장비 상태를 되돌린다. 판매 기록은 취소한 때와 직원을 남기고 지우지 않는다
+  async cancel(member: AuthMember, id: string): Promise<SaleDetail> {
+    const { companyId, memberId: canceledByMemberId } = member;
+    await this.prisma.$transaction(async (tx) => {
+      const sale = await this.lockSale(tx, companyId, id);
+      if (sale.status === 'CANCELED') throw new ConflictException('이미 취소한 판매입니다');
+      await tx.sale.update({
+        where: { id },
+        data: { status: 'CANCELED', canceledAt: new Date(), canceledByMemberId },
+      });
+      if (sale.status === 'SHIPPED') await this.putBack(tx, member, sale);
+    });
+    return this.get(companyId, id);
+  }
+
   // 장비는 판매완료로, 수량 품목은 재고를 줄인다
   private async takeOut(tx: Prisma.TransactionClient, member: AuthMember, sale: Sale) {
     const { assets, others } = await this.findItems(tx, sale.id);
@@ -202,6 +217,33 @@ export class SalesService {
           `${product.name}: `,
         );
       }
+    }
+  }
+
+  // 출고할 때 바꾼 것만 되돌린다
+  private async putBack(tx: Prisma.TransactionClient, member: AuthMember, sale: Sale) {
+    const { assets } = await this.findItems(tx, sale.id);
+    for (const { assetId, asset } of assets) {
+      await this.assetStatus.revertByDocument(tx, member, assetId!, {
+        from: 'SOLD',
+        source: { type: 'SALES_ORDER', id: sale.id },
+        reason: `판매 취소 ${sale.saleNo}`,
+        error: `${asset!.assetNo}: 이 판매로 나간 장비가 아닙니다`,
+      });
+    }
+    const movements = await tx.stockMovement.findMany({
+      where: { companyId: sale.companyId, sourceType: 'SALES_ORDER', sourceId: sale.id },
+      orderBy: { productId: 'asc' },
+    });
+    for (const { productId, quantityDelta } of movements) {
+      await this.stocks.change(tx, member, {
+        productId,
+        quantityDelta: -quantityDelta,
+        reason: 'SALE_RETURN',
+        sourceType: 'SALES_ORDER',
+        sourceId: sale.id,
+        memo: `판매 취소 ${sale.saleNo}`,
+      });
     }
   }
 
