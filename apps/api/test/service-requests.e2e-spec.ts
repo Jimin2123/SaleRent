@@ -196,8 +196,53 @@ describe('AS 접수 (e2e)', () => {
       await s.send('delete', `${path}/visits/${visits[0].id}`).expect(409);
 
       const opened = await s.send('post', `${path}/reopen`).expect(200);
-      expect(opened.body).toMatchObject({ status: 'OPEN', closedAt: null, closedByMember: null });
+      expect(opened.body).toMatchObject({ status: 'IN_PROGRESS', closedAt: null, closedByMember: null });
       await s.send('patch', path, { symptom: '줄 생김' }).expect(200);
+    });
+  });
+
+  describe('진행 중', () => {
+    it('접수로 시작하고, 직접 시작하거나 첫 방문을 기록하면 진행 중이 된다', async () => {
+      const s = await setup();
+      const first = await s.received();
+      expect(first).toMatchObject({ status: 'OPEN', startedAt: null });
+      const started = await s.send('post', `/service-requests/${first.id}/start`).expect(200);
+      expect(started.body).toMatchObject({ status: 'IN_PROGRESS' });
+      const { startedAt } = started.body as ServiceRequestDetail;
+      expect(startedAt).not.toBeNull();
+      await s.send('post', `/service-requests/${first.id}/start`).expect(409);
+
+      // 방문을 기록해도 시작한 때는 그대로고, 기록을 지워도 접수로 돌아가지 않는다
+      const path = `/service-requests/${first.id}/visits`;
+      const visited = await s.send('post', path, { visitedOn: '2026-12-05', work: '점검' }).expect(201);
+      expect(visited.body).toMatchObject({ status: 'IN_PROGRESS', startedAt });
+      const { visits } = visited.body as ServiceRequestDetail;
+      const removed = await s.send('delete', `${path}/${visits[0].id}`).expect(200);
+      expect(removed.body).toMatchObject({ status: 'IN_PROGRESS' });
+
+      const second = await s.received();
+      const res = await s
+        .send('post', `/service-requests/${second.id}/visits`, { visitedOn: '2026-12-05', work: '점검' })
+        .expect(201);
+      expect(res.body).toMatchObject({ status: 'IN_PROGRESS' });
+    });
+
+    it('장비를 회수하면 진행 중이 되고, 회수하지 못하면 접수로 남는다', async () => {
+      const s = await setup();
+      const { id } = await s.received({ rentalItemId: s.item1.id });
+      await s.send('post', `/service-requests/${id}/return`, { date: '2026-10-01' }).expect(400);
+      expect(await s.get(id)).toMatchObject({ status: 'OPEN' });
+      const res = await s.send('post', `/service-requests/${id}/return`, { date: '2026-10-20' }).expect(200);
+      expect(res.body).toMatchObject({ status: 'IN_PROGRESS' });
+    });
+
+    it('시작하지 않고 끝낸 접수를 다시 열면 접수로 돌아간다', async () => {
+      const s = await setup();
+      const { id } = await s.received();
+      await s.send('post', `/service-requests/${id}/complete`).expect(200);
+      await s.send('post', `/service-requests/${id}/start`).expect(409);
+      const opened = await s.send('post', `/service-requests/${id}/reopen`).expect(200);
+      expect(opened.body).toMatchObject({ status: 'OPEN', startedAt: null });
     });
   });
 
@@ -359,7 +404,7 @@ describe('AS 접수 (e2e)', () => {
       const staff = await t.newMember(s.companyId, 'STAFF');
       const res = await s.act('replace', { ...EXCHANGE, assetId: s.spare.id }, staff).expect(200);
       expect(res.body).toMatchObject({
-        status: 'OPEN',
+        status: 'IN_PROGRESS',
         rentalItem: {
           id: s.item.id,
           asset: { id: s.asset3.id },
@@ -477,13 +522,21 @@ describe('AS 접수 (e2e)', () => {
       expect(await s.ids('q=sn-1')).toEqual([first.id]);
     });
 
-    it('진행 중인 접수는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순으로 보여 준다', async () => {
+    it('끝나지 않은 접수는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순으로 보여 준다', async () => {
       const s = await setup();
       const late = await s.received({ visitDueOn: '2026-12-28' });
       const none = await s.received();
       const early = await s.received({ visitDueOn: '2026-12-23' });
       expect(await s.ids('status=OPEN')).toEqual([none.id, early.id, late.id]);
       expect(await s.ids()).toEqual([early.id, none.id, late.id]);
+
+      await s.send('post', `/service-requests/${early.id}/start`).expect(200);
+      const done = await s.received();
+      await s.send('post', `/service-requests/${done.id}/complete`).expect(200);
+      expect(await s.ids('status=OPEN')).toEqual([none.id, late.id]);
+      expect(await s.ids('status=IN_PROGRESS')).toEqual([early.id]);
+      expect(await s.ids('status=UNFINISHED')).toEqual([none.id, early.id, late.id]);
+      await call('get', '/service-requests?status=NOPE', s.token, s.companyId).expect(400);
     });
 
     it('접수할 때 고를 장비로 그 거래처에 나가 있는 것만 보여 준다', async () => {
@@ -522,6 +575,7 @@ describe('AS 접수 (e2e)', () => {
     expect(await b.ids()).toEqual([]);
     await call('get', `/service-requests/${id}`, b.token, b.companyId).expect(404);
     await b.send('patch', `/service-requests/${id}`, { symptom: '줄 생김' }).expect(404);
+    await b.send('post', `/service-requests/${id}/start`).expect(404);
     await b.send('post', `/service-requests/${id}/complete`).expect(404);
     await b.send('post', `/service-requests/${id}/visits`, { visitedOn: '2026-12-05', work: '점검' }).expect(404);
     await a.send('post', `/service-requests/${id}/complete`).expect(200);

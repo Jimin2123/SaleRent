@@ -48,6 +48,7 @@ export class ServiceRequestsService {
     visitDueOn: true,
     status: true,
     createdAt: true,
+    startedAt: true,
     closedAt: true,
     partner: { select: { id: true, name: true } },
     assigneeMember: ServiceRequestsService.MEMBER_SELECT,
@@ -112,12 +113,13 @@ export class ServiceRequestsService {
     return this.get(companyId, id);
   }
 
-  // 최근에 접수한 순. 진행 중인 접수만 볼 때는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순
+  // 최근에 접수한 순. 끝나지 않은 접수만 볼 때는 날짜를 안 정한 것부터, 그다음은 방문 예정일이 빠른 순
   async list(companyId: string, query: ListServiceRequestsDto): Promise<ServiceRequestList> {
     const contains = { contains: query.q, mode: 'insensitive' as const };
+    const isUnfinished = query.status && ['UNFINISHED', 'OPEN', 'IN_PROGRESS'].includes(query.status);
     const where: Prisma.ServiceRequestWhereInput = {
       companyId,
-      status: query.status,
+      status: query.status === 'UNFINISHED' ? { in: ['OPEN', 'IN_PROGRESS'] } : query.status,
       assigneeMemberId: query.assigneeMemberId,
       partnerId: query.partnerId,
       ...(query.assetId && { rentalItem: { assetId: query.assetId } }),
@@ -134,7 +136,7 @@ export class ServiceRequestsService {
         where,
         select: ServiceRequestsService.ITEM_SELECT,
         orderBy: [
-          ...(query.status === 'OPEN' ? [{ visitDueOn: { sort: 'asc', nulls: 'first' } } as const] : []),
+          ...(isUnfinished ? [{ visitDueOn: { sort: 'asc', nulls: 'first' } } as const] : []),
           { createdAt: 'desc' },
           { id: 'asc' },
         ],
@@ -179,7 +181,7 @@ export class ServiceRequestsService {
   async update(companyId: string, id: string, dto: UpdateServiceRequestDto): Promise<ServiceRequestDetail> {
     const { visitDueOn, ...data } = dto;
     await this.prisma.$transaction(async (tx) => {
-      const current = await this.lockOpen(tx, companyId, id);
+      const current = await this.lockUnfinished(tx, companyId, id);
       // 화면은 바꾸지 않은 값도 함께 보낸다. 그사이 반납한 장비나 퇴사한 담당이어도 그대로 둘 수 있다
       if (dto.rentalItemId !== current.rentalItemId) await this.assertRentalItem(current.partnerId, dto.rentalItemId);
       if (dto.assigneeMemberId !== current.assigneeMemberId) await this.assertAssignee(companyId, dto.assigneeMemberId);
@@ -188,22 +190,32 @@ export class ServiceRequestsService {
     return this.get(companyId, id);
   }
 
+  async start(companyId: string, id: string): Promise<ServiceRequestDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      const request = await this.lockUnfinished(tx, companyId, id);
+      if (request.startedAt) throw new ConflictException('이미 진행 중인 AS입니다');
+      await this.markStarted(tx, request);
+    });
+    return this.get(companyId, id);
+  }
+
   async close(member: AuthMember, id: string, status: 'DONE' | 'CANCELED'): Promise<ServiceRequestDetail> {
     const { companyId, memberId: closedByMemberId } = member;
     await this.prisma.$transaction(async (tx) => {
-      await this.lockOpen(tx, companyId, id);
+      await this.lockUnfinished(tx, companyId, id);
       await tx.serviceRequest.update({ where: { id }, data: { status, closedAt: new Date(), closedByMemberId } });
     });
     return this.get(companyId, id);
   }
 
+  // 시작했던 접수는 진행 중으로, 아니면 접수로 돌아간다
   async reopen(companyId: string, id: string): Promise<ServiceRequestDetail> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.lock(tx, companyId, id);
-      if (current.status === 'OPEN') throw new ConflictException('아직 끝나지 않은 AS 접수입니다');
+      if (!current.closedAt) throw new ConflictException('아직 끝나지 않은 AS 접수입니다');
       await tx.serviceRequest.update({
         where: { id },
-        data: { status: 'OPEN', closedAt: null, closedByMemberId: null },
+        data: { status: current.startedAt ? 'IN_PROGRESS' : 'OPEN', closedAt: null, closedByMemberId: null },
       });
     });
     return this.get(companyId, id);
@@ -213,11 +225,12 @@ export class ServiceRequestsService {
     const { companyId, memberId: actorMemberId } = member;
     if (dto.visitedOn > todayInKorea()) throw new BadRequestException('앞으로의 날짜로는 기록할 수 없습니다');
     await this.prisma.$transaction(async (tx) => {
-      const { partnerId } = await this.lockOpen(tx, companyId, id);
+      const request = await this.lockUnfinished(tx, companyId, id);
+      await this.markStarted(tx, request);
       const visit = await tx.serviceVisit.create({
         data: { work: dto.work, visitedOn: new Date(dto.visitedOn), requestId: id, companyId, actorMemberId },
       });
-      if (dto.parts?.length) await this.useParts(tx, member, visit.id, partnerId, dto.parts);
+      if (dto.parts?.length) await this.useParts(tx, member, visit.id, request.partnerId, dto.parts);
     });
     return this.get(companyId, id);
   }
@@ -226,7 +239,7 @@ export class ServiceRequestsService {
   async removeVisit(member: AuthMember, id: string, visitId: string): Promise<ServiceRequestDetail> {
     const { companyId } = member;
     await this.prisma.$transaction(async (tx) => {
-      await this.lockOpen(tx, companyId, id);
+      await this.lockUnfinished(tx, companyId, id);
       const { count } = await tx.serviceVisit.deleteMany({ where: { id: visitId, requestId: id } });
       if (count === 0) throw new NotFoundException('방문 기록을 찾을 수 없습니다');
       const used = await tx.stockMovement.findMany({
@@ -265,12 +278,19 @@ export class ServiceRequestsService {
     return this.get(member.companyId, id);
   }
 
-  // 끝나지 않은 접수를 잠그고 고장 난 장비의 계약 줄을 찾는다. 증상은 자산 이력의 사유 칸에 들어가게 줄인다
+  // 방문하거나 장비를 회수·교체하면 진행 중이 된다. 이미 시작했으면 그대로 둔다
+  private async markStarted(tx: Prisma.TransactionClient, { id, startedAt }: ServiceRequest) {
+    if (startedAt) return;
+    await tx.serviceRequest.update({ where: { id }, data: { status: 'IN_PROGRESS', startedAt: new Date() } });
+  }
+
+  // 끝나지 않은 접수를 잠그고 진행 중으로 바꾼 뒤 고장 난 장비의 계약 줄을 찾는다. 증상은 자산 이력의 사유 칸에 들어가게 줄인다
   private async lockWithItem(tx: Prisma.TransactionClient, companyId: string, id: string) {
-    const request = await this.lockOpen(tx, companyId, id);
+    const request = await this.lockUnfinished(tx, companyId, id);
     if (!request.rentalItemId) {
       throw new BadRequestException('임대 장비를 고른 AS 접수만 회수하거나 교체할 수 있습니다');
     }
+    await this.markStarted(tx, request);
     const { contractId } = await tx.rentalContractItem.findUniqueOrThrow({
       where: { id: request.rentalItemId },
       select: { contractId: true },
@@ -346,9 +366,9 @@ export class ServiceRequestsService {
     return request;
   }
 
-  private async lockOpen(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<ServiceRequest> {
+  private async lockUnfinished(tx: Prisma.TransactionClient, companyId: string, id: string): Promise<ServiceRequest> {
     const request = await this.lock(tx, companyId, id);
-    if (request.status !== 'OPEN') throw new ConflictException('이미 끝난 AS 접수입니다. 고치려면 다시 여세요');
+    if (request.closedAt) throw new ConflictException('이미 끝난 AS 접수입니다. 고치려면 다시 여세요');
     return request;
   }
 
