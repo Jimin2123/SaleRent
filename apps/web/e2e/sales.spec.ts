@@ -247,6 +247,16 @@ test('출고 전인 판매를 출고 처리한다', async ({ page }) => {
   expect(body).toEqual({ shippedOn: '2026-12-21' });
 });
 
+test('재고가 모자라 출고하지 못하면 이유를 보여 준다', async ({ page }) => {
+  await open(page, '/sales/sale-1', {
+    'GET /sales/sale-1': json({ ...DETAIL, status: 'WAITING', shippedOn: null }),
+    'POST /sales/sale-1/ship': json({ message: '토너 A: 재고가 부족합니다 (지금 1개)' }, 400),
+  });
+  await page.getByRole('button', { name: '출고 처리' }).click();
+  await expect(page.getByRole('alert')).toHaveText('토너 A: 재고가 부족합니다 (지금 1개)');
+  await expect(page.getByRole('form', { name: '출고 처리' })).toBeVisible();
+});
+
 test('받을 돈이 있으면 입금 기록으로 가고, 매니저는 판매를 취소한다', async ({ page }) => {
   let tries = 0;
   await open(page, '/sales/sale-1', {
