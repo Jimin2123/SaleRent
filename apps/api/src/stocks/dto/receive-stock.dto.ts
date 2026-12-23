@@ -11,6 +11,13 @@ export class ReceiveStockDto {
   @Max(100_000)
   quantity: number;
 
+  // 산 단가. 부가세를 뺀 원 단위. 보내면 품목의 최종매입단가가 이 값으로 바뀐다
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2_147_483_647)
+  unitPrice?: number | null;
+
   // 예: 산 곳
   @IsOptional()
   @Transform(trim)
