@@ -57,11 +57,15 @@ export interface ServiceRequestList {
   size: number;
 }
 
-// 방문해서 쓴 소모품
-interface ServicePart {
-  id: string;
+// 쓴 소모품
+export interface UsedPart {
   product: { id: string; name: string; spec: string | null; unit: ProductUnit };
   quantity: number;
+}
+
+// AS로 방문해서 쓴 소모품
+interface ServicePart extends UsedPart {
+  id: string;
   // 0이면 무상
   unitPrice: number;
   amount: number;
@@ -89,6 +93,8 @@ export type ServiceDetailItem = ServiceRentalItem &
 export interface ServiceRequestDetail extends ServiceRequestItem {
   actorMember: ServiceMember;
   closedByMember: ServiceMember | null;
+  // 정기점검에서 만든 AS면 그 점검
+  inspection: { id: string; inspectedOn: string; contractId: string } | null;
   rentalItem: ServiceDetailItem | null;
   visits: ServiceVisit[];
   // 수리비
@@ -116,14 +122,14 @@ export const SERVICE_REQUEST_STATUS_LABEL: Record<ServiceRequestStatus, string> 
 };
 
 // 예: AS-00001 · 컬러 복합기 (A3) · SN-001 · 접수처
-export function rentalItemLabel({ asset, site }: ServiceRentalItem | RentedItem) {
+export function rentalItemLabel({ asset, site }: Pick<ServiceRentalItem | RentedItem, 'asset' | 'site'>) {
   return [asset.assetNo, productLabel(asset.product), 'serialNo' in asset && asset.serialNo, site?.name]
     .filter(Boolean)
     .join(' · ');
 }
 
 // 예: 검정 토너 (C3530용) 2개, 드럼 1개
-export function partsLabel(parts: ServicePart[]) {
+export function partsLabel(parts: UsedPart[]) {
   return parts
     .map(
       ({ product, quantity }) =>

@@ -154,13 +154,99 @@ test('목록에서 점검을 기록하면 다음 점검일이 바뀌고, 고장�
 
   await expect(form).toHaveCount(0);
   await expect(row).toContainText('2027-03-22');
-  expect(body).toEqual({ contractId: 'contract-1', inspectedOn: '2026-12-22', work: '롤러 청소' });
+  expect(body).toEqual({ contractId: 'contract-1', inspectedOn: '2026-12-22', work: '롤러 청소', parts: [] });
   const done = page.getByRole('status');
   await expect(done).toContainText('서윤치과 점검을 기록했어요');
   await expect(done.getByRole('link', { name: 'AS를 접수' })).toHaveAttribute(
     'href',
     '/service-requests/new?partnerId=partner-1',
   );
+});
+
+test('점검하면서 고친 장비와 증상, 쓴 소모품을 함께 적으면 AS로 갈 수 있다', async ({ page }) => {
+  const toner = {
+    product: { id: 'toner-1', name: '검정 토너', spec: null, unit: 'PIECE', status: 'ACTIVE', defaultSalePrice: 30000 },
+    quantity: 3,
+  };
+  let body: Record<string, unknown> | undefined;
+  await open(page, '/inspections', {
+    'GET /rental-contracts/contract-1': json({
+      ...CONTRACT,
+      items: [...CONTRACT.items, { ...CONTRACT.items[0], id: 'item-2', dispatchedAt: null }],
+    }),
+    'GET /stocks': listOf([toner]),
+    'POST /inspections': (route: Route) => {
+      body = bodyOf(route);
+      return json({ serviceRequest: { id: 'request-1', symptom: '종이 걸림' }, parts: [] }, 201)(route);
+    },
+  });
+  await page
+    .getByRole('row', { name: /RC-000001/ })
+    .getByRole('button', { name: '점검 기록' })
+    .click();
+  const form = page.getByRole('form', { name: '점검 기록' });
+  await form.getByLabel('한 일').fill('토너 교환');
+  await form.getByRole('textbox', { name: '쓴 소모품 (선택)' }).press('Enter');
+  await form.getByRole('button', { name: '검정 토너 · 재고 3개' }).click();
+  await expect(form.getByLabel('검정 토너 단가')).toHaveCount(0);
+  await form.getByLabel('검정 토너 수량').fill('4');
+  await form.getByText('고친 것이 있어요').click();
+  const item = form.getByRole('combobox', { name: '고친 장비' });
+  // 출고한 적이 없는 장비는 고를 수 없다
+  await expect(item.getByRole('option')).toHaveText(['장비를 고르세요', 'AS-00001 · 컬러 복합기 (A3)']);
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  for (const text of ['재고가 3개뿐이에요', '고친 장비를 고르세요', '증상을 입력하세요']) {
+    await expect(form.getByText(text)).toBeVisible();
+  }
+  expect(body).toBeUndefined();
+
+  await form.getByLabel('검정 토너 수량').fill('2');
+  await item.selectOption({ index: 1 });
+  await form.getByLabel('증상').fill('종이 걸림');
+  await form.getByRole('button', { name: '기록 추가' }).click();
+  await expect(page.getByRole('status').getByRole('link', { name: '완료한 AS' })).toHaveAttribute(
+    'href',
+    '/service-requests/request-1',
+  );
+  expect(body).toEqual({
+    contractId: 'contract-1',
+    inspectedOn: '2026-12-22',
+    work: '토너 교환',
+    repair: { rentalItemId: 'item-1', symptom: '종이 걸림' },
+    parts: [{ productId: 'toner-1', quantity: 2 }],
+  });
+});
+
+test('점검 기록에서 쓴 소모품과 고친 AS를 보고, 지우기 전에 어떻게 되는지 알려 준다', async ({ page }) => {
+  const record = { inspectedOn: '2026-12-21T00:00:00.000Z', actorMember: MANAGER, serviceRequest: null, parts: [] };
+  const parts = [{ product: { id: 'toner-1', name: '검정 토너', spec: null, unit: 'PIECE' }, quantity: 2 }];
+  await open(page, '/rental-contracts/contract-1', {
+    'GET /rental-contracts/contract-1': json(CONTRACT),
+    'GET /inspections': listOf([
+      { ...record, id: 'inspection-1', work: '토너 교환', parts },
+      {
+        ...record,
+        id: 'inspection-2',
+        inspectedOn: '2026-12-20T00:00:00.000Z',
+        work: '롤러 교환',
+        serviceRequest: { id: 'request-1', symptom: '종이 걸림' },
+      },
+    ]),
+  });
+  await expect(page.getByText('쓴 소모품: 검정 토너 2개')).toBeVisible();
+  await expect(page.getByRole('link', { name: '종이 걸림' })).toHaveAttribute('href', '/service-requests/request-1');
+  for (const [date, text] of [
+    ['2026-12-21', '쓴 소모품은 재고로 돌아와요'],
+    ['2026-12-20', '함께 만든 AS와 거기에 적은 소모품은 그대로 남아요'],
+  ]) {
+    let message = '';
+    page.once('dialog', (dialog) => {
+      message = dialog.message();
+      void dialog.dismiss();
+    });
+    await page.getByRole('button', { name: `${date} 점검 기록 지우기` }).click();
+    expect(message).toContain(text);
+  }
 });
 
 test('기록하지 못하면 이유를 보여 주고 입력한 값이 남는다', async ({ page }) => {
@@ -189,6 +275,8 @@ test('계약 상세에서 다음 점검일과 기록을 보고, 기록을 더하
     inspectedOn: `${date}T00:00:00.000Z`,
     work,
     actorMember: MANAGER,
+    serviceRequest: null,
+    parts: [],
   });
   let records = [record('inspection-1', '2026-09-21', '토너 교환')];
   let next = '2026-12-21';
@@ -225,7 +313,7 @@ test('계약 상세에서 다음 점검일과 기록을 보고, 기록을 더하
   await form.getByRole('button', { name: '기록 추가' }).click();
   await expect(page.getByText('2027-03-22')).toBeVisible();
   await expect(form.getByLabel('한 일')).toHaveValue('');
-  expect(bodies).toEqual([{ contractId: 'contract-1', inspectedOn: '2026-12-22', work: '롤러 청소' }]);
+  expect(bodies).toEqual([{ contractId: 'contract-1', inspectedOn: '2026-12-22', work: '롤러 청소', parts: [] }]);
 
   const remove = page.getByRole('button', { name: '2026-12-22 점검 기록 지우기' });
   page.once('dialog', (dialog) => void dialog.dismiss());

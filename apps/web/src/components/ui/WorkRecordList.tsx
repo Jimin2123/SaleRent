@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import TextButton from '@/components/ui/TextButton';
 
 export interface WorkRecord {
@@ -7,7 +9,7 @@ export interface WorkRecord {
   work: string;
   memberName: string;
   // 한 일 아래에 작게 보여 줄 내용. 예: 쓴 소모품
-  note?: string;
+  note?: ReactNode;
   // 지우기 전에 더 알려 줄 내용
   removeNotice?: string;
 }
@@ -38,7 +40,7 @@ function WorkRecordList({ records, title, disabled, onRemove }: WorkRecordListPr
           <span className="flex-none text-slate-500">{record.date}</span>
           <div className="min-w-0 flex-1 space-y-1 break-words">
             <p className="whitespace-pre-line text-slate-950">{record.work}</p>
-            {record.note && <p className="text-slate-500">{record.note}</p>}
+            {record.note && <div className="text-slate-500">{record.note}</div>}
           </div>
           <span className="flex-none text-slate-500">{record.memberName}</span>
           {onRemove && (

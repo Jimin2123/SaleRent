@@ -145,6 +145,20 @@ function ServiceRequestDetailPage() {
               ['담당 직원', request.assigneeMember?.user.name ?? '미정'],
               ['방문 예정일', <DueDate key="due" date={dateOnly(request.visitDueOn)} active={isOpen} />],
               ['접수', `${new Date(request.createdAt).toLocaleString('ko-KR')} · ${request.actorMember.user.name}`],
+              ...(request.inspection
+                ? ([
+                    [
+                      '정기점검',
+                      <Link
+                        key="inspection"
+                        to={`/rental-contracts/${request.inspection.contractId}`}
+                        className="hover:underline"
+                      >
+                        {dateOnly(request.inspection.inspectedOn)} 점검에서 고침
+                      </Link>,
+                    ],
+                  ] as [string, ReactNode][])
+                : []),
               ...(request.startedAt
                 ? [['진행 시작', new Date(request.startedAt).toLocaleString('ko-KR')] as [string, string]]
                 : []),

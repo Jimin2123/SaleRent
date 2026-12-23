@@ -42,8 +42,8 @@ export const MOVEMENT_REASON_LABEL: Record<StockMovementReason, string> = {
   SALE_RETURN: '판매 반품',
   DISPOSAL: '폐기',
   ADJUSTMENT: '조정',
-  SERVICE_USE: 'AS 사용',
-  SERVICE_USE_CANCEL: 'AS 사용 취소',
+  SERVICE_USE: 'AS·점검 사용',
+  SERVICE_USE_CANCEL: 'AS·점검 사용 취소',
 };
 
 // +3, -2처럼 부호를 붙인다

@@ -63,6 +63,7 @@ const REQUEST = {
   rentalItem: DETAIL_ITEM as typeof DETAIL_ITEM | null,
   actorMember: { id: 'member-2', user: { name: '홍길동' } },
   closedByMember: null as { id: string; user: { name: string } } | null,
+  inspection: null as Record<string, unknown> | null,
   visits: [VISIT],
   laborFee: 0,
   hasVat: true,
@@ -448,6 +449,17 @@ test('수리비와 소모품 단가, 부가세를 적으면 합계가 바뀌고,
   await expect(card.getByRole('textbox')).toHaveCount(0);
   await expect(card).toContainText('합계 90,000원');
   await expect(page.getByText('2027-01-10')).toBeVisible();
+});
+
+test('정기점검에서 고친 AS는 어느 점검이었는지 보여 준다', async ({ page }) => {
+  const inspection = { id: 'inspection-1', inspectedOn: '2026-12-21T00:00:00.000Z', contractId: 'contract-1' };
+  await open(page, '/service-requests/request-1', {
+    'GET /service-requests/request-1': json({ ...DONE, inspection }),
+  });
+  await expect(page.getByRole('link', { name: '2026-12-21 점검에서 고침' })).toHaveAttribute(
+    'href',
+    '/rental-contracts/contract-1',
+  );
 });
 
 test('접수한 AS를 직접 시작하면 진행 중이 된다', async ({ page }) => {
