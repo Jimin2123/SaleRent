@@ -18,6 +18,7 @@ describe('재고 (e2e)', () => {
         trackingType: 'QUANTITY',
         unit: 'PIECE',
         isSellable: true,
+        defaultSalePrice: 30000,
       })
       .expect(201);
     const machine = await call('post', '/products', token, companyId)
@@ -93,7 +94,7 @@ describe('재고 (e2e)', () => {
       quantityDelta: 10,
       memo: ' 기초 재고 ',
     }).expect(201);
-    expect(first.body).toMatchObject({ product: { id: tonerId }, quantity: 10 });
+    expect(first.body).toMatchObject({ product: { id: tonerId, defaultSalePrice: 30000 }, quantity: 10 });
     await adjust(token, companyId, tonerId, { reason: 'ADJUSTMENT', quantityDelta: -2, memo: '실사 결과' }).expect(201);
     await adjust(token, companyId, tonerId, { reason: 'DISPOSAL', quantityDelta: -3 }).expect(201);
 
