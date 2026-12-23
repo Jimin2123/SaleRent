@@ -2,14 +2,14 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 
 import type { Prisma } from '../generated/prisma/client.js';
 import type { AssetStatus } from '../generated/prisma/enums.js';
-import type { AssetHistoryItem, AssetWithProduct } from '../interfaces/asset.interface.js';
+import type { AssetChangeSource, AssetHistoryItem, AssetWithProduct } from '../interfaces/asset.interface.js';
 import type { AuthMember } from '../interfaces/auth.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AssetsService } from './assets.service.js';
 import { ChangeAssetStatusDto } from './dto/change-asset-status.dto.js';
 import { RevertAssetHistoryDto } from './dto/revert-asset-history.dto.js';
 
-// 화면에서 직접 하는 상태 변경과 그 정정, 계약의 출고·반납으로 바뀌는 상태. 바꿀 때마다 이력을 한 줄씩 쌓는다 (수정·삭제 없음)
+// 화면에서 직접 하는 상태 변경과 그 정정, 계약의 출고·반납과 판매로 바뀌는 상태. 바꿀 때마다 이력을 한 줄씩 쌓는다 (수정·삭제 없음)
 // 자산 행을 잠그고 바꿔서, 동시에 바꿔도 자산 상태와 마지막 이력이 어긋나지 않는다
 @Injectable()
 export class AssetStatusService {
@@ -87,34 +87,34 @@ export class AssetStatusService {
     return this.assets.get(member.companyId, assetId);
   }
 
-  // 계약의 출고·반납으로 상태를 바꾼다. 지금 상태가 from이 아니면 error 문구로 400
-  async changeByContract(
+  // 계약의 출고·반납이나 판매로 상태를 바꾼다. 지금 상태가 from이 아니면 error 문구로 400
+  async changeByDocument(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     assetId: string,
-    change: { from: AssetStatus; to: AssetStatus; contractId: string; reason: string; error: string },
+    change: { from: AssetStatus; to: AssetStatus; source: AssetChangeSource; reason: string; error: string },
   ) {
     const current = await this.lockStatus(tx, member.companyId, assetId);
     if (current !== change.from) throw new BadRequestException(change.error);
     await this.record(tx, member, assetId, current, change.to, {
       reason: change.reason,
-      contractId: change.contractId,
+      source: change.source,
     });
   }
 
-  // 계약의 출고를 취소해 출고 전 상태로 되돌린다. 임대중에는 다른 변경이 없어서 마지막 이력이 그 출고다
-  async revertByContract(
+  // 계약의 출고나 판매를 취소해 그 전 상태로 되돌린다. 임대중·판매완료에는 다른 변경이 없어서 마지막 이력이 그 출고다
+  async revertByDocument(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     assetId: string,
-    { contractId, reason }: { contractId: string; reason: string },
+    { from, source, reason, error }: { from: AssetStatus; source: AssetChangeSource; reason: string; error: string },
   ) {
     const current = await this.lockStatus(tx, member.companyId, assetId);
     const target = await tx.assetStatusHistory.findFirst({ where: { assetId }, orderBy: { createdAt: 'desc' } });
-    if (current !== 'RENTED' || !target?.fromStatus || target.sourceId !== contractId) {
-      throw new BadRequestException('이 계약으로 출고한 장비가 아닙니다');
+    if (current !== from || !target?.fromStatus || target.sourceId !== source.id) {
+      throw new BadRequestException(error);
     }
-    await this.record(tx, member, assetId, current, target.fromStatus, { reason, contractId, revertsId: target.id });
+    await this.record(tx, member, assetId, current, target.fromStatus, { reason, source, revertsId: target.id });
   }
 
   // 여러 자산을 id 순으로 잠근다. 한 번에 두 대를 바꿀 때 먼저 부른다
@@ -130,14 +130,14 @@ export class AssetStatusService {
     return row.status;
   }
 
-  // contractId가 있으면 계약에서, 없으면 화면에서 직접 바꾼 이력으로 남긴다
+  // source가 있으면 계약·판매에서, 없으면 화면에서 직접 바꾼 이력으로 남긴다
   private async record(
     tx: Prisma.TransactionClient,
     member: AuthMember,
     assetId: string,
     fromStatus: AssetStatus,
     toStatus: AssetStatus,
-    extra: { reason?: string; revertsId?: string; contractId?: string },
+    extra: { reason?: string; revertsId?: string; source?: AssetChangeSource },
   ) {
     await tx.asset.update({ where: { id: assetId }, data: { status: toStatus } });
     await tx.assetStatusHistory.create({
@@ -146,8 +146,8 @@ export class AssetStatusService {
         companyId: member.companyId,
         fromStatus,
         toStatus,
-        sourceType: extra.contractId ? 'RENTAL_CONTRACT' : 'MANUAL',
-        sourceId: extra.contractId,
+        sourceType: extra.source?.type ?? 'MANUAL',
+        sourceId: extra.source?.id,
         reason: extra.reason || null,
         revertsId: extra.revertsId,
         actorMemberId: member.memberId,

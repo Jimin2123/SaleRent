@@ -197,8 +197,10 @@ export class RentalDispatchService {
       if ((await tx.serviceRequest.count({ where: { rentalItemId: item.id } })) > 0) {
         throw new BadRequestException('AS를 접수한 장비는 출고를 취소할 수 없습니다');
       }
-      await this.assetStatus.revertByContract(tx, member, item.assetId, {
-        contractId: contract.id,
+      await this.assetStatus.revertByDocument(tx, member, item.assetId, {
+        from: 'RENTED',
+        source: { type: 'RENTAL_CONTRACT', id: contract.id },
+        error: '이 계약으로 출고한 장비가 아닙니다',
         reason: dto.reason ? `출고 취소: ${dto.reason}` : '출고 취소',
       });
       await tx.rentalContractItem.update({
@@ -301,10 +303,10 @@ export class RentalDispatchService {
     assetId: string,
     reason = '출고',
   ) {
-    await this.assetStatus.changeByContract(tx, member, assetId, {
+    await this.assetStatus.changeByDocument(tx, member, assetId, {
       from: 'AVAILABLE',
       to: 'RENTED',
-      contractId: contract.id,
+      source: { type: 'RENTAL_CONTRACT', id: contract.id },
       reason,
       error: '대기 중인 장비만 출고할 수 있습니다',
     });
@@ -321,10 +323,10 @@ export class RentalDispatchService {
   ) {
     this.assertOut(item);
     await this.closeItem(tx, item, date, counters);
-    await this.assetStatus.changeByContract(tx, member, item.assetId, {
+    await this.assetStatus.changeByDocument(tx, member, item.assetId, {
       from: 'RENTED',
       to: 'INSPECTING',
-      contractId: contract.id,
+      source: { type: 'RENTAL_CONTRACT', id: contract.id },
       reason,
       error: '임대중인 장비만 반납할 수 있습니다',
     });
