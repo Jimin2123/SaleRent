@@ -2,7 +2,12 @@ import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 
 import { dateOnly } from '@/api/assets';
-import { inspectionCycleLabel, type DueInspection, type DueInspectionList } from '@/api/inspections';
+import {
+  inspectionCycleLabel,
+  type DueInspection,
+  type DueInspectionList,
+  type InspectionRecord,
+} from '@/api/inspections';
 import InspectionForm from '@/components/inspections/InspectionForm';
 import DueDate from '@/components/ui/DueDate';
 import EmptyRow from '@/components/ui/EmptyRow';
@@ -12,7 +17,7 @@ interface DueInspectionsTableProps {
   // null이면 불러오는 중
   list: DueInspectionList | null;
   emptyText: string;
-  onRecorded: (due: DueInspection) => void;
+  onRecorded: (due: DueInspection, record: InspectionRecord) => void;
 }
 
 // 점검하러 갈 계약. "점검 기록"을 누르면 그 줄 아래에 입력 칸이 열린다
@@ -90,9 +95,9 @@ function DueInspectionsTable({ list, emptyText, onRecorded }: DueInspectionsTabl
                     <td colSpan={8} className="px-4 py-4">
                       <InspectionForm
                         contractId={due.id}
-                        onDone={() => {
+                        onDone={(record) => {
                           setOpenId(null);
-                          onRecorded(due);
+                          onRecorded(due, record);
                         }}
                       />
                     </td>

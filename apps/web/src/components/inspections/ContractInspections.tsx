@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { dateOnly } from '@/api/assets';
 import { api } from '@/api/client';
 import { apiErrorMessage } from '@/api/error';
 import type { DueInspectionList, InspectionList } from '@/api/inspections';
+import { partsLabel } from '@/api/serviceRequests';
 import InspectionForm from '@/components/inspections/InspectionForm';
 import Card from '@/components/ui/Card';
 import DueDate from '@/components/ui/DueDate';
@@ -61,11 +63,26 @@ function ContractInspections({ contractId }: { contractId: string }) {
         )}
         {records.data && (
           <WorkRecordList
-            records={records.data.items.map(({ id, inspectedOn, work, actorMember }) => ({
+            records={records.data.items.map(({ id, inspectedOn, work, actorMember, serviceRequest, parts }) => ({
               id,
               date: inspectedOn.slice(0, 10),
               work,
               memberName: actorMember.user.name,
+              ...(parts.length > 0 && {
+                note: `쓴 소모품: ${partsLabel(parts)}`,
+                removeNotice: '쓴 소모품은 재고로 돌아와요',
+              }),
+              ...(serviceRequest && {
+                note: (
+                  <>
+                    고친 것:{' '}
+                    <Link to={`/service-requests/${serviceRequest.id}`} className="text-indigo-600 hover:underline">
+                      {serviceRequest.symptom}
+                    </Link>
+                  </>
+                ),
+                removeNotice: '함께 만든 AS와 거기에 적은 소모품은 그대로 남아요',
+              }),
             }))}
             title="점검 기록"
             disabled={removing}

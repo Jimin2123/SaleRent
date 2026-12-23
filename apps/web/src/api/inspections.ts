@@ -1,5 +1,7 @@
 // 정기점검 API 응답 타입과 화면에 쓰는 이름표
 
+import type { UsedPart } from '@/api/serviceRequests';
+
 // GET /company/inspection-settings
 export interface InspectionSettings {
   // 새 계약에 처음 채우는 점검 주기(개월). null이면 점검하지 않는다
@@ -50,9 +52,27 @@ export interface DueInspectionList {
   size: number;
 }
 
+// 점검 기록 하나
+export interface InspectionRecord {
+  id: string;
+  inspectedOn: string;
+  work: string;
+  actorMember: InspectionMember;
+  // 점검하면서 고쳐 만든 AS. 없으면 null
+  serviceRequest: { id: string; symptom: string } | null;
+  // 고치지 않고 쓴 소모품. 고쳤으면 AS에 있어 빈 배열
+  parts: UsedPart[];
+}
+
+// 점검하면서 고친 장비(계약 줄 id)와 증상
+export interface InspectionRepair {
+  rentalItemId: string;
+  symptom: string;
+}
+
 // GET /inspections. 최근에 점검한 순
 export interface InspectionList {
-  items: { id: string; inspectedOn: string; work: string; actorMember: InspectionMember }[];
+  items: InspectionRecord[];
   total: number;
   page: number;
   size: number;

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 
-import type { DueInspection, DueInspectionList } from '@/api/inspections';
+import type { DueInspection, DueInspectionList, InspectionRecord } from '@/api/inspections';
 import TextField from '@/components/form/TextField';
 import DueInspectionsTable from '@/components/inspections/DueInspectionsTable';
 import PageHeader from '@/components/layout/PageHeader';
@@ -17,8 +17,10 @@ function InspectionsPage() {
   const { params, q, page, update } = useListParams();
   const managerMemberId = params.get('managerMemberId') ?? '';
   const members = useMembers();
-  // 방금 점검을 기록한 곳. 고장을 찾았으면 이어서 AS를 접수한다
-  const [recorded, setRecorded] = useState<DueInspection['partner'] | null>(null);
+  // 방금 기록한 점검. 고쳤으면 만들어진 AS로, 못 고친 고장이 있으면 새 AS 접수로 이어 간다
+  const [recorded, setRecorded] = useState<
+    (Pick<InspectionRecord, 'serviceRequest'> & Pick<DueInspection, 'partner'>) | null
+  >(null);
   const {
     data: list,
     error,
@@ -69,11 +71,27 @@ function InspectionsPage() {
 
       {recorded && (
         <p role="status" className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-950">
-          {recorded.name} 점검을 기록했어요. 고장을 찾았으면{' '}
-          <Link to={`/service-requests/new?partnerId=${recorded.id}`} className="text-indigo-600 hover:underline">
-            AS를 접수
-          </Link>
-          하세요
+          {recorded.partner.name} 점검을 기록했어요.{' '}
+          {recorded.serviceRequest ? (
+            <>
+              고친 것은{' '}
+              <Link to={`/service-requests/${recorded.serviceRequest.id}`} className="text-indigo-600 hover:underline">
+                완료한 AS
+              </Link>
+              로 남겼어요
+            </>
+          ) : (
+            <>
+              못 고친 고장이 있으면{' '}
+              <Link
+                to={`/service-requests/new?partnerId=${recorded.partner.id}`}
+                className="text-indigo-600 hover:underline"
+              >
+                AS를 접수
+              </Link>
+              하세요
+            </>
+          )}
         </p>
       )}
 
@@ -90,8 +108,8 @@ function InspectionsPage() {
                 ? '조건에 맞는 곳이 없습니다'
                 : '점검할 곳이 없습니다. 계약에서 점검 주기를 정하면 여기에 보여요'
             }
-            onRecorded={(due) => {
-              setRecorded(due.partner);
+            onRecorded={({ partner }, { serviceRequest }) => {
+              setRecorded({ partner, serviceRequest });
               reload();
             }}
           />
