@@ -1,4 +1,10 @@
-import type { Product, RentalContractItem, ServiceRequest, ServiceVisit } from '../generated/prisma/client.js';
+import type {
+  Product,
+  RentalContractItem,
+  ServiceRequest,
+  ServiceVisit,
+  ServiceVisitPart,
+} from '../generated/prisma/client.js';
 import type { LastReading } from './meter-reading.interface.js';
 
 // 담당하거나 처리한 직원. 정지·퇴사했어도 이름을 보여 준다
@@ -42,29 +48,35 @@ export interface ServiceRequestList {
 }
 
 // 방문해서 쓴 소모품
-export interface ServicePart {
+export type ServicePart = Pick<ServiceVisitPart, 'id' | 'quantity' | 'unitPrice' | 'amount'> & {
   product: Pick<Product, 'id' | 'name' | 'spec' | 'unit'>;
-  quantity: number;
-}
-
-export type ServiceRequestDetail = ServiceRequestItem & {
-  actorMember: Member;
-  closedByMember: Member | null;
-  // 회수·교체에 필요한 값. 기본 매수가 null인 색은 카운터를 넣지 않는다
-  rentalItem:
-    | (ServiceRentalItem &
-        Moves &
-        Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded' | 'terminatedAt'> & {
-          // 검침한 적이 없으면 null
-          lastReading: LastReading | null;
-          // 대신 나간 장비. 아직 없으면 null
-          replacedBy: ({ id: string; asset: ServiceAsset } & Moves) | null;
-        })
-    | null;
-  // 방문한 날이 오래된 순
-  visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & {
-    actorMember: Member;
-    // 쓴 것이 없으면 빈 배열
-    parts: ServicePart[];
-  })[];
 };
+
+// 받을 돈. 수리비와 소모품 값의 합계에 부가세를 더하거나 뗀 금액
+type ServiceCharge = Pick<
+  ServiceRequest,
+  'laborFee' | 'hasVat' | 'vatIncluded' | 'supplyAmount' | 'vatAmount' | 'totalAmount' | 'dueDate'
+>;
+
+export type ServiceRequestDetail = ServiceRequestItem &
+  ServiceCharge & {
+    actorMember: Member;
+    closedByMember: Member | null;
+    // 회수·교체에 필요한 값. 기본 매수가 null인 색은 카운터를 넣지 않는다
+    rentalItem:
+      | (ServiceRentalItem &
+          Moves &
+          Pick<RentalContractItem, 'monoIncluded' | 'colorIncluded' | 'terminatedAt'> & {
+            // 검침한 적이 없으면 null
+            lastReading: LastReading | null;
+            // 대신 나간 장비. 아직 없으면 null
+            replacedBy: ({ id: string; asset: ServiceAsset } & Moves) | null;
+          })
+      | null;
+    // 방문한 날이 오래된 순
+    visits: (Pick<ServiceVisit, 'id' | 'visitedOn' | 'work' | 'createdAt'> & {
+      actorMember: Member;
+      // 쓴 것이 없으면 빈 배열
+      parts: ServicePart[];
+    })[];
+  };

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { ListRentedItemsDto } from './dto/list-rented-items.dto.js';
 import { ListServiceRequestsDto } from './dto/list-service-requests.dto.js';
 import { ReplaceServiceItemDto } from './dto/replace-service-item.dto.js';
 import { ReturnServiceItemDto } from './dto/return-service-item.dto.js';
+import { UpdateServiceChargeDto } from './dto/update-service-charge.dto.js';
 import { UpdateServiceRequestDto } from './dto/update-service-request.dto.js';
 import { ServiceRequestsService } from './service-requests.service.js';
 
@@ -59,6 +61,16 @@ export class ServiceRequestsController {
     @Body() dto: UpdateServiceRequestDto,
   ): Promise<ServiceRequestDetail> {
     return this.requests.update(member.companyId, id, dto);
+  }
+
+  // 끝나기 전까지 받을 돈을 고친다
+  @Put(':id/charge')
+  updateCharge(
+    @CurrentMember() member: AuthMember,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateServiceChargeDto,
+  ): Promise<ServiceRequestDetail> {
+    return this.requests.updateCharge(member.companyId, id, dto);
   }
 
   // 방문하기 전에 직접 진행 중으로 바꾼다
