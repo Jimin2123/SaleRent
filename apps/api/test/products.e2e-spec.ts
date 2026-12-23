@@ -55,6 +55,22 @@ describe('품목 (e2e)', () => {
       });
     });
 
+    it('최종매입단가를 적고, 고치고, 비울 수 있다', async () => {
+      const { token, companyId, categoryId } = await newCompanyWithCategory();
+      const { id, ...created } = await createProduct(
+        token,
+        companyId,
+        machine(categoryId, { lastPurchasePrice: 900_000 }),
+      );
+      expect(created).toMatchObject({ lastPurchasePrice: 900_000 });
+      const patch = (lastPurchasePrice: number | null) =>
+        call('patch', `/products/${id}`, token, companyId).send({ lastPurchasePrice });
+      expect((await patch(0).expect(200)).body).toMatchObject({ lastPurchasePrice: 0 });
+      expect((await patch(null).expect(200)).body).toMatchObject({ lastPurchasePrice: null });
+      await patch(-1).expect(400);
+      await patch(1.5).expect(400);
+    });
+
     it.each([
       ['서비스인데 실물이 있음', { productType: 'SERVICE', trackingType: 'SERIAL' }],
       ['장비인데 실물 없음', { trackingType: 'NONE' }],
